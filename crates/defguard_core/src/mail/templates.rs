@@ -2,10 +2,12 @@ use std::{collections::HashMap, time::Duration};
 
 use defguard_common::{
     VERSION,
+    config::SERVER_CONFIG,
     datetime::now_utc,
     db::models::{Session, Settings, user::MFAMethod},
     types::UrlParseError,
 };
+use jiff::{Timestamp, tz::TimeZone};
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd, html};
 use reqwest::Url;
 use serde::Serialize;
@@ -13,10 +15,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use tera::{Context, Function, Tera};
 use thiserror::Error;
-use time::{
-    OffsetDateTime, PrimitiveDateTime, format_description::BorrowedFormatItem,
-    macros::format_description,
-};
+use time::{OffsetDateTime, PrimitiveDateTime};
 use tracing::{debug, warn};
 
 use super::{Attachment, Mail, MailError, MailMessage};
@@ -27,12 +26,32 @@ pub static SUPPORT_EMAIL_ADDRESS: &str = "support@defguard.net";
 
 static BASE_MJML: &str = include_str!("templates/base.mjml");
 static MACROS_MJML: &str = include_str!("templates/macros.mjml");
-const MAIL_DATETIME_FORMAT: &[BorrowedFormatItem<'_>] = format_description!(
-    "[weekday], [month repr:long] [day], [year] at [hour repr:12]:[minute]:[second] [period]"
-);
+/// `strftime` format for timestamps rendered in e-mails,
+/// e.g. `Thursday, September 10, 2026 at 08:51:50 AM JST`.
+const MAIL_DATETIME_FORMAT: &str = "%A, %B %d, %Y at %I:%M:%S %p %Z";
 
+/// Time zone in which timestamps are rendered in e-mails.
+///
+/// Configured with `DEFGUARD_MAIL_TIMEZONE`; falls back to UTC if the server
+/// configuration has not been initialized yet.
+fn mail_timezone() -> TimeZone {
+    SERVER_CONFIG
+        .get()
+        .map_or(TimeZone::UTC, |config| config.mail_timezone.clone())
+}
+
+/// Format a UTC timestamp for display in e-mails in the given time zone.
+fn mail_datetime_in(datetime: PrimitiveDateTime, timezone: TimeZone) -> String {
+    Timestamp::from_second(datetime.assume_utc().unix_timestamp())
+        .unwrap_or(Timestamp::UNIX_EPOCH)
+        .to_zoned_datetime(timezone)
+        .strftime(MAIL_DATETIME_FORMAT)
+        .to_string()
+}
+
+/// Format a UTC timestamp for display in e-mails in the configured time zone.
 fn mail_datetime(datetime: PrimitiveDateTime) -> String {
-    datetime.format(MAIL_DATETIME_FORMAT).unwrap_or_default()
+    mail_datetime_in(datetime, mail_timezone())
 }
 
 #[derive(Debug, Error)]
@@ -95,9 +114,9 @@ fn get_base_tera_mjml(
     tera.add_raw_template("macros.mjml", MACROS_MJML)?;
     // Supply context for the base template.
     context.insert("application_version", &VERSION);
-    let now = now_utc();
+    let now = Timestamp::now().to_zoned_datetime(mail_timezone());
     context.insert("current_year", &now.year().to_string());
-    context.insert("date_now", &mail_datetime(now));
+    context.insert("date_now", &now.strftime(MAIL_DATETIME_FORMAT).to_string());
 
     if let Some(current_session) = session {
         let device_info = &current_session.device_info;
@@ -762,7 +781,31 @@ pub async fn certificate_expired_mail(
 mod tests {
     use std::time::Duration;
 
-    use super::format_timeout;
+    use jiff::tz::TimeZone;
+    use time::macros::datetime;
+
+    use super::{format_timeout, mail_datetime_in};
+
+    #[test]
+    fn test_formats_datetime_in_utc() {
+        assert_eq!(
+            mail_datetime_in(datetime!(2026-09-09 23:51:50), TimeZone::UTC),
+            "Wednesday, September 09, 2026 at 11:51:50 PM UTC"
+        );
+    }
+
+    #[test]
+    fn test_formats_datetime_in_configured_timezone() {
+        let datetime = datetime!(2026-09-09 23:51:50);
+        assert_eq!(
+            mail_datetime_in(datetime, TimeZone::get("Asia/Tokyo").unwrap()),
+            "Thursday, September 10, 2026 at 08:51:50 AM JST"
+        );
+        assert_eq!(
+            mail_datetime_in(datetime, TimeZone::get("Europe/Warsaw").unwrap()),
+            "Thursday, September 10, 2026 at 01:51:50 AM CEST"
+        );
+    }
 
     #[test]
     fn test_formats_weeks() {

@@ -1598,6 +1598,7 @@ dependencies = [
  "getrandom 0.4.3",
  "humantime",
  "ipnetwork",
+ "jiff 1.1.0",
  "jsonwebtoken",
  "model_derive",
  "openidconnect",
@@ -1659,6 +1660,7 @@ dependencies = [
  "hyper-util",
  "image",
  "ipnetwork",
+ "jiff 1.1.0",
  "jsonwebkey",
  "jsonwebtoken",
  "ldap3",
@@ -3565,6 +3567,7 @@ checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
 dependencies = [
  "jiff-core 1.1.0",
  "jiff-static 1.1.0",
+ "jiff-tzdb 1.0.0",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",

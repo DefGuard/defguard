@@ -43,6 +43,7 @@ futures.workspace = true
 humantime.workspace = true
 # match version used by sqlx
 ipnetwork.workspace = true
+jiff.workspace = true
 jsonwebkey.workspace = true
 jsonwebtoken.workspace = true
 ldap3.workspace = true
