@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation } from '@tanstack/react-query';
-import { type SortingState, useTable } from '@tanstack/react-table';
+import type { SortingState } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../../../paraglide/messages';
 import api from '../../../../../shared/api/api';
@@ -12,13 +12,11 @@ import { EmptyStateFlexible } from '../../../../../shared/defguard-ui/components
 import { IconButton } from '../../../../../shared/defguard-ui/components/IconButton/IconButton';
 import { Search } from '../../../../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../../../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableTop } from '../../../../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../../../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { isPresent } from '../../../../../shared/defguard-ui/utils/isPresent';
 import { displayDate } from '../../../../../shared/utils/displayDate';
@@ -77,7 +75,7 @@ export const DeviceAttestationCertificates = () => {
           id: 'name',
           header: m.settings_device_attestation_col_ca(),
           enableSorting: true,
-          minSize: 300,
+          size: 300,
           meta: {
             flex: true,
           },
@@ -90,7 +88,7 @@ export const DeviceAttestationCertificates = () => {
         columnHelper.accessor('not_after', {
           header: m.settings_device_attestation_col_valid_until(),
           enableSorting: true,
-          minSize: 180,
+          size: 180,
           cell: (info) => (
             <TableCell>
               <span>{displayDate(info.getValue())}</span>
@@ -117,8 +115,7 @@ export const DeviceAttestationCertificates = () => {
     [downloadPem],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     state: {
       sorting: sortingState,
     },

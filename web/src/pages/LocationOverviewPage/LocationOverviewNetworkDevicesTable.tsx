@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
-import { type SortingState, useTable } from '@tanstack/react-table';
+import type { SortingState } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
@@ -8,12 +8,10 @@ import type { LocationConnectedNetworkDevice } from '../../shared/api/types';
 import { TableSkeleton } from '../../shared/components/skeleton/TableSkeleton/TableSkeleton';
 import { TableValuesListCell } from '../../shared/components/TableValuesListCell/TableValuesListCell';
 import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { ConnectionDurationCell } from './components/ConnectionDurationCell';
 import { DeviceTrafficChartCell } from './components/DeviceTrafficChartCell/DeviceTrafficChartCell';
 
@@ -119,8 +117,7 @@ export const LocationOverviewNetworkDevicesTable = () => {
     [],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     state: {
       sorting: sortState,
     },

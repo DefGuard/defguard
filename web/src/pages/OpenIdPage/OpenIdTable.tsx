@@ -1,5 +1,4 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
-import { useTable } from '@tanstack/react-table';
 import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
@@ -10,14 +9,12 @@ import type { ButtonProps } from '../../shared/defguard-ui/components/Button/typ
 import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import type { MenuItemsGroup } from '../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { useClipboard } from '../../shared/defguard-ui/hooks/useClipboard';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { openModal } from '../../shared/hooks/modalControls/modalsSubjects';
@@ -67,7 +64,6 @@ export const OpenIdClientTable = () => {
           enableSorting: true,
           sortFn: 'text',
           size: 300,
-          minSize: 300,
           meta: {
             flex: true,
           },
@@ -166,8 +162,7 @@ export const OpenIdClientTable = () => {
     [reservedNames, writeToClipboard, toggleClient],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     columns,
     data,
     enableRowSelection: false,

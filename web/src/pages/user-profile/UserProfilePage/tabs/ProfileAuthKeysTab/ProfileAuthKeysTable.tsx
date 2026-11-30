@@ -1,4 +1,3 @@
-import { useTable } from '@tanstack/react-table';
 import { groupBy } from 'lodash-es';
 import { useMemo } from 'react';
 import { m } from '../../../../../paraglide/messages';
@@ -9,13 +8,11 @@ import type {
   MenuItemsGroup,
 } from '../../../../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../../../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../../../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../../../../shared/defguard-ui/components/table/tableFeatures';
 import { useClipboard } from '../../../../../shared/defguard-ui/hooks/useClipboard';
 import { Snackbar } from '../../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { isPresent } from '../../../../../shared/defguard-ui/utils/isPresent';
@@ -90,7 +87,6 @@ export const ProfileAuthKeysTable = () => {
           header: m.profile_auth_keys_table_col_name(),
           enableSorting: true,
           sortFn: 'text',
-          minSize: 200,
           size: 200,
           meta: {
             flex: true,
@@ -207,8 +203,7 @@ export const ProfileAuthKeysTable = () => {
     [username, writeToClipboard, mapped],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     initialState: {
       sorting: [
         {

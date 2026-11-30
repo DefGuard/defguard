@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
-import { type SortingState, useTable } from '@tanstack/react-table';
+import type { SortingState } from '@tanstack/react-table';
 import clsx from 'clsx';
 import { useCallback, useMemo, useState } from 'react';
 import Skeleton from 'react-loading-skeleton';
@@ -12,6 +12,7 @@ import { TableValuesListCell } from '../../shared/components/TableValuesListCell
 import { Avatar } from '../../shared/defguard-ui/components/Avatar/Avatar';
 import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { Icon } from '../../shared/defguard-ui/components/Icon';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableFlexCell } from '../../shared/defguard-ui/components/table/TableFlexCell/TableFlexCell';
@@ -19,7 +20,6 @@ import { TableRowContainer } from '../../shared/defguard-ui/components/table/Tab
 import {
   createDgColumnHelper,
   type DgRow,
-  defguardTableFeatures,
 } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { ThemeVariable } from '../../shared/defguard-ui/types';
 import { ConnectionDurationCell } from './components/ConnectionDurationCell';
@@ -254,8 +254,7 @@ export const LocationOverviewUsersTable = () => {
     [locationId, search.period],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     state: {
       sorting: sortState,
     },

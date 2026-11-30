@@ -1,11 +1,8 @@
-import { type RowData, useTable } from '@tanstack/react-table';
+import type { RowData } from '@tanstack/react-table';
 import { useCallback, useMemo } from 'react';
 import { m } from '../../../../paraglide/messages';
-import {
-  type DgRow,
-  type DgTable,
-  defguardTableFeatures,
-} from '../../../defguard-ui/components/table/tableFeatures';
+import { useDgTable } from '../../../defguard-ui/components/table/hooks/useDgTable';
+import type { DgRow, DgTable } from '../../../defguard-ui/components/table/tableFeatures';
 import type { TableFilterMessages } from '../../../defguard-ui/components/table/types';
 import type { TableColumns } from '../types';
 import { type TableLayoutState, useTableState } from './useTableState';
@@ -63,8 +60,7 @@ export const useTableLayout = <TData extends RowData>({
     [],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     data,
     columns,
     state: {

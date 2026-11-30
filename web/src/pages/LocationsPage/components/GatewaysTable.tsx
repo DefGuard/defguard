@@ -1,6 +1,5 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useTable } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../paraglide/messages';
 import api from '../../../shared/api/api';
@@ -10,14 +9,12 @@ import { EmptyStateFlexible } from '../../../shared/defguard-ui/components/Empty
 import type { MenuItemsGroup } from '../../../shared/defguard-ui/components/Menu/types';
 import { Search } from '../../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { openModal } from '../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../shared/hooks/modalControls/modalTypes';
@@ -103,7 +100,7 @@ export const GatewaysTable = () => {
           header: m.edges_col_name(),
           enableSorting: true,
           sortFn: 'text',
-          minSize: 250,
+          size: 250,
           cell: (info) => (
             <TableCell>
               <span>{info.getValue()}</span>
@@ -121,7 +118,6 @@ export const GatewaysTable = () => {
         columnHelper.accessor('address', {
           header: m.edges_col_address(),
           size: 175,
-          minSize: 175,
           cell: (info) => (
             <TableCell>
               <span>{info.getValue() ?? ''}</span>
@@ -131,7 +127,6 @@ export const GatewaysTable = () => {
         columnHelper.accessor('port', {
           header: m.edges_col_port(),
           size: 170,
-          minSize: 100,
           sortFn: 'text',
           cell: (info) => (
             <TableCell>
@@ -141,7 +136,6 @@ export const GatewaysTable = () => {
         }),
         columnHelper.accessor('version', {
           size: 175,
-          minSize: 175,
           header: m.edges_col_version(),
           enableSorting: true,
           cell: (info) => (
@@ -152,7 +146,6 @@ export const GatewaysTable = () => {
         }),
         columnHelper.accessor('modified_at', {
           size: 175,
-          minSize: 175,
           header: m.edges_col_last_modified(),
           enableSorting: true,
           sortFn: 'dateIso',
@@ -164,7 +157,6 @@ export const GatewaysTable = () => {
         }),
         columnHelper.accessor('modified_by', {
           size: 175,
-          minSize: 175,
           header: m.edges_col_modified_by(),
           enableSorting: true,
           sortFn: 'text',
@@ -177,7 +169,6 @@ export const GatewaysTable = () => {
         columnHelper.accessor('location_name', {
           header: m.gateway_col_used_in_location(),
           size: 220,
-          minSize: 200,
           sortFn: 'text',
           meta: {
             flex: true,
@@ -267,8 +258,7 @@ export const GatewaysTable = () => {
     [navigate, toggleGateway],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     initialState: {
       sorting: [
         {

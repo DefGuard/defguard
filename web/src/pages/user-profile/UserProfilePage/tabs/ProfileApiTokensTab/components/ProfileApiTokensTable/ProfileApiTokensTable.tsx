@@ -1,16 +1,13 @@
-import { useTable } from '@tanstack/react-table';
 import { useMemo } from 'react';
 import { m } from '../../../../../../../paraglide/messages';
 import api from '../../../../../../../shared/api/api';
 import type { ApiToken } from '../../../../../../../shared/api/types';
 import { tableEditColumnSize } from '../../../../../../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../../../../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../../../../../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../../../../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { openModal } from '../../../../../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../../../../../shared/hooks/modalControls/modalTypes';
@@ -32,7 +29,7 @@ export const ProfileApiTokensTable = () => {
           enableSorting: true,
           sortFn: 'text',
           header: m.profile_api_tokens_col_name(),
-          minSize: 300,
+          size: 300,
           meta: {
             flex: true,
           },
@@ -45,7 +42,6 @@ export const ProfileApiTokensTable = () => {
         columnHelper.accessor('created_at', {
           header: m.col_created_at(),
           size: 175,
-          minSize: 175,
           enableSorting: true,
           sortFn: 'dateIso',
           cell: (info) => (
@@ -114,8 +110,7 @@ export const ProfileApiTokensTable = () => {
     [username],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     initialState: {
       sorting: [{ id: 'name', desc: false }],
     },

@@ -217,7 +217,7 @@ export const UsersTable = () => {
           header: m.users_col_name(),
           enableSorting: true,
           sortFn: 'text',
-          minSize: 250,
+          size: 250,
           meta: {
             flex: true,
           },
@@ -256,7 +256,6 @@ export const UsersTable = () => {
         columnHelper.accessor('username', {
           header: m.users_col_login(),
           size: 170,
-          minSize: 100,
           enableSorting: true,
           sortFn: 'text',
           cell: (info) => (
@@ -268,7 +267,6 @@ export const UsersTable = () => {
         columnHelper.accessor('email', {
           header: m.form_label_email(),
           size: 200,
-          minSize: 150,
           enableSorting: true,
           sortFn: 'text',
           cell: (info) => (
@@ -280,7 +278,6 @@ export const UsersTable = () => {
         columnHelper.accessor('groups', {
           header: m.users_col_groups(),
           size: 370,
-          minSize: 200,
           enableSorting: false,
           enableColumnFilter: isPresent(groups),
           meta: {
@@ -291,7 +288,6 @@ export const UsersTable = () => {
         columnHelper.accessor('mfa_enabled', {
           header: m.users_col_mfa(),
           size: 56,
-          minSize: 56,
           cell: (info) => (
             <TableCell className="cell-with-check-icons">
               {info.getValue() ? (

@@ -1,10 +1,6 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  type ColumnFiltersState,
-  type OnChangeFn,
-  useTable,
-} from '@tanstack/react-table';
+import type { ColumnFiltersState, OnChangeFn } from '@tanstack/react-table';
 import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
@@ -12,14 +8,12 @@ import { Button } from '../../shared/defguard-ui/components/Button/Button';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
 import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import type { TableFilterMessages } from '../../shared/defguard-ui/components/table/types';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { getLocationsQueryOptions } from '../../shared/query';
@@ -107,7 +101,7 @@ export const PostureChecksTable = ({
       columnHelper.columns([
         columnHelper.accessor('name', {
           header: 'Title',
-          minSize: 306,
+          size: 306,
           cell: (info) => (
             <TableCell>
               <button
@@ -122,7 +116,7 @@ export const PostureChecksTable = ({
         columnHelper.accessor('windowsFilters', {
           id: 'windows',
           header: 'Windows',
-          minSize: 180,
+          size: 180,
           enableColumnFilter: true,
           filterFn: 'arrIncludesSome',
           meta: {
@@ -137,7 +131,7 @@ export const PostureChecksTable = ({
         columnHelper.accessor('macosFilters', {
           id: 'macos',
           header: 'macOS',
-          minSize: 180,
+          size: 180,
           enableColumnFilter: true,
           filterFn: 'arrIncludesSome',
           meta: {
@@ -152,7 +146,7 @@ export const PostureChecksTable = ({
         columnHelper.accessor('linuxFilters', {
           id: 'linux',
           header: 'Linux',
-          minSize: 180,
+          size: 180,
           enableColumnFilter: true,
           filterFn: 'arrIncludesSome',
           meta: {
@@ -167,7 +161,7 @@ export const PostureChecksTable = ({
         columnHelper.accessor('iosFilters', {
           id: 'ios',
           header: 'iOS',
-          minSize: 180,
+          size: 180,
           enableColumnFilter: true,
           filterFn: 'arrIncludesSome',
           meta: {
@@ -182,7 +176,7 @@ export const PostureChecksTable = ({
         columnHelper.accessor('androidFilters', {
           id: 'android',
           header: 'Android',
-          minSize: 180,
+          size: 180,
           enableColumnFilter: true,
           filterFn: 'arrIncludesSome',
           meta: {
@@ -197,7 +191,7 @@ export const PostureChecksTable = ({
         columnHelper.accessor('defguardDesktopFilters', {
           id: 'defguard_desktop',
           header: 'Desktop client',
-          minSize: 180,
+          size: 180,
           enableColumnFilter: true,
           filterFn: 'arrIncludesSome',
           meta: {
@@ -212,7 +206,7 @@ export const PostureChecksTable = ({
         columnHelper.accessor('defguardMobileFilters', {
           id: 'defguard_mobile',
           header: 'Mobile app',
-          minSize: 180,
+          size: 180,
           enableColumnFilter: true,
           filterFn: 'arrIncludesSome',
           meta: {
@@ -254,8 +248,7 @@ export const PostureChecksTable = ({
     ],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     state: {
       columnFilters,
     },

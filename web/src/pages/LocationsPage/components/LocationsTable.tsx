@@ -1,6 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useTable } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../paraglide/messages';
 import api from '../../../shared/api/api';
@@ -20,14 +19,12 @@ import { Icon } from '../../../shared/defguard-ui/components/Icon';
 import { Search } from '../../../shared/defguard-ui/components/Search/Search';
 import { SizedBox } from '../../../shared/defguard-ui/components/SizedBox/SizedBox';
 import { tableEditColumnSize } from '../../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { ThemeSpacing, ThemeVariable } from '../../../shared/defguard-ui/types';
 import { isPresent } from '../../../shared/defguard-ui/utils/isPresent';
@@ -127,7 +124,7 @@ export const LocationsTable = () => {
         header: m.form_label_name(),
         enableSorting: true,
         sortFn: 'text',
-        minSize: 200,
+        size: 200,
         meta: {
           flex: true,
         },
@@ -158,7 +155,6 @@ export const LocationsTable = () => {
       columnHelper.accessor('endpoint', {
         header: m.location_col_gateway_ip(),
         size: 200,
-        minSize: 200,
         cell: (info) => {
           return (
             <TableCell>
@@ -169,7 +165,6 @@ export const LocationsTable = () => {
       }),
       columnHelper.accessor('acl_enabled', {
         header: m.cmp_nav_group_firewall(),
-        minSize: 100,
         cell: (info) => (
           <TableCell className="cell-with-check-icons">
             {info.getValue() && canUseBusinessFeature(license).result ? (
@@ -182,12 +177,11 @@ export const LocationsTable = () => {
       }),
       columnHelper.accessor('address', {
         header: m.location_col_vpn_network(),
-        minSize: 250,
+        size: 250,
         cell: (info) => <TableValuesListCell values={info.getValue()} />,
       }),
       columnHelper.accessor('mfa_enabled', {
         header: m.location_col_mfa(),
-        minSize: 100,
         cell: (info) => (
           <TableCell className="cell-with-check-icons">
             {info.getValue() ? (
@@ -200,7 +194,6 @@ export const LocationsTable = () => {
       }),
       columnHelper.accessor('service_location_mode', {
         header: m.location_col_type(),
-        minSize: 100,
         enableSorting: true,
         sortFn: 'text',
         cell: (info) => {
@@ -228,7 +221,6 @@ export const LocationsTable = () => {
       }),
       columnHelper.accessor('fwmark', {
         header: m.location_col_fwmark(),
-        minSize: 75,
         cell: (info) => (
           <TableCell>
             <span>0x{info.getValue().toString(16)}</span>
@@ -237,7 +229,6 @@ export const LocationsTable = () => {
       }),
       columnHelper.accessor('mtu', {
         header: m.location_col_mtu(),
-        minSize: 75,
         cell: (info) => (
           <TableCell>
             <span>{info.getValue()}</span>
@@ -355,8 +346,7 @@ export const LocationsTable = () => {
     ]);
   }, [navigate, license]);
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     data: transformedData,
     columns: columns,
     initialState: {

@@ -1,5 +1,4 @@
 import { useMutation } from '@tanstack/react-query';
-import { useTable } from '@tanstack/react-table';
 import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
@@ -10,14 +9,12 @@ import type { ButtonProps } from '../../shared/defguard-ui/components/Button/typ
 import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import type { MenuItemsGroup } from '../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { openModal } from '../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../shared/hooks/modalControls/modalTypes';
@@ -54,7 +51,6 @@ export const WebhooksTable = ({ webhooks }: Props) => {
       columnHelper.columns([
         columnHelper.accessor('url', {
           header: m.form_label_webhook_url(),
-          minSize: 300,
           size: 450,
           cell: (info) => (
             <TableCell>
@@ -64,7 +60,7 @@ export const WebhooksTable = ({ webhooks }: Props) => {
         }),
         columnHelper.accessor('description', {
           header: m.form_label_description(),
-          minSize: 300,
+          size: 300,
           meta: {
             flex: true,
           },
@@ -147,8 +143,7 @@ export const WebhooksTable = ({ webhooks }: Props) => {
       ]),
     [toggleWebhook],
   );
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     columns,
     data: webhooks,
     enableRowSelection: false,

@@ -102,7 +102,7 @@ export const NetworkDevicesTable = ({ networkDevices }: Props) => {
           header: m.form_label_device_name(),
           enableSorting: true,
           sortFn: 'text',
-          minSize: 250,
+          size: 250,
           meta: {
             flex: true,
           },
@@ -115,7 +115,6 @@ export const NetworkDevicesTable = ({ networkDevices }: Props) => {
         columnHelper.accessor('location.name', {
           header: m.form_label_location(),
           size: 225,
-          minSize: 175,
           sortFn: 'text',
           cell: (info) => (
             <TableCell>
@@ -135,7 +134,6 @@ export const NetworkDevicesTable = ({ networkDevices }: Props) => {
         columnHelper.accessor('description', {
           header: m.form_label_description(),
           size: 300,
-          minSize: 250,
           sortFn: 'text',
           cell: (info) => (
             <TableCell>
@@ -146,7 +144,6 @@ export const NetworkDevicesTable = ({ networkDevices }: Props) => {
         columnHelper.accessor('added_by', {
           header: m.network_devices_col_added_by(),
           size: 140,
-          minSize: 100,
           sortFn: 'text',
           cell: (info) => (
             <TableCell>
@@ -157,7 +154,6 @@ export const NetworkDevicesTable = ({ networkDevices }: Props) => {
         columnHelper.accessor('added_date', {
           header: m.network_devices_col_added_date(),
           size: 170,
-          minSize: 170,
           cell: (info) => (
             <TableCell>
               <span>{displayDate(info.getValue())}</span>

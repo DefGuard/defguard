@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router';
-import { type ColumnFiltersState, useTable } from '@tanstack/react-table';
+import type { ColumnFiltersState } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../paraglide/messages';
 import type { MfaFlowListItemResponse } from '../../shared/api/types';
@@ -12,6 +12,7 @@ import { Icon } from '../../shared/defguard-ui/components/Icon/Icon';
 import type { MenuItemsGroup } from '../../shared/defguard-ui/components/Menu/types';
 import { Search } from '../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
@@ -19,7 +20,6 @@ import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/Tab
 import {
   createDgColumnHelper,
   type DgFilterFn,
-  defguardTableFeatures,
 } from '../../shared/defguard-ui/components/table/tableFeatures';
 import type { TableFilterMessages } from '../../shared/defguard-ui/components/table/types';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
@@ -90,7 +90,7 @@ export const MfaFlowsTable = ({ flows, addButtonProps }: Props) => {
       columnHelper.columns([
         columnHelper.accessor('title', {
           header: m.mfa_flows_table_title(),
-          minSize: 350,
+          size: 350,
           cell: (info) => (
             <TableCell data-testid={`mfa-flow-row-${info.row.original.id}`}>
               <span>{info.getValue()}</span>
@@ -125,7 +125,7 @@ export const MfaFlowsTable = ({ flows, addButtonProps }: Props) => {
         columnHelper.accessor((flow) => flow.locations.map((location) => location.id), {
           id: 'locations',
           header: m.mfa_flows_table_locations(),
-          minSize: 350,
+          size: 350,
           enableColumnFilter: true,
           filterFn: 'arrIncludesSome',
           meta: { flex: true, filterOptions: locationOptions },
@@ -210,8 +210,7 @@ export const MfaFlowsTable = ({ flows, addButtonProps }: Props) => {
       ]),
     [navigate, stepCountOptions, locationOptions],
   );
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     state: { columnFilters },
     meta: { filterMessages },
     columns,

@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type OnChangeFn, type RowSelectionState, useTable } from '@tanstack/react-table';
+import type { OnChangeFn, RowSelectionState } from '@tanstack/react-table';
 import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import { AclListTab, type AclListTabValue } from '../../shared/aclTabs';
@@ -9,13 +9,11 @@ import { type AclAlias, AclProtocolName, type AclRule } from '../../shared/api/t
 import { TableValuesListCell } from '../../shared/components/TableValuesListCell/TableValuesListCell';
 import type { MenuItemsGroup } from '../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { openModal } from '../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../shared/hooks/modalControls/modalTypes';
 import { getLicenseInfoQueryOptions } from '../../shared/query';
@@ -71,7 +69,7 @@ export const AliasTable = ({
           header: m.acl_alias_col_name(),
           enableSorting: true,
           sortFn: 'text',
-          minSize: 300,
+          size: 300,
           meta: {
             flex: true,
           },
@@ -85,7 +83,6 @@ export const AliasTable = ({
           header: m.acl_alias_col_cidr_range_address(),
           enableSorting: false,
           size: 430,
-          minSize: 300,
           cell: (info) => {
             const value = info.getValue();
             return <TableValuesListCell values={value.split(',')} />;
@@ -95,14 +92,12 @@ export const AliasTable = ({
           header: m.acl_col_ports(),
           enableSorting: false,
           size: 145,
-          minSize: 145,
           cell: (info) => <TableValuesListCell values={info.getValue().split(',')} />,
         }),
         columnHelper.accessor('protocols', {
           header: m.acl_col_protocols(),
           enableSorting: false,
           size: 163,
-          minSize: 163,
           cell: (info) => {
             const value = info.getValue();
             if (value.length === 0) {
@@ -119,7 +114,6 @@ export const AliasTable = ({
         columnHelper.accessor('rules', {
           header: m.acl_col_used_in_rules(),
           size: 400,
-          minSize: 300,
           enableSorting: false,
           cell: (info) => {
             const row = info.row.original;
@@ -245,8 +239,7 @@ export const AliasTable = ({
     ],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     initialState: {
       sorting: [
         {

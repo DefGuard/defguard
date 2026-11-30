@@ -1,6 +1,5 @@
 import './style.scss';
 import { useQuery } from '@tanstack/react-query';
-import { useTable } from '@tanstack/react-table';
 import clsx from 'clsx';
 import orderBy from 'lodash-es/orderBy';
 import { useCallback, useMemo } from 'react';
@@ -18,6 +17,7 @@ import type {
   MenuItemsGroup,
 } from '../../../../../../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../../../../../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../../../../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
@@ -27,7 +27,6 @@ import { TableTop } from '../../../../../../../shared/defguard-ui/components/tab
 import {
   createDgColumnHelper,
   type DgRow,
-  defguardTableFeatures,
 } from '../../../../../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { TooltipContent } from '../../../../../../../shared/defguard-ui/providers/tooltip/TooltipContent';
@@ -226,7 +225,6 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
         columnHelper.accessor('name', {
           header: m.profile_devices_col_name(),
           size: 300,
-          minSize: 300,
           enableSorting: true,
           sortFn: 'text',
           meta: {
@@ -252,21 +250,21 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
           id: 'public_ip',
           header: m.profile_devices_col_pub_ip(),
           enableSorting: false,
-          minSize: 350,
+          size: 350,
           cell: (info) => CellWithFallback(info.getValue()),
         }),
         columnHelper.accessor('network_name', {
           id: 'connected_through',
           header: m.profile_devices_col_location(),
           enableSorting: false,
-          minSize: 200,
+          size: 200,
           cell: (info) => CellWithFallback(info.getValue()),
         }),
         columnHelper.accessor('connected_at', {
           id: 'connected_at',
           header: m.profile_devices_col_connected(),
           enableSorting: false,
-          minSize: 200,
+          size: 200,
           cell: (info) => CellWithFallback(info.getValue()),
         }),
         // Always render the trailing column; read-only viewers get a filler cell so rows
@@ -333,8 +331,7 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
     [],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     initialState: {
       sorting: [
         {

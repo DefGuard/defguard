@@ -1,4 +1,3 @@
-import { useTable } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../../../paraglide/messages';
 import type { LdapDryRunUser } from '../../../../../shared/api/types';
@@ -7,12 +6,10 @@ import { BadgeVariant } from '../../../../../shared/defguard-ui/components/Badge
 import { EmptyState } from '../../../../../shared/defguard-ui/components/EmptyState/EmptyState';
 import { Search } from '../../../../../shared/defguard-ui/components/Search/Search';
 import { SizedBox } from '../../../../../shared/defguard-ui/components/SizedBox/SizedBox';
+import { useDgTable } from '../../../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../../../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../../../../shared/defguard-ui/components/table/tableFeatures';
 import { ThemeSpacing } from '../../../../../shared/defguard-ui/types';
 
 const columnHelper = createDgColumnHelper<LdapDryRunUser>();
@@ -34,7 +31,6 @@ export const DryRunTable = ({ data }: { data: LdapDryRunUser[] }) => {
           enableSorting: true,
           sortFn: 'text',
           size: 160,
-          minSize: 160,
           cell: textCell,
         }),
         columnHelper.accessor('email', {
@@ -42,7 +38,6 @@ export const DryRunTable = ({ data }: { data: LdapDryRunUser[] }) => {
           enableSorting: true,
           sortFn: 'text',
           size: 260,
-          minSize: 260,
           cell: textCell,
         }),
         columnHelper.accessor('action', {
@@ -87,8 +82,7 @@ export const DryRunTable = ({ data }: { data: LdapDryRunUser[] }) => {
     });
   }, [data, search]);
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     columns,
     data: filtered,
     enableRowSelection: false,

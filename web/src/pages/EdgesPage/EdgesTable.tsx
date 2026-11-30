@@ -1,6 +1,5 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useTable } from '@tanstack/react-table';
 import dayjs from 'dayjs';
 import { useMemo, useState } from 'react';
 import { m } from '../../paraglide/messages';
@@ -14,14 +13,12 @@ import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptySta
 import type { MenuItemsGroup } from '../../shared/defguard-ui/components/Menu/types';
 import { Search } from '../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { openModal } from '../../shared/hooks/modalControls/modalsSubjects';
@@ -126,7 +123,6 @@ export const EdgesTable = () => {
           header: m.edges_col_name(),
           enableSorting: true,
           sortFn: 'text',
-          minSize: 250,
           size: 300,
           cell: (info) => (
             <TableCell>
@@ -136,7 +132,7 @@ export const EdgesTable = () => {
         }),
         columnHelper.accessor('address', {
           header: m.edges_col_address(),
-          minSize: 250,
+          size: 250,
           meta: {
             flex: true,
           },
@@ -148,7 +144,6 @@ export const EdgesTable = () => {
         }),
         columnHelper.accessor('port', {
           header: m.edges_col_port(),
-          minSize: 125,
           sortFn: 'text',
           cell: (info) => (
             <TableCell>
@@ -157,7 +152,6 @@ export const EdgesTable = () => {
           ),
         }),
         columnHelper.accessor('version', {
-          minSize: 125,
           header: m.edges_col_version(),
           enableSorting: true,
           cell: (info) => (
@@ -168,7 +162,6 @@ export const EdgesTable = () => {
         }),
         columnHelper.accessor('modified_at', {
           size: 175,
-          minSize: 175,
           header: m.edges_col_last_modified(),
           enableSorting: true,
           sortFn: 'dateIso',
@@ -180,7 +173,6 @@ export const EdgesTable = () => {
         }),
         columnHelper.accessor('modified_by', {
           size: 200,
-          minSize: 175,
           header: m.edges_col_modified_by(),
           enableSorting: true,
           sortFn: 'text',
@@ -264,8 +256,7 @@ export const EdgesTable = () => {
     [navigate, toggleEdge],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     initialState: {
       sorting: [
         {

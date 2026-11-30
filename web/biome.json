@@ -37,6 +37,17 @@
         "useUniqueElementIds": "off"
       },
       "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@tanstack/react-table": {
+                "importNames": ["useTable"],
+                "message": "Use useDgTable from defguard-ui/components/table/hooks/useDgTable, it applies defguard features and measured column min sizes."
+              }
+            }
+          }
+        },
         "useLiteralEnumMembers": "off",
         "useBlockStatements": "off"
       },

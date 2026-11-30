@@ -1,9 +1,8 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import {
-  type ColumnFiltersState,
-  type RowSelectionState,
-  type SortingState,
-  useTable,
+import type {
+  ColumnFiltersState,
+  RowSelectionState,
+  SortingState,
 } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../../paraglide/messages';
@@ -38,14 +37,12 @@ import { EmptyStateFlexible } from '../../../../shared/defguard-ui/components/Em
 import { Icon } from '../../../../shared/defguard-ui/components/Icon';
 import { Search } from '../../../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../../../shared/defguard-ui/components/table/tableFeatures';
 import { TextStyle, ThemeVariable } from '../../../../shared/defguard-ui/types';
 import { isPresent } from '../../../../shared/defguard-ui/utils/isPresent';
 import { getUsersDisplayQueryOptions } from '../../../../shared/query';
@@ -247,7 +244,7 @@ export const DevicesOverviewTable = () => {
         columnHelper.accessor('name', {
           header: m.form_label_device_name(),
           enableSorting: true,
-          minSize: 250,
+          size: 250,
           meta: {
             flex: true,
           },
@@ -348,7 +345,6 @@ export const DevicesOverviewTable = () => {
           enableColumnFilter: true,
           meta: { filterOptions: filterOptions.platform },
           size: 130,
-          minSize: 120,
           cell: (info) => {
             const osType = info.getValue();
             if (!isPresent(osType))
@@ -376,7 +372,6 @@ export const DevicesOverviewTable = () => {
           enableColumnFilter: true,
           meta: { filterOptions: filterOptions.system },
           size: 200,
-          minSize: 150,
           cell: (info) => {
             const osType = info.getValue();
             if (!isPresent(osType))
@@ -402,7 +397,6 @@ export const DevicesOverviewTable = () => {
           header: m.devices_col_client_version(),
           enableSorting: false,
           size: 140,
-          minSize: 120,
           cell: (info) => {
             const clientVersion = info.getValue();
             return (
@@ -418,7 +412,6 @@ export const DevicesOverviewTable = () => {
           header: m.devices_col_user(),
           enableSorting: true,
           size: 200,
-          minSize: 150,
           cell: (info) => {
             return (
               <TableCell>
@@ -444,8 +437,7 @@ export const DevicesOverviewTable = () => {
     [getRowMenuItems, usersDisplay, filterOptions, isEnterprise],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     state: {
       rowSelection,
       sorting,

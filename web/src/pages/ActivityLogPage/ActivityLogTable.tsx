@@ -81,7 +81,7 @@ export const ActivityLogTable = ({
           header: m.activity_log_col_event(),
           enableSorting: true,
           enableColumnFilter: true,
-          minSize: 190,
+          size: 190,
           meta: {
             filterOptions: eventFilterOptions,
           },
@@ -110,7 +110,7 @@ export const ActivityLogTable = ({
         columnHelper.accessor('timestamp', {
           header: m.activity_log_col_date(),
           enableSorting: true,
-          minSize: 180,
+          size: 180,
           cell: (info) => {
             const data = info.getValue();
             const formatted = displayDate(data, activityLogTimestampFormat);
@@ -124,7 +124,6 @@ export const ActivityLogTable = ({
         columnHelper.accessor('username', {
           header: m.activity_log_col_user(),
           enableSorting: true,
-          minSize: 150,
           cell: (info) => (
             <TableCell>
               <span>{info.getValue()}</span>
@@ -134,7 +133,6 @@ export const ActivityLogTable = ({
         columnHelper.accessor('ip', {
           header: m.activity_log_col_ip(),
           enableSorting: true,
-          minSize: 150,
           cell: (info) => {
             const value = info.getValue();
             const displayValue = isPresent(value) ? formatIpForDisplay(value) : value;
@@ -149,7 +147,6 @@ export const ActivityLogTable = ({
           header: m.activity_log_col_location(),
           enableSorting: true,
           enableColumnFilter: true,
-          minSize: 130,
           meta: {
             filterOptions: locationFilterOptions,
           },
@@ -166,7 +163,6 @@ export const ActivityLogTable = ({
           header: m.activity_log_col_module(),
           enableSorting: true,
           enableColumnFilter: true,
-          minSize: 120,
           meta: {
             filterOptions: moduleFilterOptions,
           },
@@ -181,7 +177,6 @@ export const ActivityLogTable = ({
         }),
         columnHelper.accessor('description', {
           header: m.activity_log_col_description(),
-          minSize: 300,
           size: 300,
           enableResizing: true,
           meta: {
@@ -198,7 +193,6 @@ export const ActivityLogTable = ({
         }),
         columnHelper.display({
           id: 'fill',
-          minSize: 40,
           size: 40,
           enableResizing: false,
           cell: () => (

@@ -1,4 +1,3 @@
-import { useTable } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../../paraglide/messages';
 import api from '../../../../shared/api/api';
@@ -13,14 +12,12 @@ import { Button } from '../../../../shared/defguard-ui/components/Button/Button'
 import type { MenuItemProps } from '../../../../shared/defguard-ui/components/Menu/types';
 import { Search } from '../../../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { openModal } from '../../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../../shared/hooks/modalControls/modalTypes';
@@ -58,7 +55,7 @@ export const GroupsTable = ({
       columnHelper.columns([
         columnHelper.accessor('name', {
           header: m.groups_col_name(),
-          minSize: 250,
+          size: 250,
           enableSorting: true,
           sortFn: 'text',
           cell: (info) => (
@@ -95,7 +92,7 @@ export const GroupsTable = ({
         }),
         columnHelper.display({
           id: 'traffic_policy',
-          minSize: 200,
+          size: 200,
           header: m.groups_col_traffic_policy(),
           cell: (info) => {
             const groupId = info.row.original.id;
@@ -115,7 +112,7 @@ export const GroupsTable = ({
           },
         }),
         columnHelper.accessor('vpn_locations', {
-          minSize: 350,
+          size: 350,
           header: m.groups_col_locations(),
           meta: {
             flex: true,
@@ -194,8 +191,7 @@ export const GroupsTable = ({
     [groupClientTrafficPolicies, locations, reservedNames, users],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     columns,
     data: transformedData,
     enableSorting: true,

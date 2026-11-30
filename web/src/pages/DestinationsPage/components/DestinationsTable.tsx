@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type RowSelectionState, useTable } from '@tanstack/react-table';
+import type { RowSelectionState } from '@tanstack/react-table';
 import { useCallback, useMemo, useState } from 'react';
 import { m } from '../../../paraglide/messages';
 import { AclListTab, type AclListTabValue } from '../../../shared/aclTabs';
@@ -18,14 +18,12 @@ import { EmptyStateFlexible } from '../../../shared/defguard-ui/components/Empty
 import type { MenuItemsGroup } from '../../../shared/defguard-ui/components/Menu/types';
 import { Search } from '../../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../../shared/defguard-ui/components/table/tableFeatures';
 import { openModal } from '../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../shared/hooks/modalControls/modalTypes';
 import { getLicenseInfoQueryOptions } from '../../../shared/query';
@@ -81,7 +79,7 @@ export const DestinationsTable = ({
       columnHelper.columns([
         columnHelper.accessor('name', {
           header: m.acl_destination_col_name(),
-          minSize: 210,
+          size: 210,
           meta: {
             flex: true,
           },
@@ -94,7 +92,7 @@ export const DestinationsTable = ({
         columnHelper.display({
           id: 'destinations',
           header: m.acl_destination_col_addresses(),
-          minSize: 300,
+          size: 300,
           cell: (info) => {
             const row = info.row.original;
             if (row.any_address) {
@@ -110,7 +108,7 @@ export const DestinationsTable = ({
         columnHelper.display({
           id: 'ports',
           header: m.acl_col_ports(),
-          minSize: 230,
+          size: 230,
           cell: (info) => {
             const row = info.row.original;
             if (row.any_port) {
@@ -126,7 +124,7 @@ export const DestinationsTable = ({
         columnHelper.display({
           id: 'protocols',
           header: m.acl_col_protocols(),
-          minSize: 230,
+          size: 230,
           cell: (info) => {
             const row = info.row.original;
             if (row.any_protocol) {
@@ -143,7 +141,7 @@ export const DestinationsTable = ({
         columnHelper.display({
           id: 'rules',
           header: m.acl_col_used_in_rules(),
-          minSize: 500,
+          size: 500,
           cell: (info) => {
             if (!rulesById) return null;
             const row = info.row.original;
@@ -294,8 +292,7 @@ export const DestinationsTable = ({
     });
   }, [searchValue, destinations, rulesByDestinationId]);
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     columns,
     data: transformedData,
     state: {

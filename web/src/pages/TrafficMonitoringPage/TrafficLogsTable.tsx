@@ -1,10 +1,5 @@
 import './style.scss';
-import {
-  type ColumnFiltersState,
-  type OnChangeFn,
-  type SortingState,
-  useTable,
-} from '@tanstack/react-table';
+import type { ColumnFiltersState, OnChangeFn, SortingState } from '@tanstack/react-table';
 import clsx from 'clsx';
 import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
@@ -26,13 +21,11 @@ import type { DateRange } from '../../shared/defguard-ui/components/DateInput/ty
 import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { Icon } from '../../shared/defguard-ui/components/Icon';
 import { Search } from '../../shared/defguard-ui/components/Search/Search';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { displayDate } from '../../shared/utils/displayDate';
 import { formatIpForDisplay } from '../../shared/utils/formatIpForDisplay';
@@ -163,7 +156,7 @@ export const TrafficLogsTable = ({
         columnHelper.accessor('timestamp', {
           header: m.traffic_col_timestamp(),
           enableSorting: true,
-          minSize: 170,
+          size: 170,
           cell: (info) => (
             <TextCell value={displayDate(info.getValue(), timestampFormat)} />
           ),
@@ -191,14 +184,12 @@ export const TrafficLogsTable = ({
         }),
         columnHelper.accessor('source_ip', {
           header: m.traffic_col_source(),
-          minSize: 140,
           cell: (info) => <TextCell value={formatIpForDisplay(info.getValue())} />,
         }),
         columnHelper.accessor('device_name', {
           id: 'device',
           header: m.traffic_col_device(),
           enableColumnFilter: true,
-          minSize: 140,
           meta: { filterOptions: toSelectionOptions(filterOptions?.devices) },
           cell: (info) => (
             <TextCell value={info.getValue()} fallback={m.traffic_unknown_device()} />
@@ -208,7 +199,6 @@ export const TrafficLogsTable = ({
           id: 'direction',
           header: m.traffic_col_direction(),
           enableColumnFilter: true,
-          minSize: 130,
           meta: { filterOptions: directionFilterOptions },
           cell: (info) => {
             const direction = info.getValue();
@@ -232,7 +222,6 @@ export const TrafficLogsTable = ({
           id: 'gateway',
           header: m.traffic_col_gateway(),
           enableColumnFilter: true,
-          minSize: 140,
           meta: { filterOptions: toSelectionOptions(filterOptions?.gateways) },
           cell: (info) => (
             <TextCell
@@ -245,25 +234,21 @@ export const TrafficLogsTable = ({
           id: 'protocol',
           header: m.traffic_col_protocol(),
           enableColumnFilter: true,
-          minSize: 110,
           meta: { filterOptions: protocolFilterOptions },
           cell: (info) => <TextCell value={displayProtocol(info.getValue())} />,
         }),
         columnHelper.accessor('destination_port', {
           header: m.traffic_col_port(),
-          minSize: 70,
           cell: (info) => <TextCell value={info.getValue()?.toString()} />,
         }),
         columnHelper.accessor('destination_ip', {
           header: m.traffic_col_destination(),
-          minSize: 140,
           cell: (info) => <TextCell value={formatIpForDisplay(info.getValue())} />,
         }),
         columnHelper.accessor('rule_name', {
           id: 'rule',
           header: m.traffic_col_rule(),
           enableColumnFilter: true,
-          minSize: 140,
           meta: { filterOptions: toSelectionOptions(filterOptions?.rules) },
           cell: (info) => {
             const ruleId = info.row.original.rule_id;
@@ -283,31 +268,26 @@ export const TrafficLogsTable = ({
           id: 'location',
           header: m.traffic_col_location(),
           enableColumnFilter: true,
-          minSize: 140,
           meta: { filterOptions: toSelectionOptions(filterOptions?.locations) },
           cell: (info) => <TextCell value={info.getValue()} />,
         }),
         columnHelper.accessor('download_bytes', {
           header: m.traffic_col_incoming(),
           enableSorting: true,
-          minSize: 120,
           cell: (info) => <TransferCell bytes={info.getValue()} variant="download" />,
         }),
         columnHelper.accessor('upload_bytes', {
           header: m.traffic_col_outgoing(),
           enableSorting: true,
-          minSize: 120,
           cell: (info) => <TransferCell bytes={info.getValue()} variant="upload" />,
         }),
         columnHelper.accessor('count', {
           header: m.traffic_col_count(),
           enableSorting: true,
-          minSize: 90,
           cell: (info) => <TextCell value={info.getValue().toLocaleString()} />,
         }),
         columnHelper.display({
           id: 'fill',
-          minSize: 40,
           size: 40,
           enableResizing: false,
           cell: () => (
@@ -320,8 +300,7 @@ export const TrafficLogsTable = ({
     [filterOptions],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     state: {
       sorting: sortingState,
       columnFilters,

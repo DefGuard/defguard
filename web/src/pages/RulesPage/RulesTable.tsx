@@ -1,12 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { type RowSelectionState, useTable } from '@tanstack/react-table';
+import type { RowSelectionState } from '@tanstack/react-table';
 import { cloneDeep } from 'radashi';
 import { useCallback, useMemo, useState } from 'react';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../shared/defguard-ui/components/table/tableFeatures';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import './RulesTable.scss';
 import { m } from '../../paraglide/messages';
 import { AclListTab, type AclListTabValue } from '../../shared/aclTabs';
@@ -159,7 +157,7 @@ export const RulesTable = ({
           header: m.acl_rules_col_name(),
           enableSorting: true,
           sortFn: 'text',
-          minSize: 210,
+          size: 210,
           meta: {
             flex: true,
           },
@@ -172,7 +170,7 @@ export const RulesTable = ({
         columnHelper.display({
           id: 'predefined-destinations',
           header: m.acl_rules_col_predefined_destinations(),
-          minSize: 300,
+          size: 300,
           cell: (info) => {
             const row = info.row.original;
             return (
@@ -193,7 +191,7 @@ export const RulesTable = ({
         columnHelper.display({
           id: 'manual-destinations',
           header: m.acl_rules_col_manual_destination(),
-          minSize: 300,
+          size: 300,
           cell: (info) => {
             const row = info.row.original;
 
@@ -246,7 +244,6 @@ export const RulesTable = ({
         }),
         columnHelper.accessor('modified_at', {
           size: 175,
-          minSize: 175,
           header: m.edges_col_last_modified(),
           enableSorting: true,
           sortFn: 'dateIso',
@@ -258,7 +255,6 @@ export const RulesTable = ({
         }),
         columnHelper.accessor('modified_by', {
           size: 175,
-          minSize: 175,
           header: m.edges_col_modified_by(),
           enableSorting: true,
           sortFn: 'text',
@@ -408,8 +404,7 @@ export const RulesTable = ({
     return res;
   }, [search, data]);
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     initialState: {
       sorting: [
         {

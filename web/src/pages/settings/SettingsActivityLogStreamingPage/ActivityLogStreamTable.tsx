@@ -1,17 +1,14 @@
-import { useTable } from '@tanstack/react-table';
 import { useMemo } from 'react';
 import { m } from '../../../paraglide/messages';
 import api from '../../../shared/api/api';
 import type { ActivityLogStream } from '../../../shared/api/types';
 import type { MenuItemsGroup } from '../../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { openModal } from '../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../shared/hooks/modalControls/modalTypes';
@@ -33,7 +30,6 @@ export const ActivityLogStreamTable = ({ data: rowData }: Props) => {
           enableSorting: true,
           sortFn: 'text',
           size: 300,
-          minSize: 200,
           meta: {
             flex: true,
           },
@@ -46,7 +42,6 @@ export const ActivityLogStreamTable = ({ data: rowData }: Props) => {
         columnHelper.accessor('stream_type', {
           header: m.settings_activity_log_streaming_table_stream_type_name(),
           size: 200,
-          minSize: 100,
           cell: (info) => (
             <TableCell>
               <span>
@@ -108,8 +103,7 @@ export const ActivityLogStreamTable = ({ data: rowData }: Props) => {
     [],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
+  const table = useDgTable({
     columns,
     data: rowData,
     enableRowSelection: false,
