@@ -1,13 +1,6 @@
 import './style.scss';
 import { useQuery } from '@tanstack/react-query';
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  getExpandedRowModel,
-  getSortedRowModel,
-  type Row,
-  useReactTable,
-} from '@tanstack/react-table';
+import { useTable } from '@tanstack/react-table';
 import clsx from 'clsx';
 import orderBy from 'lodash-es/orderBy';
 import { useCallback, useMemo } from 'react';
@@ -31,6 +24,11 @@ import { TableEditCell } from '../../../../../../../shared/defguard-ui/component
 import { TableFlexCell } from '../../../../../../../shared/defguard-ui/components/table/TableFlexCell/TableFlexCell';
 import { TableRowContainer } from '../../../../../../../shared/defguard-ui/components/table/TableRowContainer/TableRowContainer';
 import { TableTop } from '../../../../../../../shared/defguard-ui/components/table/TableTop/TableTop';
+import {
+  createDgColumnHelper,
+  type DgRow,
+  defguardTableFeatures,
+} from '../../../../../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { TooltipContent } from '../../../../../../../shared/defguard-ui/providers/tooltip/TooltipContent';
 import { TooltipProvider } from '../../../../../../../shared/defguard-ui/providers/tooltip/TooltipContext';
@@ -85,7 +83,7 @@ export const ProfileDevicesTable = () => {
   return null;
 };
 
-const columnHelper = createColumnHelper<RowData>();
+const columnHelper = createDgColumnHelper<RowData>();
 
 const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
   const info = useApp((s) => s.appInfo);
@@ -223,73 +221,74 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
   );
 
   const tableColumns = useMemo(
-    () => [
-      columnHelper.accessor('name', {
-        header: m.profile_devices_col_name(),
-        size: 300,
-        minSize: 300,
-        enableSorting: true,
-        sortingFn: 'text',
-        meta: {
-          flex: true,
-        },
-        cell: (info) => (
-          <TableCell>
-            {info.row.original.biometry_enabled && (
-              <TooltipProvider>
-                <TooltipTrigger>
-                  <Icon icon="biometric" />
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>{m.profile_devices_tooltip_biometric()}</p>
-                </TooltipContent>
-              </TooltipProvider>
-            )}
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('connected_ip', {
-        id: 'public_ip',
-        header: m.profile_devices_col_pub_ip(),
-        enableSorting: false,
-        minSize: 350,
-        cell: (info) => CellWithFallback(info.getValue()),
-      }),
-      columnHelper.accessor('network_name', {
-        id: 'connected_through',
-        header: m.profile_devices_col_location(),
-        enableSorting: false,
-        minSize: 200,
-        cell: (info) => CellWithFallback(info.getValue()),
-      }),
-      columnHelper.accessor('connected_at', {
-        id: 'connected_at',
-        header: m.profile_devices_col_connected(),
-        enableSorting: false,
-        minSize: 200,
-        cell: (info) => CellWithFallback(info.getValue()),
-      }),
-      // Always render the trailing column; read-only viewers get a filler cell so rows
-      // reach the table edge.
-      columnHelper.display({
-        id: 'edit',
-        header: '',
-        size: tableEditColumnSize,
-        enableResizing: false,
-        cell: (info) =>
-          canModifyDevices ? (
-            <TableEditCell menuItems={makeRowMenu(info.row.original)} />
-          ) : (
-            <TableFlexCell />
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('name', {
+          header: m.profile_devices_col_name(),
+          size: 300,
+          minSize: 300,
+          enableSorting: true,
+          sortFn: 'text',
+          meta: {
+            flex: true,
+          },
+          cell: (info) => (
+            <TableCell>
+              {info.row.original.biometry_enabled && (
+                <TooltipProvider>
+                  <TooltipTrigger>
+                    <Icon icon="biometric" />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>{m.profile_devices_tooltip_biometric()}</p>
+                  </TooltipContent>
+                </TooltipProvider>
+              )}
+              <span>{info.getValue()}</span>
+            </TableCell>
           ),
-      }),
-    ],
+        }),
+        columnHelper.accessor('connected_ip', {
+          id: 'public_ip',
+          header: m.profile_devices_col_pub_ip(),
+          enableSorting: false,
+          minSize: 350,
+          cell: (info) => CellWithFallback(info.getValue()),
+        }),
+        columnHelper.accessor('network_name', {
+          id: 'connected_through',
+          header: m.profile_devices_col_location(),
+          enableSorting: false,
+          minSize: 200,
+          cell: (info) => CellWithFallback(info.getValue()),
+        }),
+        columnHelper.accessor('connected_at', {
+          id: 'connected_at',
+          header: m.profile_devices_col_connected(),
+          enableSorting: false,
+          minSize: 200,
+          cell: (info) => CellWithFallback(info.getValue()),
+        }),
+        // Always render the trailing column; read-only viewers get a filler cell so rows
+        // reach the table edge.
+        columnHelper.display({
+          id: 'edit',
+          header: '',
+          size: tableEditColumnSize,
+          enableResizing: false,
+          cell: (info) =>
+            canModifyDevices ? (
+              <TableEditCell menuItems={makeRowMenu(info.row.original)} />
+            ) : (
+              <TableFlexCell />
+            ),
+        }),
+      ]),
     [canModifyDevices, makeRowMenu],
   );
 
   const renderExpandedRow = useCallback(
-    (row: Row<RowData>, isLast = false) => (
+    (row: DgRow<RowData>, isLast = false) => (
       <>
         {row.original.networks.map((network, index) => (
           <TableRowContainer
@@ -334,7 +333,8 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
     [],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     initialState: {
       sorting: [
         {
@@ -346,9 +346,6 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
     columns: tableColumns,
     data: rowData,
     getRowId: (row) => String(row.id),
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-    getExpandedRowModel: getExpandedRowModel(),
     getRowCanExpand: (row) => row.original.networks.length > 0,
     enableExpanding: true,
     enableRowSelection: false,

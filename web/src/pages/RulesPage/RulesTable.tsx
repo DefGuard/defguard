@@ -1,14 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  getSortedRowModel,
-  type RowSelectionState,
-  useReactTable,
-} from '@tanstack/react-table';
+import { type RowSelectionState, useTable } from '@tanstack/react-table';
 import { cloneDeep } from 'radashi';
 import { useCallback, useMemo, useState } from 'react';
+import {
+  createDgColumnHelper,
+  defguardTableFeatures,
+} from '../../shared/defguard-ui/components/table/tableFeatures';
 import './RulesTable.scss';
 import { m } from '../../paraglide/messages';
 import { AclListTab, type AclListTabValue } from '../../shared/aclTabs';
@@ -41,14 +39,13 @@ import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/T
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
-import { tableSortingFns } from '../../shared/utils/dateSortingFn';
 import { displayDate } from '../../shared/utils/displayDate';
 import { canUseBusinessFeature, licenseActionCheck } from '../../shared/utils/license';
 import { useAclBulkActions } from '../Acl/hooks/useAclBulkActions';
 
 type RowData = AclRule;
 
-const columnHelper = createColumnHelper<RowData>();
+const columnHelper = createDgColumnHelper<RowData>();
 
 type Props = {
   license: LicenseInfo | null;
@@ -156,233 +153,233 @@ export const RulesTable = ({
   );
 
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('name', {
-        header: m.acl_rules_col_name(),
-        enableSorting: true,
-        sortingFn: 'text',
-        minSize: 210,
-        meta: {
-          flex: true,
-        },
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.display({
-        id: 'predefined-destinations',
-        header: m.acl_rules_col_predefined_destinations(),
-        minSize: 300,
-        cell: (info) => {
-          const row = info.row.original;
-          return (
-            <TableCell className="rules-table-destination-cell">
-              {row.destinations.map((destinationId) => {
-                const destination = destinations[destinationId];
-                if (!destination) return null;
-                return renderResourceBadge(
-                  'D',
-                  `destination-${destinationId}`,
-                  destination.name,
-                );
-              })}
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.display({
-        id: 'manual-destinations',
-        header: m.acl_rules_col_manual_destination(),
-        minSize: 300,
-        cell: (info) => {
-          const row = info.row.original;
-
-          if (!row.use_manual_destination_settings) {
-            return <TableCell className="rules-table-destination-cell" />;
-          }
-
-          const manualAddresses = row.addresses.trim();
-          const hasManualAddresses = manualAddresses.length > 0;
-
-          return (
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('name', {
+          header: m.acl_rules_col_name(),
+          enableSorting: true,
+          sortFn: 'text',
+          minSize: 210,
+          meta: {
+            flex: true,
+          },
+          cell: (info) => (
             <TableCell>
-              {row.any_address ? (
-                <span>{m.acl_destination_any_address()}</span>
-              ) : (
-                hasManualAddresses && <span>{manualAddresses}</span>
-              )}
-              {row.aliases.map((aliasId) => {
-                const alias = aliases[aliasId];
-                if (!alias) return null;
-                return renderResourceBadge('A', `alias-${aliasId}`, alias.name);
-              })}
+              <span>{info.getValue()}</span>
             </TableCell>
-          );
-        },
-      }),
-      columnHelper.display({
-        id: 'locations',
-        header: m.acl_rules_col_locations(),
-        minSize: 220,
-        cell: (info) => {
-          const row = info.row.original;
-          if (row.all_locations) {
+          ),
+        }),
+        columnHelper.display({
+          id: 'predefined-destinations',
+          header: m.acl_rules_col_predefined_destinations(),
+          minSize: 300,
+          cell: (info) => {
+            const row = info.row.original;
             return (
-              <TableCell>
-                <Badge
-                  variant={BadgeVariant.Success}
-                  text={m.acl_rules_all_locations()}
-                  icon="check-filled"
-                />
+              <TableCell className="rules-table-destination-cell">
+                {row.destinations.map((destinationId) => {
+                  const destination = destinations[destinationId];
+                  if (!destination) return null;
+                  return renderResourceBadge(
+                    'D',
+                    `destination-${destinationId}`,
+                    destination.name,
+                  );
+                })}
               </TableCell>
             );
-          }
-          const locationNames = row.locations
-            .map((locationId) => locations[locationId]?.name ?? '')
-            .filter((name) => name.length);
+          },
+        }),
+        columnHelper.display({
+          id: 'manual-destinations',
+          header: m.acl_rules_col_manual_destination(),
+          minSize: 300,
+          cell: (info) => {
+            const row = info.row.original;
 
-          return <TableValuesListCell values={locationNames} />;
-        },
-      }),
-      columnHelper.accessor('modified_at', {
-        size: 175,
-        minSize: 175,
-        header: m.edges_col_last_modified(),
-        enableSorting: true,
-        // @ts-expect-error
-        sortingFn: 'dateIso',
-        cell: (info) => (
-          <TableCell>
-            <span>{displayDate(info.getValue())}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('modified_by', {
-        size: 175,
-        minSize: 175,
-        header: m.edges_col_modified_by(),
-        enableSorting: true,
-        sortingFn: 'text',
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.display({
-        id: 'status',
-        header: m.col_status(),
-        size: 125,
-        minSize: 125,
-        enableSorting: false,
-        cell: (info) => {
-          const row = info.row.original;
-          return renderStatusCell(row.state, row.enabled);
-        },
-      }),
-      columnHelper.display({
-        id: 'edit',
-        header: '',
-        size: tableEditColumnSize,
-        enableSorting: false,
-        enableResizing: false,
-        cell: (info) => {
-          const row = info.row.original;
-          const topItems: MenuItemProps[] = [
-            {
-              icon: 'edit',
-              text: m.controls_edit(),
-              onClick: () => {
-                licenseActionCheck(canUseBusinessFeature(license), () => {
-                  navigate({
-                    to: '/acl/edit-rule',
-                    search: {
-                      rule: row.id,
-                      tab: variant,
-                    },
-                  });
-                });
-              },
-            },
-          ];
-          switch (variant) {
-            case AclListTab.Deployed:
-              if (row.enabled) {
-                topItems.push({
-                  icon: 'disabled',
-                  text: m.controls_disable(),
-                  onClick: () => {
-                    licenseActionCheck(canUseBusinessFeature(license), () => {
-                      toggleRule({ id: row.id, enabled: false });
-                    });
-                  },
-                });
-              } else {
-                topItems.push({
-                  icon: 'check',
-                  text: m.controls_enable(),
-                  onClick: () => {
-                    licenseActionCheck(canUseBusinessFeature(license), () => {
-                      toggleRule({ id: row.id, enabled: true });
-                    });
-                  },
-                });
-              }
-              topItems.push({
-                icon: 'duplicate',
-                text: m.controls_duplicate(),
-                testId: 'rule-row-duplicate',
+            if (!row.use_manual_destination_settings) {
+              return <TableCell className="rules-table-destination-cell" />;
+            }
+
+            const manualAddresses = row.addresses.trim();
+            const hasManualAddresses = manualAddresses.length > 0;
+
+            return (
+              <TableCell>
+                {row.any_address ? (
+                  <span>{m.acl_destination_any_address()}</span>
+                ) : (
+                  hasManualAddresses && <span>{manualAddresses}</span>
+                )}
+                {row.aliases.map((aliasId) => {
+                  const alias = aliases[aliasId];
+                  if (!alias) return null;
+                  return renderResourceBadge('A', `alias-${aliasId}`, alias.name);
+                })}
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.display({
+          id: 'locations',
+          header: m.acl_rules_col_locations(),
+          minSize: 220,
+          cell: (info) => {
+            const row = info.row.original;
+            if (row.all_locations) {
+              return (
+                <TableCell>
+                  <Badge
+                    variant={BadgeVariant.Success}
+                    text={m.acl_rules_all_locations()}
+                    icon="check-filled"
+                  />
+                </TableCell>
+              );
+            }
+            const locationNames = row.locations
+              .map((locationId) => locations[locationId]?.name ?? '')
+              .filter((name) => name.length);
+
+            return <TableValuesListCell values={locationNames} />;
+          },
+        }),
+        columnHelper.accessor('modified_at', {
+          size: 175,
+          minSize: 175,
+          header: m.edges_col_last_modified(),
+          enableSorting: true,
+          sortFn: 'dateIso',
+          cell: (info) => (
+            <TableCell>
+              <span>{displayDate(info.getValue())}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('modified_by', {
+          size: 175,
+          minSize: 175,
+          header: m.edges_col_modified_by(),
+          enableSorting: true,
+          sortFn: 'text',
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue()}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.display({
+          id: 'status',
+          header: m.col_status(),
+          size: 125,
+          minSize: 125,
+          enableSorting: false,
+          cell: (info) => {
+            const row = info.row.original;
+            return renderStatusCell(row.state, row.enabled);
+          },
+        }),
+        columnHelper.display({
+          id: 'edit',
+          header: '',
+          size: tableEditColumnSize,
+          enableSorting: false,
+          enableResizing: false,
+          cell: (info) => {
+            const row = info.row.original;
+            const topItems: MenuItemProps[] = [
+              {
+                icon: 'edit',
+                text: m.controls_edit(),
                 onClick: () => {
                   licenseActionCheck(canUseBusinessFeature(license), () => {
                     navigate({
-                      to: '/acl/add-rule',
+                      to: '/acl/edit-rule',
                       search: {
-                        duplicate: row.id,
+                        rule: row.id,
                         tab: variant,
                       },
                     });
                   });
                 },
-              });
-              break;
-            case AclListTab.Pending:
-              topItems.push({
-                icon: 'deploy',
-                text: m.controls_deploy(),
-
-                onClick: () => {
-                  licenseActionCheck(canUseBusinessFeature(license), () => {
-                    deployRule([row.id]);
+              },
+            ];
+            switch (variant) {
+              case AclListTab.Deployed:
+                if (row.enabled) {
+                  topItems.push({
+                    icon: 'disabled',
+                    text: m.controls_disable(),
+                    onClick: () => {
+                      licenseActionCheck(canUseBusinessFeature(license), () => {
+                        toggleRule({ id: row.id, enabled: false });
+                      });
+                    },
                   });
-                },
-              });
-              break;
-          }
-          const menuItems: MenuItemsGroup[] = [
-            {
-              items: topItems,
-            },
-            {
-              items: [
-                {
-                  icon: 'delete',
-                  variant: 'danger',
-                  text: m.controls_delete(),
+                } else {
+                  topItems.push({
+                    icon: 'check',
+                    text: m.controls_enable(),
+                    onClick: () => {
+                      licenseActionCheck(canUseBusinessFeature(license), () => {
+                        toggleRule({ id: row.id, enabled: true });
+                      });
+                    },
+                  });
+                }
+                topItems.push({
+                  icon: 'duplicate',
+                  text: m.controls_duplicate(),
+                  testId: 'rule-row-duplicate',
                   onClick: () => {
                     licenseActionCheck(canUseBusinessFeature(license), () => {
-                      deleteRule(row.id);
+                      navigate({
+                        to: '/acl/add-rule',
+                        search: {
+                          duplicate: row.id,
+                          tab: variant,
+                        },
+                      });
                     });
                   },
-                },
-              ],
-            },
-          ];
-          return <TableEditCell menuItems={menuItems} />;
-        },
-      }),
-    ],
+                });
+                break;
+              case AclListTab.Pending:
+                topItems.push({
+                  icon: 'deploy',
+                  text: m.controls_deploy(),
+
+                  onClick: () => {
+                    licenseActionCheck(canUseBusinessFeature(license), () => {
+                      deployRule([row.id]);
+                    });
+                  },
+                });
+                break;
+            }
+            const menuItems: MenuItemsGroup[] = [
+              {
+                items: topItems,
+              },
+              {
+                items: [
+                  {
+                    icon: 'delete',
+                    variant: 'danger',
+                    text: m.controls_delete(),
+                    onClick: () => {
+                      licenseActionCheck(canUseBusinessFeature(license), () => {
+                        deleteRule(row.id);
+                      });
+                    },
+                  },
+                ],
+              },
+            ];
+            return <TableEditCell menuItems={menuItems} />;
+          },
+        }),
+      ]),
     [
       aliases,
       destinations,
@@ -411,7 +408,8 @@ export const RulesTable = ({
     return res;
   }, [search, data]);
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     initialState: {
       sorting: [
         {
@@ -423,15 +421,12 @@ export const RulesTable = ({
     state: {
       rowSelection,
     },
-    sortingFns: tableSortingFns,
     columns,
     data: visibleRules,
     getRowId: (row) => String(row.id),
     enableRowSelection: true,
     onRowSelectionChange: setRowSelection,
     columnResizeMode: 'onChange',
-    getSortedRowModel: getSortedRowModel(),
-    getCoreRowModel: getCoreRowModel(),
   });
 
   const selectedRules = table.getSelectedRowModel().rows.map((row) => row.original);

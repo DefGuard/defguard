@@ -8,13 +8,9 @@ import {
 import { useNavigate } from '@tanstack/react-router';
 import {
   type ColumnFiltersState,
-  createColumnHelper,
-  getCoreRowModel,
-  getExpandedRowModel,
-  type Row,
   type RowSelectionState,
   type SortingState,
-  useReactTable,
+  useTable,
 } from '@tanstack/react-table';
 import clsx from 'clsx';
 import { orderBy } from 'lodash-es';
@@ -51,6 +47,11 @@ import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/T
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableRowContainer } from '../../shared/defguard-ui/components/table/TableRowContainer/TableRowContainer';
 import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
+import {
+  createDgColumnHelper,
+  type DgRow,
+  defguardTableFeatures,
+} from '../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { ThemeVariable } from '../../shared/defguard-ui/types';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
@@ -71,7 +72,7 @@ import { useAddUserModal } from './modals/AddUserModal/useAddUserModal';
 
 type RowData = User;
 
-const columnHelper = createColumnHelper<RowData>();
+const columnHelper = createDgColumnHelper<RowData>();
 
 const getEnableErrorMessage = (
   code: WebErrorCode | undefined,
@@ -233,391 +234,402 @@ export const UsersTable = () => {
   const [selected, setSelected] = useState<RowSelectionState>({});
 
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('name', {
-        header: m.users_col_name(),
-        enableSorting: true,
-        sortingFn: 'text',
-        minSize: 250,
-        meta: {
-          flex: true,
-        },
-        cell: (info) => {
-          const rowData = info.row.original;
-          const online = isUserOnline(rowData);
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('name', {
+          header: m.users_col_name(),
+          enableSorting: true,
+          sortFn: 'text',
+          minSize: 250,
+          meta: {
+            flex: true,
+          },
+          cell: (info) => {
+            const rowData = info.row.original;
+            const online = isUserOnline(rowData);
 
-          return (
+            return (
+              <TableCell>
+                <Avatar
+                  size="default"
+                  variant="initials"
+                  firstName={rowData.first_name}
+                  lastName={rowData.last_name}
+                  online={online}
+                />
+                <span>{info.getValue()}</span>
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.accessor('is_active', {
+          header: m.col_status(),
+          size: 100,
+          minSize: 100,
+          cell: (info) => (
             <TableCell>
-              <Avatar
-                size="default"
-                variant="initials"
-                firstName={rowData.first_name}
-                lastName={rowData.last_name}
-                online={online}
-              />
+              {info.getValue() ? (
+                <Badge variant="success" text={m.state_active()} />
+              ) : (
+                <Badge variant="critical" text={m.state_disabled()} />
+              )}
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('username', {
+          header: m.users_col_login(),
+          size: 170,
+          minSize: 100,
+          enableSorting: true,
+          sortFn: 'text',
+          cell: (info) => (
+            <TableCell>
               <span>{info.getValue()}</span>
             </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('is_active', {
-        header: m.col_status(),
-        size: 100,
-        minSize: 100,
-        cell: (info) => (
-          <TableCell>
-            {info.getValue() ? (
-              <Badge variant="success" text={m.state_active()} />
-            ) : (
-              <Badge variant="critical" text={m.state_disabled()} />
-            )}
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('username', {
-        header: m.users_col_login(),
-        size: 170,
-        minSize: 100,
-        enableSorting: true,
-        sortingFn: 'text',
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('email', {
-        header: m.form_label_email(),
-        size: 200,
-        minSize: 150,
-        enableSorting: true,
-        sortingFn: 'text',
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('groups', {
-        header: m.users_col_groups(),
-        size: 370,
-        minSize: 200,
-        enableSorting: false,
-        enableColumnFilter: isPresent(groups),
-        filterFn: () => true, // filtering delegated to API
-        meta: {
-          filterOptions: filterGroupsOptions,
-        },
-        cell: (info) => <TableValuesListCell values={info.getValue()} />,
-      }),
-      columnHelper.accessor('mfa_enabled', {
-        header: m.users_col_mfa(),
-        size: 56,
-        minSize: 56,
-        cell: (info) => (
-          <TableCell className="cell-with-check-icons">
-            {info.getValue() ? (
-              <Icon icon="check-filled" staticColor={ThemeVariable.FgSuccess} />
-            ) : null}
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('enrolled', {
-        header: m.users_col_enrolled(),
-        size: 150,
-        minSize: 125,
-        cell: (info) => (
-          <TableCell>
-            {info.getValue() ? (
-              <Badge text={m.state_enrolled()} />
-            ) : (
-              <Badge text={m.state_pending()} icon="pending" variant="warning" showIcon />
-            )}
-          </TableCell>
-        ),
-      }),
-      columnHelper.display({
-        id: 'edit',
-        size: tableEditColumnSize,
-        header: '',
-        enableSorting: false,
-        enableResizing: false,
-        cell: (info) => {
-          const rowData = info.row.original;
-          const accountStatusMenuGroup: MenuItemsGroup = {
-            items: [
-              {
-                text: rowData.is_active
-                  ? m.users_row_menu_disable()
-                  : m.users_row_menu_enable(),
-                icon: rowData.is_active ? 'disabled' : 'check-circle',
-                testId: 'change-account-status',
-                onClick: () => {
-                  if (rowData.is_active) {
-                    openModal(ModalName.ConfirmAction, {
-                      title: m.users_modal_disable_title(),
-                      contentMd: m.users_modal_disable_content({
-                        name: rowData.name,
-                      }),
-                      actionPromise: () =>
-                        api.user.activeStateChange({
-                          active: false,
-                          username: rowData.username,
+          ),
+        }),
+        columnHelper.accessor('email', {
+          header: m.form_label_email(),
+          size: 200,
+          minSize: 150,
+          enableSorting: true,
+          sortFn: 'text',
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue()}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('groups', {
+          header: m.users_col_groups(),
+          size: 370,
+          minSize: 200,
+          enableSorting: false,
+          enableColumnFilter: isPresent(groups),
+          filterFn: () => true, // filtering delegated to API
+          meta: {
+            filterOptions: filterGroupsOptions,
+          },
+          cell: (info) => <TableValuesListCell values={info.getValue()} />,
+        }),
+        columnHelper.accessor('mfa_enabled', {
+          header: m.users_col_mfa(),
+          size: 56,
+          minSize: 56,
+          cell: (info) => (
+            <TableCell className="cell-with-check-icons">
+              {info.getValue() ? (
+                <Icon icon="check-filled" staticColor={ThemeVariable.FgSuccess} />
+              ) : null}
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('enrolled', {
+          header: m.users_col_enrolled(),
+          size: 150,
+          minSize: 125,
+          cell: (info) => (
+            <TableCell>
+              {info.getValue() ? (
+                <Badge text={m.state_enrolled()} />
+              ) : (
+                <Badge
+                  text={m.state_pending()}
+                  icon="pending"
+                  variant="warning"
+                  showIcon
+                />
+              )}
+            </TableCell>
+          ),
+        }),
+        columnHelper.display({
+          id: 'edit',
+          size: tableEditColumnSize,
+          header: '',
+          enableSorting: false,
+          enableResizing: false,
+          cell: (info) => {
+            const rowData = info.row.original;
+            const accountStatusMenuGroup: MenuItemsGroup = {
+              items: [
+                {
+                  text: rowData.is_active
+                    ? m.users_row_menu_disable()
+                    : m.users_row_menu_enable(),
+                  icon: rowData.is_active ? 'disabled' : 'check-circle',
+                  testId: 'change-account-status',
+                  onClick: () => {
+                    if (rowData.is_active) {
+                      openModal(ModalName.ConfirmAction, {
+                        title: m.users_modal_disable_title(),
+                        contentMd: m.users_modal_disable_content({
+                          name: rowData.name,
                         }),
-                      invalidateKeys: [['user'], ['enterprise_info']],
-                      submitProps: {
-                        text: m.users_row_menu_disable(),
-                        variant: 'critical',
-                      },
-                      onSuccess: () => Snackbar.default(m.users_disable_success()),
-                      onError: () => Snackbar.error(m.users_disable_error()),
-                    });
-                  } else {
-                    openModal(ModalName.ConfirmAction, {
-                      title: m.users_modal_enable_title(),
-                      contentMd: m.users_modal_enable_content({
-                        name: rowData.name,
-                      }),
-                      actionPromise: () =>
-                        api.user.activeStateChange({
-                          active: true,
-                          username: rowData.username,
+                        actionPromise: () =>
+                          api.user.activeStateChange({
+                            active: false,
+                            username: rowData.username,
+                          }),
+                        invalidateKeys: [['user'], ['enterprise_info']],
+                        submitProps: {
+                          text: m.users_row_menu_disable(),
+                          variant: 'critical',
+                        },
+                        onSuccess: () => Snackbar.default(m.users_disable_success()),
+                        onError: () => Snackbar.error(m.users_disable_error()),
+                      });
+                    } else {
+                      openModal(ModalName.ConfirmAction, {
+                        title: m.users_modal_enable_title(),
+                        contentMd: m.users_modal_enable_content({
+                          name: rowData.name,
                         }),
-                      invalidateKeys: [['user'], ['enterprise_info']],
-                      submitProps: {
-                        text: m.users_row_menu_enable(),
-                      },
-                      onSuccess: () => Snackbar.default(m.users_enable_success()),
-                      onError: (_msg, code) =>
-                        Snackbar.error(
-                          getEnableErrorMessage(
-                            code,
-                            m.users_enable_error(),
-                            m.users_enable_error_license_limit(),
+                        actionPromise: () =>
+                          api.user.activeStateChange({
+                            active: true,
+                            username: rowData.username,
+                          }),
+                        invalidateKeys: [['user'], ['enterprise_info']],
+                        submitProps: {
+                          text: m.users_row_menu_enable(),
+                        },
+                        onSuccess: () => Snackbar.default(m.users_enable_success()),
+                        onError: (_msg, code) =>
+                          Snackbar.error(
+                            getEnableErrorMessage(
+                              code,
+                              m.users_enable_error(),
+                              m.users_enable_error_license_limit(),
+                            ),
                           ),
-                        ),
-                    });
-                  }
-                },
-              },
-            ],
-          };
-
-          const userMainActionsItems: MenuItemProps[] = [
-            {
-              text: m.users_row_menu_edit(),
-              icon: 'edit',
-              onClick: () => {
-                openModal(ModalName.EditUserModal, {
-                  user: rowData,
-                });
-              },
-            },
-            ...(!rowData.password_management_disabled
-              ? [
-                  {
-                    text: m.users_row_menu_change_password(),
-                    icon: 'lock-open' as const,
-                    testId: 'change-password',
-                    onClick: () => {
-                      openModal(ModalName.ChangePassword, {
-                        adminForm: rowData.username !== authUsername,
-                        user: rowData,
                       });
-                    },
-                  },
-                ]
-              : []),
-            {
-              text: m.users_row_menu_go_profile(),
-              icon: 'profile' as const,
-              onClick: () => {
-                navigate({
-                  to: '/user/$username',
-                  params: {
-                    username: rowData.username,
-                  },
-                });
-              },
-            },
-            {
-              text: m.users_row_menu_edit_groups(),
-              icon: 'add-group' as const,
-              testId: 'edit-groups',
-              onClick: () => {
-                useSelectionModal.setState({
-                  isOpen: true,
-                  options: groupsOptions,
-                  title: m.modal_edit_user_groups_title(),
-                  selected: new Set(rowData.groups),
-                  onSubmit: (selected) => {
-                    handleEditGroups(rowData, selected as string[]);
-                  },
-                });
-              },
-            },
-          ];
-
-          if (rowData.devices.length > 0) {
-            userMainActionsItems.push({
-              text: m.users_row_menu_ip_settings(),
-              icon: IconKind.Gateway,
-              testId: 'assign-ip',
-              onClick: async () => {
-                const response = await api.device.getUserDeviceIps(rowData.username);
-                openModal(ModalName.AssignUserIP, {
-                  user: rowData,
-                  locationData: response.data,
-                  hasDevices: rowData.devices.length > 0,
-                });
-              },
-            });
-          }
-
-          const menuItems: MenuItemsGroup[] = [
-            {
-              items: userMainActionsItems,
-            },
-            {
-              items: [
-                {
-                  text: m.users_row_menu_add_auth(),
-                  icon: 'key',
-                  onClick: () => {
-                    openModal(ModalName.AddAuthKey, {
-                      username: rowData.username,
-                    });
+                    }
                   },
                 },
               ],
-            },
-            accountStatusMenuGroup,
-            {
-              items: [
-                {
-                  text: m.users_row_menu_delete(),
-                  icon: 'delete',
-                  variant: 'danger',
-                  onClick: () => {
-                    openModal(ModalName.ConfirmAction, {
-                      title: m.modal_delete_user_title(),
-                      contentMd: m.modal_delete_user_body({
-                        name: rowData.name,
-                      }),
-                      actionPromise: () => api.user.deleteUser(rowData.username),
-                      invalidateKeys: [['user'], ['enterprise_info']],
-                      submitProps: {
-                        text: m.users_row_menu_delete(),
-                        variant: 'critical',
-                      },
-                      onSuccess: () => Snackbar.default(m.modal_delete_user_success()),
-                      onError: () => Snackbar.error(m.modal_delete_user_error()),
-                    });
-                  },
-                },
-              ],
-            },
-          ];
+            };
 
-          if (!rowData.enrolled) {
-            menuItems.splice(1, 0, {
-              items: [
-                {
-                  text: m.users_row_menu_initiate_self_enrollment(),
-                  icon: IconKind.AddUser,
-                  onClick: () => {
-                    api.user
-                      .startEnrollment({
-                        send_enrollment_notification: false,
-                        username: rowData.username,
-                      })
-                      .then((response) => {
-                        openModal(ModalName.SelfEnrollmentToken, {
-                          user: rowData,
-                          appInfo,
-                          enrollmentResponse: response.data,
-                        });
-                      })
-                      .catch((error) => {
-                        Snackbar.error(m.failed_to_start_enrollment());
-                        console.error(error);
-                      });
-                  },
-                },
-              ],
-            });
-          }
-          if (rowData.enrolled) {
-            const enrolledItems: MenuItemProps[] = [];
-            if (canModifyDevices) {
-              enrolledItems.push({
-                text: m.user_row_menu_add_new_device(),
-                icon: IconKind.AddDevice,
+            const userMainActionsItems: MenuItemProps[] = [
+              {
+                text: m.users_row_menu_edit(),
+                icon: 'edit',
                 onClick: () => {
-                  openModal(ModalName.AddNewDevice, rowData);
+                  openModal(ModalName.EditUserModal, {
+                    user: rowData,
+                  });
+                },
+              },
+              ...(!rowData.password_management_disabled
+                ? [
+                    {
+                      text: m.users_row_menu_change_password(),
+                      icon: 'lock-open' as const,
+                      testId: 'change-password',
+                      onClick: () => {
+                        openModal(ModalName.ChangePassword, {
+                          adminForm: rowData.username !== authUsername,
+                          user: rowData,
+                        });
+                      },
+                    },
+                  ]
+                : []),
+              {
+                text: m.users_row_menu_go_profile(),
+                icon: 'profile' as const,
+                onClick: () => {
+                  navigate({
+                    to: '/user/$username',
+                    params: {
+                      username: rowData.username,
+                    },
+                  });
+                },
+              },
+              {
+                text: m.users_row_menu_edit_groups(),
+                icon: 'add-group' as const,
+                testId: 'edit-groups',
+                onClick: () => {
+                  useSelectionModal.setState({
+                    isOpen: true,
+                    options: groupsOptions,
+                    title: m.modal_edit_user_groups_title(),
+                    selected: new Set(rowData.groups),
+                    onSubmit: (selected) => {
+                      handleEditGroups(rowData, selected as string[]);
+                    },
+                  });
+                },
+              },
+            ];
+
+            if (rowData.devices.length > 0) {
+              userMainActionsItems.push({
+                text: m.users_row_menu_ip_settings(),
+                icon: IconKind.Gateway,
+                testId: 'assign-ip',
+                onClick: async () => {
+                  const response = await api.device.getUserDeviceIps(rowData.username);
+                  openModal(ModalName.AssignUserIP, {
+                    user: rowData,
+                    locationData: response.data,
+                    hasDevices: rowData.devices.length > 0,
+                  });
                 },
               });
             }
-            enrolledItems.push({
-              text: m.users_row_menu_trigger_re_enrollment(),
-              icon: IconKind.AddUser,
-              onClick: () => {
-                openModal(ModalName.ConfirmAction, {
-                  title: m.users_modal_trigger_re_enrollment_title(),
-                  contentMd: m.users_modal_trigger_re_enrollment_content({
-                    name: rowData.name,
-                  }),
-                  actionPromise: () =>
-                    api.user.startEnrollment({
-                      send_enrollment_notification: false,
-                      username: rowData.username,
-                    }),
-                  invalidateKeys: [['user']],
-                  submitProps: {
-                    text: m.users_row_menu_trigger_re_enrollment(),
-                    variant: 'critical',
-                  },
-                  onSuccess: (result) => {
-                    openModal(ModalName.SelfEnrollmentToken, {
-                      user: rowData,
-                      appInfo,
-                      enrollmentResponse: (result as { data: StartEnrollmentResponse })
-                        .data,
-                    });
-                  },
-                  onError: () => Snackbar.error(m.users_trigger_re_enrollment_error()),
-                });
-              },
-            });
-            menuItems.splice(1, 0, { items: enrolledItems });
-          }
-          if (rowData.mfa_enabled) {
-            accountStatusMenuGroup.items.splice(1, 0, {
-              text: m.users_row_menu_disable_mfa(),
-              icon: 'disable-mfa',
-              onClick: () => {
-                openModal(ModalName.ConfirmAction, {
-                  title: m.users_modal_disable_mfa_title(),
-                  contentMd: m.users_modal_disable_mfa_content({
-                    name: rowData.name,
-                  }),
-                  actionPromise: () => api.user.disableMfa(rowData.username),
-                  invalidateKeys: [['user'], ['session-info'], ['me'], ['activity-log']],
-                  submitProps: {
-                    text: m.users_row_menu_disable_mfa(),
-                    variant: 'critical',
-                  },
-                  onSuccess: () => Snackbar.default(m.users_disable_mfa_success()),
-                  onError: () => Snackbar.error(m.users_disable_mfa_error()),
-                });
-              },
-            });
-          }
 
-          return <TableEditCell menuItems={menuItems} />;
-        },
-      }),
-    ],
+            const menuItems: MenuItemsGroup[] = [
+              {
+                items: userMainActionsItems,
+              },
+              {
+                items: [
+                  {
+                    text: m.users_row_menu_add_auth(),
+                    icon: 'key',
+                    onClick: () => {
+                      openModal(ModalName.AddAuthKey, {
+                        username: rowData.username,
+                      });
+                    },
+                  },
+                ],
+              },
+              accountStatusMenuGroup,
+              {
+                items: [
+                  {
+                    text: m.users_row_menu_delete(),
+                    icon: 'delete',
+                    variant: 'danger',
+                    onClick: () => {
+                      openModal(ModalName.ConfirmAction, {
+                        title: m.modal_delete_user_title(),
+                        contentMd: m.modal_delete_user_body({
+                          name: rowData.name,
+                        }),
+                        actionPromise: () => api.user.deleteUser(rowData.username),
+                        invalidateKeys: [['user'], ['enterprise_info']],
+                        submitProps: {
+                          text: m.users_row_menu_delete(),
+                          variant: 'critical',
+                        },
+                        onSuccess: () => Snackbar.default(m.modal_delete_user_success()),
+                        onError: () => Snackbar.error(m.modal_delete_user_error()),
+                      });
+                    },
+                  },
+                ],
+              },
+            ];
+
+            if (!rowData.enrolled) {
+              menuItems.splice(1, 0, {
+                items: [
+                  {
+                    text: m.users_row_menu_initiate_self_enrollment(),
+                    icon: IconKind.AddUser,
+                    onClick: () => {
+                      api.user
+                        .startEnrollment({
+                          send_enrollment_notification: false,
+                          username: rowData.username,
+                        })
+                        .then((response) => {
+                          openModal(ModalName.SelfEnrollmentToken, {
+                            user: rowData,
+                            appInfo,
+                            enrollmentResponse: response.data,
+                          });
+                        })
+                        .catch((error) => {
+                          Snackbar.error(m.failed_to_start_enrollment());
+                          console.error(error);
+                        });
+                    },
+                  },
+                ],
+              });
+            }
+            if (rowData.enrolled) {
+              const enrolledItems: MenuItemProps[] = [];
+              if (canModifyDevices) {
+                enrolledItems.push({
+                  text: m.user_row_menu_add_new_device(),
+                  icon: IconKind.AddDevice,
+                  onClick: () => {
+                    openModal(ModalName.AddNewDevice, rowData);
+                  },
+                });
+              }
+              enrolledItems.push({
+                text: m.users_row_menu_trigger_re_enrollment(),
+                icon: IconKind.AddUser,
+                onClick: () => {
+                  openModal(ModalName.ConfirmAction, {
+                    title: m.users_modal_trigger_re_enrollment_title(),
+                    contentMd: m.users_modal_trigger_re_enrollment_content({
+                      name: rowData.name,
+                    }),
+                    actionPromise: () =>
+                      api.user.startEnrollment({
+                        send_enrollment_notification: false,
+                        username: rowData.username,
+                      }),
+                    invalidateKeys: [['user']],
+                    submitProps: {
+                      text: m.users_row_menu_trigger_re_enrollment(),
+                      variant: 'critical',
+                    },
+                    onSuccess: (result) => {
+                      openModal(ModalName.SelfEnrollmentToken, {
+                        user: rowData,
+                        appInfo,
+                        enrollmentResponse: (result as { data: StartEnrollmentResponse })
+                          .data,
+                      });
+                    },
+                    onError: () => Snackbar.error(m.users_trigger_re_enrollment_error()),
+                  });
+                },
+              });
+              menuItems.splice(1, 0, { items: enrolledItems });
+            }
+            if (rowData.mfa_enabled) {
+              accountStatusMenuGroup.items.splice(1, 0, {
+                text: m.users_row_menu_disable_mfa(),
+                icon: 'disable-mfa',
+                onClick: () => {
+                  openModal(ModalName.ConfirmAction, {
+                    title: m.users_modal_disable_mfa_title(),
+                    contentMd: m.users_modal_disable_mfa_content({
+                      name: rowData.name,
+                    }),
+                    actionPromise: () => api.user.disableMfa(rowData.username),
+                    invalidateKeys: [
+                      ['user'],
+                      ['session-info'],
+                      ['me'],
+                      ['activity-log'],
+                    ],
+                    submitProps: {
+                      text: m.users_row_menu_disable_mfa(),
+                      variant: 'critical',
+                    },
+                    onSuccess: () => Snackbar.default(m.users_disable_mfa_success()),
+                    onError: () => Snackbar.error(m.users_disable_mfa_error()),
+                  });
+                },
+              });
+            }
+
+            return <TableEditCell menuItems={menuItems} />;
+          },
+        }),
+      ]),
     [
       navigate,
       groupsOptions,
@@ -699,7 +711,7 @@ export const UsersTable = () => {
   );
 
   const renderExpanded = useCallback(
-    (row: Row<RowData>, isLast = false) => {
+    (row: DgRow<RowData>, isLast = false) => {
       const username = row.original.username;
       const reservedDeviceNames = row.original.devices.map((d) => d.name);
       const reservedPubkeys = row.original.devices.map((d) => d.wireguard_pubkey);
@@ -767,7 +779,8 @@ export const UsersTable = () => {
     [canModifyDevices, makeDeviceRowMenu],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     state: {
       rowSelection: selected,
       columnFilters: columnFilters,
@@ -787,8 +800,6 @@ export const UsersTable = () => {
     onColumnFiltersChange: setColumnFilters,
     onSortingChange: setSorting,
     onRowSelectionChange: setSelected,
-    getCoreRowModel: getCoreRowModel(),
-    getExpandedRowModel: getExpandedRowModel(),
     getRowCanExpand: (row) => row.original.devices.length > 0,
   });
 

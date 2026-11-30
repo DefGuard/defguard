@@ -1,11 +1,9 @@
 import './style.scss';
 import {
   type ColumnFiltersState,
-  createColumnHelper,
-  getCoreRowModel,
   type OnChangeFn,
   type SortingState,
-  useReactTable,
+  useTable,
 } from '@tanstack/react-table';
 import clsx from 'clsx';
 import { useMemo } from 'react';
@@ -31,13 +29,17 @@ import { Search } from '../../shared/defguard-ui/components/Search/Search';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
+import {
+  createDgColumnHelper,
+  defguardTableFeatures,
+} from '../../shared/defguard-ui/components/table/tableFeatures';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { displayDate } from '../../shared/utils/displayDate';
 import { formatIpForDisplay } from '../../shared/utils/formatIpForDisplay';
 
 type RowData = ConnectionEvent;
 
-const columnHelper = createColumnHelper<RowData>();
+const columnHelper = createDgColumnHelper<RowData>();
 const timestampFormat = 'YYYY-MM-DD HH:mm:ss';
 
 // Protocols ACL rules can match, plus ICMPv6 which Gateways may report.
@@ -156,168 +158,170 @@ export const TrafficLogsTable = ({
   );
 
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('timestamp', {
-        header: m.traffic_col_timestamp(),
-        enableSorting: true,
-        minSize: 170,
-        cell: (info) => (
-          <TextCell value={displayDate(info.getValue(), timestampFormat)} />
-        ),
-      }),
-      columnHelper.accessor('status', {
-        id: 'status',
-        header: m.traffic_col_status(),
-        enableColumnFilter: true,
-        minSize: 120,
-        meta: { filterOptions: statusFilterOptions },
-        cell: (info) => {
-          const status = info.getValue();
-          const blocked = status === ConnectionStatus.Blocked;
-          return (
-            <TableCell>
-              <Badge
-                text={statusLabel(status)}
-                variant={blocked ? 'critical' : 'neutral'}
-                showIcon={blocked}
-                icon="lock-closed"
-              />
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('source_ip', {
-        header: m.traffic_col_source(),
-        minSize: 140,
-        cell: (info) => <TextCell value={formatIpForDisplay(info.getValue())} />,
-      }),
-      columnHelper.accessor('device_name', {
-        id: 'device',
-        header: m.traffic_col_device(),
-        enableColumnFilter: true,
-        minSize: 140,
-        meta: { filterOptions: toSelectionOptions(filterOptions?.devices) },
-        cell: (info) => (
-          <TextCell value={info.getValue()} fallback={m.traffic_unknown_device()} />
-        ),
-      }),
-      columnHelper.accessor('direction', {
-        id: 'direction',
-        header: m.traffic_col_direction(),
-        enableColumnFilter: true,
-        minSize: 130,
-        meta: { filterOptions: directionFilterOptions },
-        cell: (info) => {
-          const direction = info.getValue();
-          return (
-            <TableCell>
-              <div className="traffic-direction">
-                <Icon
-                  icon="arrow-big"
-                  size={16}
-                  rotationDirection={
-                    direction === ConnectionDirection.Inbound ? 'right' : 'left'
-                  }
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('timestamp', {
+          header: m.traffic_col_timestamp(),
+          enableSorting: true,
+          minSize: 170,
+          cell: (info) => (
+            <TextCell value={displayDate(info.getValue(), timestampFormat)} />
+          ),
+        }),
+        columnHelper.accessor('status', {
+          id: 'status',
+          header: m.traffic_col_status(),
+          enableColumnFilter: true,
+          minSize: 120,
+          meta: { filterOptions: statusFilterOptions },
+          cell: (info) => {
+            const status = info.getValue();
+            const blocked = status === ConnectionStatus.Blocked;
+            return (
+              <TableCell>
+                <Badge
+                  text={statusLabel(status)}
+                  variant={blocked ? 'critical' : 'neutral'}
+                  showIcon={blocked}
+                  icon="lock-closed"
                 />
-                <span>{directionLabel(direction)}</span>
-              </div>
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('gateway_name', {
-        id: 'gateway',
-        header: m.traffic_col_gateway(),
-        enableColumnFilter: true,
-        minSize: 140,
-        meta: { filterOptions: toSelectionOptions(filterOptions?.gateways) },
-        cell: (info) => (
-          <TextCell
-            value={info.getValue()}
-            fallback={m.traffic_deleted_gateway({ id: info.row.original.gateway_id })}
-          />
-        ),
-      }),
-      columnHelper.accessor('protocol', {
-        id: 'protocol',
-        header: m.traffic_col_protocol(),
-        enableColumnFilter: true,
-        minSize: 110,
-        meta: { filterOptions: protocolFilterOptions },
-        cell: (info) => <TextCell value={displayProtocol(info.getValue())} />,
-      }),
-      columnHelper.accessor('destination_port', {
-        header: m.traffic_col_port(),
-        minSize: 70,
-        cell: (info) => <TextCell value={info.getValue()?.toString()} />,
-      }),
-      columnHelper.accessor('destination_ip', {
-        header: m.traffic_col_destination(),
-        minSize: 140,
-        cell: (info) => <TextCell value={formatIpForDisplay(info.getValue())} />,
-      }),
-      columnHelper.accessor('rule_name', {
-        id: 'rule',
-        header: m.traffic_col_rule(),
-        enableColumnFilter: true,
-        minSize: 140,
-        meta: { filterOptions: toSelectionOptions(filterOptions?.rules) },
-        cell: (info) => {
-          const ruleId = info.row.original.rule_id;
-          return (
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.accessor('source_ip', {
+          header: m.traffic_col_source(),
+          minSize: 140,
+          cell: (info) => <TextCell value={formatIpForDisplay(info.getValue())} />,
+        }),
+        columnHelper.accessor('device_name', {
+          id: 'device',
+          header: m.traffic_col_device(),
+          enableColumnFilter: true,
+          minSize: 140,
+          meta: { filterOptions: toSelectionOptions(filterOptions?.devices) },
+          cell: (info) => (
+            <TextCell value={info.getValue()} fallback={m.traffic_unknown_device()} />
+          ),
+        }),
+        columnHelper.accessor('direction', {
+          id: 'direction',
+          header: m.traffic_col_direction(),
+          enableColumnFilter: true,
+          minSize: 130,
+          meta: { filterOptions: directionFilterOptions },
+          cell: (info) => {
+            const direction = info.getValue();
+            return (
+              <TableCell>
+                <div className="traffic-direction">
+                  <Icon
+                    icon="arrow-big"
+                    size={16}
+                    rotationDirection={
+                      direction === ConnectionDirection.Inbound ? 'right' : 'left'
+                    }
+                  />
+                  <span>{directionLabel(direction)}</span>
+                </div>
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.accessor('gateway_name', {
+          id: 'gateway',
+          header: m.traffic_col_gateway(),
+          enableColumnFilter: true,
+          minSize: 140,
+          meta: { filterOptions: toSelectionOptions(filterOptions?.gateways) },
+          cell: (info) => (
             <TextCell
               value={info.getValue()}
-              fallback={
-                isPresent(ruleId)
-                  ? m.traffic_deleted_rule({ id: ruleId })
-                  : m.traffic_no_rule()
-              }
+              fallback={m.traffic_deleted_gateway({ id: info.row.original.gateway_id })}
             />
-          );
-        },
-      }),
-      columnHelper.accessor('location_name', {
-        id: 'location',
-        header: m.traffic_col_location(),
-        enableColumnFilter: true,
-        minSize: 140,
-        meta: { filterOptions: toSelectionOptions(filterOptions?.locations) },
-        cell: (info) => <TextCell value={info.getValue()} />,
-      }),
-      columnHelper.accessor('download_bytes', {
-        header: m.traffic_col_incoming(),
-        enableSorting: true,
-        minSize: 120,
-        cell: (info) => <TransferCell bytes={info.getValue()} variant="download" />,
-      }),
-      columnHelper.accessor('upload_bytes', {
-        header: m.traffic_col_outgoing(),
-        enableSorting: true,
-        minSize: 120,
-        cell: (info) => <TransferCell bytes={info.getValue()} variant="upload" />,
-      }),
-      columnHelper.accessor('count', {
-        header: m.traffic_col_count(),
-        enableSorting: true,
-        minSize: 90,
-        cell: (info) => <TextCell value={info.getValue().toLocaleString()} />,
-      }),
-      columnHelper.display({
-        id: 'fill',
-        minSize: 40,
-        size: 40,
-        enableResizing: false,
-        cell: () => (
-          <TableCell flex>
-            <span></span>
-          </TableCell>
-        ),
-      }),
-    ],
+          ),
+        }),
+        columnHelper.accessor('protocol', {
+          id: 'protocol',
+          header: m.traffic_col_protocol(),
+          enableColumnFilter: true,
+          minSize: 110,
+          meta: { filterOptions: protocolFilterOptions },
+          cell: (info) => <TextCell value={displayProtocol(info.getValue())} />,
+        }),
+        columnHelper.accessor('destination_port', {
+          header: m.traffic_col_port(),
+          minSize: 70,
+          cell: (info) => <TextCell value={info.getValue()?.toString()} />,
+        }),
+        columnHelper.accessor('destination_ip', {
+          header: m.traffic_col_destination(),
+          minSize: 140,
+          cell: (info) => <TextCell value={formatIpForDisplay(info.getValue())} />,
+        }),
+        columnHelper.accessor('rule_name', {
+          id: 'rule',
+          header: m.traffic_col_rule(),
+          enableColumnFilter: true,
+          minSize: 140,
+          meta: { filterOptions: toSelectionOptions(filterOptions?.rules) },
+          cell: (info) => {
+            const ruleId = info.row.original.rule_id;
+            return (
+              <TextCell
+                value={info.getValue()}
+                fallback={
+                  isPresent(ruleId)
+                    ? m.traffic_deleted_rule({ id: ruleId })
+                    : m.traffic_no_rule()
+                }
+              />
+            );
+          },
+        }),
+        columnHelper.accessor('location_name', {
+          id: 'location',
+          header: m.traffic_col_location(),
+          enableColumnFilter: true,
+          minSize: 140,
+          meta: { filterOptions: toSelectionOptions(filterOptions?.locations) },
+          cell: (info) => <TextCell value={info.getValue()} />,
+        }),
+        columnHelper.accessor('download_bytes', {
+          header: m.traffic_col_incoming(),
+          enableSorting: true,
+          minSize: 120,
+          cell: (info) => <TransferCell bytes={info.getValue()} variant="download" />,
+        }),
+        columnHelper.accessor('upload_bytes', {
+          header: m.traffic_col_outgoing(),
+          enableSorting: true,
+          minSize: 120,
+          cell: (info) => <TransferCell bytes={info.getValue()} variant="upload" />,
+        }),
+        columnHelper.accessor('count', {
+          header: m.traffic_col_count(),
+          enableSorting: true,
+          minSize: 90,
+          cell: (info) => <TextCell value={info.getValue().toLocaleString()} />,
+        }),
+        columnHelper.display({
+          id: 'fill',
+          minSize: 40,
+          size: 40,
+          enableResizing: false,
+          cell: () => (
+            <TableCell flex>
+              <span></span>
+            </TableCell>
+          ),
+        }),
+      ]),
     [filterOptions],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     state: {
       sorting: sortingState,
       columnFilters,
@@ -325,7 +329,6 @@ export const TrafficLogsTable = ({
     data,
     columns,
     columnResizeMode: 'onChange',
-    getCoreRowModel: getCoreRowModel(),
     enableRowSelection: false,
     enableExpanding: false,
     // Only columns that explicitly opt in can be sorted or filtered.

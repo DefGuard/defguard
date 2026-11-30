@@ -1,11 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
+import { useTable } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../paraglide/messages';
 import api from '../../../shared/api/api';
@@ -29,6 +24,10 @@ import { TableBody } from '../../../shared/defguard-ui/components/table/TableBod
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../../shared/defguard-ui/components/table/TableTop/TableTop';
+import {
+  createDgColumnHelper,
+  defguardTableFeatures,
+} from '../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { ThemeSpacing, ThemeVariable } from '../../../shared/defguard-ui/types';
 import { isPresent } from '../../../shared/defguard-ui/utils/isPresent';
@@ -38,7 +37,6 @@ import {
   getLicenseInfoQueryOptions,
   getLocationsQueryOptions,
 } from '../../../shared/query';
-import { tableSortingFns } from '../../../shared/utils/dateSortingFn';
 import {
   canUseBusinessFeature,
   canUseEnterpriseFeature,
@@ -50,7 +48,7 @@ import { useGatewayWizardStore } from '../../GatewaySetupPage/useGatewayWizardSt
 
 type RowData = NetworkLocation;
 
-const columnHelper = createColumnHelper<RowData>();
+const columnHelper = createDgColumnHelper<RowData>();
 
 export const LocationsTable = () => {
   const { data: locations } = useSuspenseQuery(getLocationsQueryOptions);
@@ -124,11 +122,11 @@ export const LocationsTable = () => {
       });
     };
 
-    return [
+    return columnHelper.columns([
       columnHelper.accessor('name', {
         header: m.form_label_name(),
         enableSorting: true,
-        sortingFn: 'text',
+        sortFn: 'text',
         minSize: 200,
         meta: {
           flex: true,
@@ -204,7 +202,7 @@ export const LocationsTable = () => {
         header: m.location_col_type(),
         minSize: 100,
         enableSorting: true,
-        sortingFn: 'text',
+        sortFn: 'text',
         cell: (info) => {
           switch (info.getValue()) {
             case 'disabled':
@@ -354,10 +352,11 @@ export const LocationsTable = () => {
           );
         },
       }),
-    ];
+    ]);
   }, [navigate, license]);
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     data: transformedData,
     columns: columns,
     initialState: {
@@ -368,11 +367,8 @@ export const LocationsTable = () => {
         },
       ],
     },
-    sortingFns: tableSortingFns,
     enableRowSelection: false,
     columnResizeMode: 'onChange',
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
   });
 
   return (

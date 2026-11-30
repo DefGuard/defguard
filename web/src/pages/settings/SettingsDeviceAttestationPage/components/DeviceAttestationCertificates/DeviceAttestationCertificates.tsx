@@ -1,10 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation } from '@tanstack/react-query';
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  type SortingState,
-  useReactTable,
-} from '@tanstack/react-table';
+import { type SortingState, useTable } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../../../paraglide/messages';
 import api from '../../../../../shared/api/api';
@@ -20,13 +15,17 @@ import { tableEditColumnSize } from '../../../../../shared/defguard-ui/component
 import { TableBody } from '../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableTop } from '../../../../../shared/defguard-ui/components/table/TableTop/TableTop';
+import {
+  createDgColumnHelper,
+  defguardTableFeatures,
+} from '../../../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { isPresent } from '../../../../../shared/defguard-ui/utils/isPresent';
 import { displayDate } from '../../../../../shared/utils/displayDate';
 import { downloadFile } from '../../../../../shared/utils/download';
 import { formatFileName } from '../../../../../shared/utils/formatFileName';
 
-const columnHelper = createColumnHelper<TpmCaCertificate>();
+const columnHelper = createDgColumnHelper<TpmCaCertificate>();
 
 const downloadCertificatePem = async (certificate: TpmCaCertificate) => {
   const { data } = await api.deviceAttestation.getCertificatePem(certificate.sha256);
@@ -72,59 +71,60 @@ export const DeviceAttestationCertificates = () => {
   });
 
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('common_name', {
-        id: 'name',
-        header: m.settings_device_attestation_col_ca(),
-        enableSorting: true,
-        minSize: 300,
-        meta: {
-          flex: true,
-        },
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('not_after', {
-        header: m.settings_device_attestation_col_valid_until(),
-        enableSorting: true,
-        minSize: 180,
-        cell: (info) => (
-          <TableCell>
-            <span>{displayDate(info.getValue())}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.display({
-        id: 'download',
-        header: '',
-        size: tableEditColumnSize,
-        enableResizing: false,
-        cell: (info) => (
-          <TableCell>
-            <IconButton
-              icon="download"
-              onClick={() => {
-                downloadPem(info.row.original);
-              }}
-            />
-          </TableCell>
-        ),
-      }),
-    ],
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('common_name', {
+          id: 'name',
+          header: m.settings_device_attestation_col_ca(),
+          enableSorting: true,
+          minSize: 300,
+          meta: {
+            flex: true,
+          },
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue()}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('not_after', {
+          header: m.settings_device_attestation_col_valid_until(),
+          enableSorting: true,
+          minSize: 180,
+          cell: (info) => (
+            <TableCell>
+              <span>{displayDate(info.getValue())}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.display({
+          id: 'download',
+          header: '',
+          size: tableEditColumnSize,
+          enableResizing: false,
+          cell: (info) => (
+            <TableCell>
+              <IconButton
+                icon="download"
+                onClick={() => {
+                  downloadPem(info.row.original);
+                }}
+              />
+            </TableCell>
+          ),
+        }),
+      ]),
     [downloadPem],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     state: {
       sorting: sortingState,
     },
     data: certificates,
     columns,
     columnResizeMode: 'onChange',
-    getCoreRowModel: getCoreRowModel(),
     enableRowSelection: false,
     enableSorting: true,
     manualSorting: true,

@@ -1,11 +1,6 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
+import { useTable } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../paraglide/messages';
 import api from '../../../shared/api/api';
@@ -19,16 +14,19 @@ import { TableBody } from '../../../shared/defguard-ui/components/table/TableBod
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../../shared/defguard-ui/components/table/TableTop/TableTop';
+import {
+  createDgColumnHelper,
+  defguardTableFeatures,
+} from '../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { openModal } from '../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../shared/hooks/modalControls/modalTypes';
 import { getGatewaysQueryOptions } from '../../../shared/query';
-import { tableSortingFns } from '../../../shared/utils/dateSortingFn';
 import { displayDate } from '../../../shared/utils/displayDate';
 
 type RowData = GatewayInfo;
 
-const columnHelper = createColumnHelper<RowData>();
+const columnHelper = createDgColumnHelper<RowData>();
 
 const getStatusBadge = (gateway: GatewayInfo) => {
   if (!gateway.enabled) {
@@ -99,177 +97,178 @@ export const GatewaysTable = () => {
   }, [gateways, search]);
 
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('name', {
-        header: m.edges_col_name(),
-        enableSorting: true,
-        sortingFn: 'text',
-        minSize: 250,
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.display({
-        id: 'status',
-        size: 175,
-        minSize: 175,
-        header: m.edges_col_status(),
-        enableSorting: false,
-        cell: (info) => <TableCell>{getStatusBadge(info.row.original)}</TableCell>,
-      }),
-      columnHelper.accessor('address', {
-        header: m.edges_col_address(),
-        size: 175,
-        minSize: 175,
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue() ?? ''}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('port', {
-        header: m.edges_col_port(),
-        size: 170,
-        minSize: 100,
-        sortingFn: 'text',
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue() ?? ''}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('version', {
-        size: 175,
-        minSize: 175,
-        header: m.edges_col_version(),
-        enableSorting: true,
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue() ?? ''}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('modified_at', {
-        size: 175,
-        minSize: 175,
-        header: m.edges_col_last_modified(),
-        enableSorting: true,
-        // @ts-expect-error
-        sortingFn: 'dateIso',
-        cell: (info) => (
-          <TableCell>
-            <span>{displayDate(info.getValue())}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('modified_by', {
-        size: 175,
-        minSize: 175,
-        header: m.edges_col_modified_by(),
-        enableSorting: true,
-        sortingFn: 'text',
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('location_name', {
-        header: m.gateway_col_used_in_location(),
-        size: 220,
-        minSize: 200,
-        sortingFn: 'text',
-        meta: {
-          flex: true,
-        },
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.display({
-        id: 'edit',
-        size: tableEditColumnSize,
-        header: '',
-        enableSorting: false,
-        enableResizing: false,
-        cell: (info) => {
-          const rowData = info.row.original;
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('name', {
+          header: m.edges_col_name(),
+          enableSorting: true,
+          sortFn: 'text',
+          minSize: 250,
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue()}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.display({
+          id: 'status',
+          size: 175,
+          minSize: 175,
+          header: m.edges_col_status(),
+          enableSorting: false,
+          cell: (info) => <TableCell>{getStatusBadge(info.row.original)}</TableCell>,
+        }),
+        columnHelper.accessor('address', {
+          header: m.edges_col_address(),
+          size: 175,
+          minSize: 175,
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue() ?? ''}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('port', {
+          header: m.edges_col_port(),
+          size: 170,
+          minSize: 100,
+          sortFn: 'text',
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue() ?? ''}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('version', {
+          size: 175,
+          minSize: 175,
+          header: m.edges_col_version(),
+          enableSorting: true,
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue() ?? ''}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('modified_at', {
+          size: 175,
+          minSize: 175,
+          header: m.edges_col_last_modified(),
+          enableSorting: true,
+          sortFn: 'dateIso',
+          cell: (info) => (
+            <TableCell>
+              <span>{displayDate(info.getValue())}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('modified_by', {
+          size: 175,
+          minSize: 175,
+          header: m.edges_col_modified_by(),
+          enableSorting: true,
+          sortFn: 'text',
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue()}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('location_name', {
+          header: m.gateway_col_used_in_location(),
+          size: 220,
+          minSize: 200,
+          sortFn: 'text',
+          meta: {
+            flex: true,
+          },
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue()}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.display({
+          id: 'edit',
+          size: tableEditColumnSize,
+          header: '',
+          enableSorting: false,
+          enableResizing: false,
+          cell: (info) => {
+            const rowData = info.row.original;
 
-          const getDeleteModalContent = () => {
-            if (!rowData.enabled) {
-              return m.modal_delete_gateway_disabled_body({ name: rowData.name });
-            }
-            if (!rowData.connected) {
-              return m.modal_delete_gateway_disconnected_body({ name: rowData.name });
-            }
-            return m.modal_delete_gateway_body({
-              name: rowData.name,
-              locationName: rowData.location_name,
-            });
-          };
+            const getDeleteModalContent = () => {
+              if (!rowData.enabled) {
+                return m.modal_delete_gateway_disabled_body({ name: rowData.name });
+              }
+              if (!rowData.connected) {
+                return m.modal_delete_gateway_disconnected_body({ name: rowData.name });
+              }
+              return m.modal_delete_gateway_body({
+                name: rowData.name,
+                locationName: rowData.location_name,
+              });
+            };
 
-          const menuItems: MenuItemsGroup[] = [
-            {
-              items: [
-                {
-                  text: m.controls_edit(),
-                  icon: 'edit',
-                  onClick: () => {
-                    navigate({
-                      to: '/gateway/$gatewayId/edit',
-                      params: {
-                        gatewayId: rowData.id.toString(),
-                      },
-                    });
+            const menuItems: MenuItemsGroup[] = [
+              {
+                items: [
+                  {
+                    text: m.controls_edit(),
+                    icon: 'edit',
+                    onClick: () => {
+                      navigate({
+                        to: '/gateway/$gatewayId/edit',
+                        params: {
+                          gatewayId: rowData.id.toString(),
+                        },
+                      });
+                    },
                   },
-                },
-                {
-                  text: rowData.enabled ? m.controls_disable() : m.controls_enable(),
-                  icon: rowData.enabled ? 'disabled' : 'check-circle',
-                  onClick: () => {
-                    toggleGateway({
-                      id: rowData.id,
-                      name: rowData.name,
-                      enabled: !rowData.enabled,
-                    });
+                  {
+                    text: rowData.enabled ? m.controls_disable() : m.controls_enable(),
+                    icon: rowData.enabled ? 'disabled' : 'check-circle',
+                    onClick: () => {
+                      toggleGateway({
+                        id: rowData.id,
+                        name: rowData.name,
+                        enabled: !rowData.enabled,
+                      });
+                    },
                   },
-                },
-              ],
-            },
-            {
-              items: [
-                {
-                  text: m.controls_delete(),
-                  icon: 'delete',
-                  variant: 'danger',
-                  onClick: () => {
-                    openModal(ModalName.ConfirmAction, {
-                      title: m.modal_delete_gateway_title(),
-                      contentMd: getDeleteModalContent(),
-                      actionPromise: () => api.gateway.deleteGateway(rowData.id),
-                      invalidateKeys: [['gateway'], ['network']],
-                      submitProps: { text: m.controls_delete(), variant: 'critical' },
-                      onSuccess: () => Snackbar.default(m.gateway_delete_success()),
-                      onError: () => Snackbar.error(m.gateway_delete_failed()),
-                    });
+                ],
+              },
+              {
+                items: [
+                  {
+                    text: m.controls_delete(),
+                    icon: 'delete',
+                    variant: 'danger',
+                    onClick: () => {
+                      openModal(ModalName.ConfirmAction, {
+                        title: m.modal_delete_gateway_title(),
+                        contentMd: getDeleteModalContent(),
+                        actionPromise: () => api.gateway.deleteGateway(rowData.id),
+                        invalidateKeys: [['gateway'], ['network']],
+                        submitProps: { text: m.controls_delete(), variant: 'critical' },
+                        onSuccess: () => Snackbar.default(m.gateway_delete_success()),
+                        onError: () => Snackbar.error(m.gateway_delete_failed()),
+                      });
+                    },
                   },
-                },
-              ],
-            },
-          ];
+                ],
+              },
+            ];
 
-          return <TableEditCell menuItems={menuItems} />;
-        },
-      }),
-    ],
+            return <TableEditCell menuItems={menuItems} />;
+          },
+        }),
+      ]),
     [navigate, toggleGateway],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     initialState: {
       sorting: [
         {
@@ -278,13 +277,10 @@ export const GatewaysTable = () => {
         },
       ],
     },
-    sortingFns: tableSortingFns,
     columns,
     data: transformedData,
     enableRowSelection: false,
     columnResizeMode: 'onChange',
-    getSortedRowModel: getSortedRowModel(),
-    getCoreRowModel: getCoreRowModel(),
   });
 
   if (gateways.length === 0) {

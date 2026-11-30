@@ -1,11 +1,9 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
   type ColumnFiltersState,
-  createColumnHelper,
-  getCoreRowModel,
   type RowSelectionState,
   type SortingState,
-  useReactTable,
+  useTable,
 } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../../paraglide/messages';
@@ -44,6 +42,10 @@ import { TableBody } from '../../../../shared/defguard-ui/components/table/Table
 import { TableCell } from '../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../../../shared/defguard-ui/components/table/TableTop/TableTop';
+import {
+  createDgColumnHelper,
+  defguardTableFeatures,
+} from '../../../../shared/defguard-ui/components/table/tableFeatures';
 import { TextStyle, ThemeVariable } from '../../../../shared/defguard-ui/types';
 import { isPresent } from '../../../../shared/defguard-ui/utils/isPresent';
 import { getUsersDisplayQueryOptions } from '../../../../shared/query';
@@ -65,7 +67,7 @@ import { DeviceDetailsDrawer } from '../DeviceDetailsDrawer/DeviceDetailsDrawer'
 import { OnlineBadge } from '../OnlineBadge/OnlineBadge';
 import { DeviceNameButton } from './components/DeviceNameButton/DeviceNameButton';
 
-const columnHelper = createColumnHelper<DeviceOverview>();
+const columnHelper = createDgColumnHelper<DeviceOverview>();
 
 const verificationContent = (verification: DeviceVerificationValue) => {
   switch (verification) {
@@ -240,205 +242,210 @@ export const DevicesOverviewTable = () => {
   );
 
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('name', {
-        header: m.form_label_device_name(),
-        enableSorting: true,
-        minSize: 250,
-        meta: {
-          flex: true,
-        },
-        cell: (info) => (
-          <TableCell>
-            <DeviceNameButton
-              text={info.getValue()}
-              testId="device-name"
-              onClick={() => setSelectedDeviceId(info.row.original.id)}
-            />
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('state', {
-        header: m.devices_col_state(),
-        enableSorting: false,
-        enableColumnFilter: true,
-        meta: { filterOptions: filterOptions.state },
-        size: 120,
-        minSize: 100,
-        cell: (info) => {
-          const isEnabled = info.getValue() === DeviceState.Enabled;
-          return (
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('name', {
+          header: m.form_label_device_name(),
+          enableSorting: true,
+          minSize: 250,
+          meta: {
+            flex: true,
+          },
+          cell: (info) => (
             <TableCell>
-              {isEnabled && <MutedText text={m.state_enabled()} />}
-              {!isEnabled && <BlockedBadge />}
+              <DeviceNameButton
+                text={info.getValue()}
+                testId="device-name"
+                onClick={() => setSelectedDeviceId(info.row.original.id)}
+              />
             </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('connected', {
-        header: m.devices_col_connection(),
-        enableSorting: false,
-        enableColumnFilter: true,
-        meta: { filterOptions: filterOptions.connection },
-        size: 140,
-        minSize: 120,
-        cell: (info) => {
-          const connected = info.getValue();
-          return (
-            <TableCell>
-              {connected && <OnlineBadge />}
-              {!connected && <MutedText text={m.devices_connection_offline()} />}
-            </TableCell>
-          );
-        },
-      }),
-      ...(isEnterprise
-        ? [
-            columnHelper.accessor('attestation_status', {
-              header: m.devices_col_attestation(),
-              enableSorting: false,
-              enableColumnFilter: true,
-              meta: { filterOptions: filterOptions.attestation },
-              size: 170,
-              minSize: 140,
-              cell: (info) => {
-                const status = info.getValue();
-                if (!isPresent(status) || status === DeviceAttestationStatus.NotAttested)
+          ),
+        }),
+        columnHelper.accessor('state', {
+          header: m.devices_col_state(),
+          enableSorting: false,
+          enableColumnFilter: true,
+          meta: { filterOptions: filterOptions.state },
+          size: 120,
+          minSize: 100,
+          cell: (info) => {
+            const isEnabled = info.getValue() === DeviceState.Enabled;
+            return (
+              <TableCell>
+                {isEnabled && <MutedText text={m.state_enabled()} />}
+                {!isEnabled && <BlockedBadge />}
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.accessor('connected', {
+          header: m.devices_col_connection(),
+          enableSorting: false,
+          enableColumnFilter: true,
+          meta: { filterOptions: filterOptions.connection },
+          size: 140,
+          minSize: 120,
+          cell: (info) => {
+            const connected = info.getValue();
+            return (
+              <TableCell>
+                {connected && <OnlineBadge />}
+                {!connected && <MutedText text={m.devices_connection_offline()} />}
+              </TableCell>
+            );
+          },
+        }),
+        ...(isEnterprise
+          ? [
+              columnHelper.accessor('attestation_status', {
+                header: m.devices_col_attestation(),
+                enableSorting: false,
+                enableColumnFilter: true,
+                meta: { filterOptions: filterOptions.attestation },
+                size: 170,
+                minSize: 140,
+                cell: (info) => {
+                  const status = info.getValue();
+                  if (
+                    !isPresent(status) ||
+                    status === DeviceAttestationStatus.NotAttested
+                  )
+                    return (
+                      <TableCell>
+                        <MutedText text={m.devices_attestation_not_attested()} />
+                      </TableCell>
+                    );
+                  const { text, variant } = attestationBadge[status];
                   return (
                     <TableCell>
-                      <MutedText text={m.devices_attestation_not_attested()} />
+                      <Badge variant={variant} text={text()} />
                     </TableCell>
                   );
-                const { text, variant } = attestationBadge[status];
-                return (
-                  <TableCell>
-                    <Badge variant={variant} text={text()} />
-                  </TableCell>
-                );
-              },
-            }),
-            columnHelper.accessor('verification', {
-              header: m.devices_col_verification(),
-              enableSorting: false,
-              enableColumnFilter: true,
-              meta: { filterOptions: filterOptions.verification },
-              size: 150,
-              minSize: 120,
-              cell: (info) => {
-                const verification = info.getValue();
-                return (
-                  <TableCell>
-                    {verificationContent(verification ?? DeviceVerification.Unverified)}
-                  </TableCell>
-                );
-              },
-            }),
-          ]
-        : []),
-      columnHelper.accessor('os_type', {
-        id: 'platform',
-        header: m.devices_col_platform(),
-        enableSorting: false,
-        enableColumnFilter: true,
-        meta: { filterOptions: filterOptions.platform },
-        size: 130,
-        minSize: 120,
-        cell: (info) => {
-          const osType = info.getValue();
-          if (!isPresent(osType))
+                },
+              }),
+              columnHelper.accessor('verification', {
+                header: m.devices_col_verification(),
+                enableSorting: false,
+                enableColumnFilter: true,
+                meta: { filterOptions: filterOptions.verification },
+                size: 150,
+                minSize: 120,
+                cell: (info) => {
+                  const verification = info.getValue();
+                  return (
+                    <TableCell>
+                      {verificationContent(verification ?? DeviceVerification.Unverified)}
+                    </TableCell>
+                  );
+                },
+              }),
+            ]
+          : []),
+        columnHelper.accessor('os_type', {
+          id: 'platform',
+          header: m.devices_col_platform(),
+          enableSorting: false,
+          enableColumnFilter: true,
+          meta: { filterOptions: filterOptions.platform },
+          size: 130,
+          minSize: 120,
+          cell: (info) => {
+            const osType = info.getValue();
+            if (!isPresent(osType))
+              return (
+                <TableCell>
+                  <MutedText text={m.devices_unknown()} />
+                </TableCell>
+              );
             return (
               <TableCell>
-                <MutedText text={m.devices_unknown()} />
+                <Icon
+                  icon={platformIcon(osType)}
+                  size={osIconSize}
+                  staticColor={ThemeVariable.FgNeutral}
+                />
+                <span>{platformText(osType)}</span>
               </TableCell>
             );
-          return (
-            <TableCell>
-              <Icon
-                icon={platformIcon(osType)}
-                size={osIconSize}
-                staticColor={ThemeVariable.FgNeutral}
-              />
-              <span>{platformText(osType)}</span>
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('os_type', {
-        id: 'system',
-        header: m.devices_col_system(),
-        enableSorting: false,
-        enableColumnFilter: true,
-        meta: { filterOptions: filterOptions.system },
-        size: 200,
-        minSize: 150,
-        cell: (info) => {
-          const osType = info.getValue();
-          if (!isPresent(osType))
+          },
+        }),
+        columnHelper.accessor('os_type', {
+          id: 'system',
+          header: m.devices_col_system(),
+          enableSorting: false,
+          enableColumnFilter: true,
+          meta: { filterOptions: filterOptions.system },
+          size: 200,
+          minSize: 150,
+          cell: (info) => {
+            const osType = info.getValue();
+            if (!isPresent(osType))
+              return (
+                <TableCell>
+                  <MutedText text={m.devices_unknown()} />
+                </TableCell>
+              );
+            const osVersion = info.row.original.os_version;
             return (
               <TableCell>
-                <MutedText text={m.devices_unknown()} />
+                <Icon
+                  icon={policyOsVariantToIcon(osType)}
+                  size={osIconSize}
+                  staticColor={ThemeVariable.FgNeutral}
+                />
+                <span>{systemText(osType, osVersion)}</span>
               </TableCell>
             );
-          const osVersion = info.row.original.os_version;
-          return (
-            <TableCell>
-              <Icon
-                icon={policyOsVariantToIcon(osType)}
-                size={osIconSize}
-                staticColor={ThemeVariable.FgNeutral}
-              />
-              <span>{systemText(osType, osVersion)}</span>
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('client_version', {
-        header: m.devices_col_client_version(),
-        enableSorting: false,
-        size: 140,
-        minSize: 120,
-        cell: (info) => {
-          const clientVersion = info.getValue();
-          return (
-            <TableCell>
-              {isPresent(clientVersion) && <span>{clientVersion}</span>}
-              {!isPresent(clientVersion) && <MutedText text={m.devices_unknown()} />}
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('user_id', {
-        id: 'user',
-        header: m.devices_col_user(),
-        enableSorting: true,
-        size: 200,
-        minSize: 150,
-        cell: (info) => {
-          return (
-            <TableCell>
-              <span>{usersDisplay?.[info.getValue()]}</span>
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.display({
-        id: 'edit',
-        header: '',
-        enableSorting: false,
-        size: tableEditColumnSize,
-        enableResizing: false,
-        cell: (info) => (
-          <TableEditCell
-            testId="device-edit"
-            menuItems={getRowMenuItems(info.row.original)}
-          />
-        ),
-      }),
-    ],
+          },
+        }),
+        columnHelper.accessor('client_version', {
+          header: m.devices_col_client_version(),
+          enableSorting: false,
+          size: 140,
+          minSize: 120,
+          cell: (info) => {
+            const clientVersion = info.getValue();
+            return (
+              <TableCell>
+                {isPresent(clientVersion) && <span>{clientVersion}</span>}
+                {!isPresent(clientVersion) && <MutedText text={m.devices_unknown()} />}
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.accessor('user_id', {
+          id: 'user',
+          header: m.devices_col_user(),
+          enableSorting: true,
+          size: 200,
+          minSize: 150,
+          cell: (info) => {
+            return (
+              <TableCell>
+                <span>{usersDisplay?.[info.getValue()]}</span>
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.display({
+          id: 'edit',
+          header: '',
+          enableSorting: false,
+          size: tableEditColumnSize,
+          enableResizing: false,
+          cell: (info) => (
+            <TableEditCell
+              testId="device-edit"
+              menuItems={getRowMenuItems(info.row.original)}
+            />
+          ),
+        }),
+      ]),
     [getRowMenuItems, usersDisplay, filterOptions, isEnterprise],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     state: {
       rowSelection,
       sorting,
@@ -459,7 +466,6 @@ export const DevicesOverviewTable = () => {
     onSortingChange: setSorting,
     manualFiltering: true,
     onColumnFiltersChange: setColumnFilters,
-    getCoreRowModel: getCoreRowModel(),
   });
 
   if (isLoading) return <TableSkeleton />;

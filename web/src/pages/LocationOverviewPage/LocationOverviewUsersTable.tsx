@@ -1,13 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  getExpandedRowModel,
-  type Row,
-  type SortingState,
-  useReactTable,
-} from '@tanstack/react-table';
+import { type SortingState, useTable } from '@tanstack/react-table';
 import clsx from 'clsx';
 import { useCallback, useMemo, useState } from 'react';
 import Skeleton from 'react-loading-skeleton';
@@ -23,11 +16,16 @@ import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/T
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableFlexCell } from '../../shared/defguard-ui/components/table/TableFlexCell/TableFlexCell';
 import { TableRowContainer } from '../../shared/defguard-ui/components/table/TableRowContainer/TableRowContainer';
+import {
+  createDgColumnHelper,
+  type DgRow,
+  defguardTableFeatures,
+} from '../../shared/defguard-ui/components/table/tableFeatures';
 import { ThemeVariable } from '../../shared/defguard-ui/types';
 import { ConnectionDurationCell } from './components/ConnectionDurationCell';
 import { DeviceTrafficChartCell } from './components/DeviceTrafficChartCell/DeviceTrafficChartCell';
 
-const columnHelper = createColumnHelper<LocationConnectedUser>();
+const columnHelper = createDgColumnHelper<LocationConnectedUser>();
 
 type ExpandedUserDevicesRowProps = {
   userId: number;
@@ -163,71 +161,72 @@ export const LocationOverviewUsersTable = () => {
   ]);
 
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('full_name', {
-        header: m.users_col_name(),
-        meta: {
-          flex: true,
-        },
-        enableSorting: true,
-        cell: (info) => (
-          <TableCell>
-            <Avatar
-              variant="initials"
-              firstName={info.row.original.first_name}
-              lastName={info.row.original.last_name}
-            />
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('public_ip', {
-        header: m.profile_devices_col_pub_ip(),
-        size: 200,
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('vpn_ips', {
-        header: m.location_overview_col_vpn_ip(),
-        size: 250,
-        cell: (info) => <TableValuesListCell values={info.getValue()} />,
-      }),
-      columnHelper.accessor('connected_at', {
-        size: 125,
-        header: m.location_overview_col_connected(),
-        cell: (info) => <ConnectionDurationCell connectedAt={info.getValue()} />,
-      }),
-      columnHelper.display({
-        size: 125,
-        id: 'devices_count',
-        header: m.location_overview_col_device(),
-        cell: (info) => (
-          <TableCell className="devices-count-cell">
-            <Icon icon="connected-devices" />
-            <span>{info.row.original.connected_devices_count}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.display({
-        id: 'stats',
-        size: 500,
-        header: m.location_overview_col_traffic(),
-        cell: (info) => {
-          const row = info.row.original;
-          const { stats, total_download, total_upload } = row;
-          return (
-            <DeviceTrafficChartCell
-              stats={stats}
-              download={total_download}
-              upload={total_upload}
-            />
-          );
-        },
-      }),
-    ],
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('full_name', {
+          header: m.users_col_name(),
+          meta: {
+            flex: true,
+          },
+          enableSorting: true,
+          cell: (info) => (
+            <TableCell>
+              <Avatar
+                variant="initials"
+                firstName={info.row.original.first_name}
+                lastName={info.row.original.last_name}
+              />
+              <span>{info.getValue()}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('public_ip', {
+          header: m.profile_devices_col_pub_ip(),
+          size: 200,
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue()}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.accessor('vpn_ips', {
+          header: m.location_overview_col_vpn_ip(),
+          size: 250,
+          cell: (info) => <TableValuesListCell values={info.getValue()} />,
+        }),
+        columnHelper.accessor('connected_at', {
+          size: 125,
+          header: m.location_overview_col_connected(),
+          cell: (info) => <ConnectionDurationCell connectedAt={info.getValue()} />,
+        }),
+        columnHelper.display({
+          size: 125,
+          id: 'devices_count',
+          header: m.location_overview_col_device(),
+          cell: (info) => (
+            <TableCell className="devices-count-cell">
+              <Icon icon="connected-devices" />
+              <span>{info.row.original.connected_devices_count}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.display({
+          id: 'stats',
+          size: 500,
+          header: m.location_overview_col_traffic(),
+          cell: (info) => {
+            const row = info.row.original;
+            const { stats, total_download, total_upload } = row;
+            return (
+              <DeviceTrafficChartCell
+                stats={stats}
+                download={total_download}
+                upload={total_upload}
+              />
+            );
+          },
+        }),
+      ]),
     [],
   );
 
@@ -244,7 +243,7 @@ export const LocationOverviewUsersTable = () => {
   );
 
   const renderExpansionRow = useCallback(
-    (row: Row<LocationConnectedUser>, isLast = false) => (
+    (row: DgRow<LocationConnectedUser>, isLast = false) => (
       <ExpandedUserDevicesRow
         userId={row.original.user_id}
         locationId={Number(locationId)}
@@ -255,14 +254,13 @@ export const LocationOverviewUsersTable = () => {
     [locationId, search.period],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     state: {
       sorting: sortState,
     },
     columns,
     data: flatData,
-    getExpandedRowModel: getExpandedRowModel(),
-    getCoreRowModel: getCoreRowModel(),
     getRowCanExpand: (row) => row.original.connected_devices_count > 0,
     onSortingChange: setSortState,
     manualSorting: true,

@@ -1,9 +1,4 @@
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
+import { useTable } from '@tanstack/react-table';
 import { groupBy } from 'lodash-es';
 import { useMemo } from 'react';
 import { m } from '../../../../../paraglide/messages';
@@ -17,6 +12,10 @@ import { tableEditColumnSize } from '../../../../../shared/defguard-ui/component
 import { TableBody } from '../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
+import {
+  createDgColumnHelper,
+  defguardTableFeatures,
+} from '../../../../../shared/defguard-ui/components/table/tableFeatures';
 import { useClipboard } from '../../../../../shared/defguard-ui/hooks/useClipboard';
 import { Snackbar } from '../../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { isPresent } from '../../../../../shared/defguard-ui/utils/isPresent';
@@ -75,7 +74,7 @@ const mapData = (data: AuthKey[]): RowData[] => {
   return res;
 };
 
-const columnHelper = createColumnHelper<RowData>();
+const columnHelper = createDgColumnHelper<RowData>();
 
 export const ProfileAuthKeysTable = () => {
   const { writeToClipboard } = useClipboard();
@@ -85,127 +84,131 @@ export const ProfileAuthKeysTable = () => {
   const mapped = useMemo(() => mapData(authKeys), [authKeys]);
 
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('name', {
-        header: m.profile_auth_keys_table_col_name(),
-        enableSorting: true,
-        sortingFn: 'text',
-        minSize: 200,
-        size: 200,
-        meta: {
-          flex: true,
-        },
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.display({
-        id: 'edit',
-        size: tableEditColumnSize,
-        header: '',
-        enableSorting: false,
-        cell: (info) => {
-          const rowData = info.row.original;
-          const { sshKey, gpgKey } = rowData;
-          const itemsProps: MenuItemProps[] = [];
-          const fileName = formatFileName(rowData.name);
-          if (isPresent(gpgKey) && isPresent(sshKey)) {
-            itemsProps.push({
-              icon: 'download',
-              text: `${m.controls_download()} SSH`,
-              onClick: () => {
-                downloadText(sshKey, `${fileName}_ssh`, 'pub');
-              },
-            });
-            itemsProps.push({
-              icon: 'copy',
-              text: `${m.controls_copy()} SSH`,
-              onClick: () => {
-                void writeToClipboard(sshKey);
-              },
-            });
-            itemsProps.push({
-              icon: 'download',
-              text: `${m.controls_download()} GPG`,
-              onClick: () => {
-                downloadText(sshKey, `${fileName}_gpg`, 'pub');
-              },
-            });
-            itemsProps.push({
-              icon: 'copy',
-              text: `${m.controls_copy()} GPG`,
-              onClick: () => {
-                void writeToClipboard(gpgKey);
-              },
-            });
-          } else {
-            itemsProps.push({
-              icon: 'download',
-              text: m.controls_download(),
-              onClick: () => {
-                if (rowData.key_type === 'gpg') {
-                  downloadText(rowData.key as string, `${fileName}_gpg`, 'pub');
-                } else {
-                  downloadText(rowData.key as string, `${fileName}_ssh`, 'pub');
-                }
-              },
-            });
-            itemsProps.push({
-              icon: 'copy',
-              text: `${m.controls_copy()}`,
-              onClick: () => {
-                void writeToClipboard(rowData.key as string);
-              },
-            });
-          }
-          const menuItems: MenuItemsGroup[] = [
-            {
-              items: [
-                ...itemsProps,
-                {
-                  icon: 'edit',
-                  text: m.controls_rename(),
-                  onClick: () => {
-                    openModal(ModalName.RenameAuthKey, {
-                      id: rowData.id,
-                      name: rowData.name,
-                      username,
-                      reservedNames: mapped.map((k) => k.name),
-                    });
-                  },
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('name', {
+          header: m.profile_auth_keys_table_col_name(),
+          enableSorting: true,
+          sortFn: 'text',
+          minSize: 200,
+          size: 200,
+          meta: {
+            flex: true,
+          },
+          cell: (info) => (
+            <TableCell>
+              <span>{info.getValue()}</span>
+            </TableCell>
+          ),
+        }),
+        columnHelper.display({
+          id: 'edit',
+          size: tableEditColumnSize,
+          header: '',
+          enableSorting: false,
+          cell: (info) => {
+            const rowData = info.row.original;
+            const { sshKey, gpgKey } = rowData;
+            const itemsProps: MenuItemProps[] = [];
+            const fileName = formatFileName(rowData.name);
+            if (isPresent(gpgKey) && isPresent(sshKey)) {
+              itemsProps.push({
+                icon: 'download',
+                text: `${m.controls_download()} SSH`,
+                onClick: () => {
+                  downloadText(sshKey, `${fileName}_ssh`, 'pub');
                 },
-                {
-                  icon: 'delete',
-                  testId: 'delete-key',
-                  variant: 'danger',
-                  text: m.controls_delete(),
-                  onClick: () => {
-                    openModal(ModalName.ConfirmAction, {
-                      title: m.modal_delete_auth_key_title(),
-                      contentMd: m.modal_delete_auth_key_content({ name: rowData.name }),
-                      actionPromise: () =>
-                        api.user.deleteAuthKey({ id: rowData.id, username }),
-                      invalidateKeys: [['user', username, 'auth_key']],
-                      submitProps: { text: m.controls_delete(), variant: 'critical' },
-                      onSuccess: () =>
-                        Snackbar.default(m.modal_delete_auth_key_success()),
-                      onError: () => Snackbar.error(m.modal_delete_auth_key_error()),
-                    });
-                  },
+              });
+              itemsProps.push({
+                icon: 'copy',
+                text: `${m.controls_copy()} SSH`,
+                onClick: () => {
+                  void writeToClipboard(sshKey);
                 },
-              ],
-            },
-          ];
-          return <TableEditCell menuItems={menuItems} />;
-        },
-      }),
-    ],
+              });
+              itemsProps.push({
+                icon: 'download',
+                text: `${m.controls_download()} GPG`,
+                onClick: () => {
+                  downloadText(sshKey, `${fileName}_gpg`, 'pub');
+                },
+              });
+              itemsProps.push({
+                icon: 'copy',
+                text: `${m.controls_copy()} GPG`,
+                onClick: () => {
+                  void writeToClipboard(gpgKey);
+                },
+              });
+            } else {
+              itemsProps.push({
+                icon: 'download',
+                text: m.controls_download(),
+                onClick: () => {
+                  if (rowData.key_type === 'gpg') {
+                    downloadText(rowData.key as string, `${fileName}_gpg`, 'pub');
+                  } else {
+                    downloadText(rowData.key as string, `${fileName}_ssh`, 'pub');
+                  }
+                },
+              });
+              itemsProps.push({
+                icon: 'copy',
+                text: `${m.controls_copy()}`,
+                onClick: () => {
+                  void writeToClipboard(rowData.key as string);
+                },
+              });
+            }
+            const menuItems: MenuItemsGroup[] = [
+              {
+                items: [
+                  ...itemsProps,
+                  {
+                    icon: 'edit',
+                    text: m.controls_rename(),
+                    onClick: () => {
+                      openModal(ModalName.RenameAuthKey, {
+                        id: rowData.id,
+                        name: rowData.name,
+                        username,
+                        reservedNames: mapped.map((k) => k.name),
+                      });
+                    },
+                  },
+                  {
+                    icon: 'delete',
+                    testId: 'delete-key',
+                    variant: 'danger',
+                    text: m.controls_delete(),
+                    onClick: () => {
+                      openModal(ModalName.ConfirmAction, {
+                        title: m.modal_delete_auth_key_title(),
+                        contentMd: m.modal_delete_auth_key_content({
+                          name: rowData.name,
+                        }),
+                        actionPromise: () =>
+                          api.user.deleteAuthKey({ id: rowData.id, username }),
+                        invalidateKeys: [['user', username, 'auth_key']],
+                        submitProps: { text: m.controls_delete(), variant: 'critical' },
+                        onSuccess: () =>
+                          Snackbar.default(m.modal_delete_auth_key_success()),
+                        onError: () => Snackbar.error(m.modal_delete_auth_key_error()),
+                      });
+                    },
+                  },
+                ],
+              },
+            ];
+            return <TableEditCell menuItems={menuItems} />;
+          },
+        }),
+      ]),
     [username, writeToClipboard, mapped],
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     initialState: {
       sorting: [
         {
@@ -216,8 +219,6 @@ export const ProfileAuthKeysTable = () => {
     },
     columns,
     data: mapped,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
     enableSorting: true,
     enableRowSelection: false,
     columnResizeMode: 'onChange',

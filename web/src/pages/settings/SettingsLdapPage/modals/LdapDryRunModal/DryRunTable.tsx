@@ -1,9 +1,4 @@
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
+import { useTable } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../../../paraglide/messages';
 import type { LdapDryRunUser } from '../../../../../shared/api/types';
@@ -14,9 +9,13 @@ import { Search } from '../../../../../shared/defguard-ui/components/Search/Sear
 import { SizedBox } from '../../../../../shared/defguard-ui/components/SizedBox/SizedBox';
 import { TableBody } from '../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
+import {
+  createDgColumnHelper,
+  defguardTableFeatures,
+} from '../../../../../shared/defguard-ui/components/table/tableFeatures';
 import { ThemeSpacing } from '../../../../../shared/defguard-ui/types';
 
-const columnHelper = createColumnHelper<LdapDryRunUser>();
+const columnHelper = createDgColumnHelper<LdapDryRunUser>();
 
 const textCell = (info: { getValue: () => string }) => (
   <TableCell>
@@ -28,47 +27,48 @@ export const DryRunTable = ({ data }: { data: LdapDryRunUser[] }) => {
   const [search, setSearch] = useState('');
 
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('username', {
-        header: m.modal_ldap_dry_run_col_username(),
-        enableSorting: true,
-        sortingFn: 'text',
-        size: 160,
-        minSize: 160,
-        cell: textCell,
-      }),
-      columnHelper.accessor('email', {
-        header: m.modal_ldap_dry_run_col_email(),
-        enableSorting: true,
-        sortingFn: 'text',
-        size: 260,
-        minSize: 260,
-        cell: textCell,
-      }),
-      columnHelper.accessor('action', {
-        header: m.modal_ldap_dry_run_col_status(),
-        enableSorting: true,
-        sortingFn: 'text',
-        size: 160,
-        minSize: 120,
-        meta: { flex: true },
-        cell: (info) => {
-          const added = info.getValue() === 'add';
-          return (
-            <TableCell flex>
-              <Badge
-                variant={added ? BadgeVariant.Success : BadgeVariant.Critical}
-                text={
-                  added
-                    ? m.modal_ldap_dry_run_status_added()
-                    : m.modal_ldap_dry_run_status_removed()
-                }
-              />
-            </TableCell>
-          );
-        },
-      }),
-    ],
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('username', {
+          header: m.modal_ldap_dry_run_col_username(),
+          enableSorting: true,
+          sortFn: 'text',
+          size: 160,
+          minSize: 160,
+          cell: textCell,
+        }),
+        columnHelper.accessor('email', {
+          header: m.modal_ldap_dry_run_col_email(),
+          enableSorting: true,
+          sortFn: 'text',
+          size: 260,
+          minSize: 260,
+          cell: textCell,
+        }),
+        columnHelper.accessor('action', {
+          header: m.modal_ldap_dry_run_col_status(),
+          enableSorting: true,
+          sortFn: 'text',
+          size: 160,
+          minSize: 120,
+          meta: { flex: true },
+          cell: (info) => {
+            const added = info.getValue() === 'add';
+            return (
+              <TableCell flex>
+                <Badge
+                  variant={added ? BadgeVariant.Success : BadgeVariant.Critical}
+                  text={
+                    added
+                      ? m.modal_ldap_dry_run_status_added()
+                      : m.modal_ldap_dry_run_status_removed()
+                  }
+                />
+              </TableCell>
+            );
+          },
+        }),
+      ]),
     [],
   );
 
@@ -87,13 +87,12 @@ export const DryRunTable = ({ data }: { data: LdapDryRunUser[] }) => {
     });
   }, [data, search]);
 
-  const table = useReactTable({
+  const table = useTable({
+    features: defguardTableFeatures,
     columns,
     data: filtered,
     enableRowSelection: false,
     columnResizeMode: 'onChange',
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
   });
 
   if (data.length === 0) {
