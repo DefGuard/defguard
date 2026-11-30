@@ -1,11 +1,9 @@
+import './RulesTable.scss';
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import type { RowSelectionState } from '@tanstack/react-table';
 import { cloneDeep } from 'radashi';
 import { useCallback, useMemo, useState } from 'react';
-import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
-import './RulesTable.scss';
 import { m } from '../../paraglide/messages';
 import { AclListTab, type AclListTabValue } from '../../shared/aclTabs';
 import api from '../../shared/api/api';
@@ -32,10 +30,12 @@ import type {
 } from '../../shared/defguard-ui/components/Menu/types';
 import { Search } from '../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
+import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { displayDate } from '../../shared/utils/displayDate';
 import { canUseBusinessFeature, licenseActionCheck } from '../../shared/utils/license';

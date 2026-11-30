@@ -267,8 +267,7 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
           size: 200,
           cell: (info) => CellWithFallback(info.getValue()),
         }),
-        // Always render the trailing column; read-only viewers get a filler cell so rows
-        // reach the table edge.
+        // read-only viewers still get a filler cell so rows reach the table edge
         columnHelper.display({
           id: 'edit',
           header: '',
