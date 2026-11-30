@@ -155,8 +155,6 @@
   "network_device_delete_success": "Network device deleted",
   "network_device_delete_failed": "Failed to delete network device",
   "network_device_add_error": "Failed to load network data for adding device",
-  "network_devices_empty_title": "You don't have any network devices.",
-  "network_devices_empty_subtitle": "To add one, click the button below.",
   "network_devices_table_title": "All network devices",
   "network_devices_col_assigned_ips": "Assigned IPs",
   "network_devices_col_added_by": "Added by",

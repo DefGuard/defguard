@@ -1,6 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useTable } from '@tanstack/react-table';
 import type { AxiosError } from 'axios';
 import { orderBy } from 'lodash-es';
 import { useMemo } from 'react';
@@ -8,24 +7,20 @@ import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
 import { getApiErrorMessage } from '../../shared/api/apiErrorMessages';
 import type { ApiError, NetworkDevice } from '../../shared/api/types';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
 import { Badge } from '../../shared/defguard-ui/components/Badge/Badge';
-import { Button } from '../../shared/defguard-ui/components/Button/Button';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import type {
   MenuItemProps,
   MenuItemsGroup,
 } from '../../shared/defguard-ui/components/Menu/types';
 import { SizedBox } from '../../shared/defguard-ui/components/SizedBox/SizedBox';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
-import {
-  createDgColumnHelper,
-  defguardTableFeatures,
-} from '../../shared/defguard-ui/components/table/tableFeatures';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { ThemeSize } from '../../shared/defguard-ui/types';
 import { openModal } from '../../shared/hooks/modalControls/modalsSubjects';
@@ -273,37 +268,17 @@ export const NetworkDevicesTable = ({ networkDevices }: Props) => {
     [reservedNames],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
-    initialState: {
-      sorting: [{ id: 'name', desc: false }],
-    },
-    data: networkDevices,
-    columns,
-    columnResizeMode: 'onChange',
-    enableSorting: true,
-    enableRowSelection: false,
-  });
+  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const layout = useTableLayout({ data: networkDevices, columns, state: tableState });
 
   return (
     <>
-      {networkDevices.length === 0 && (
-        <EmptyStateFlexible
-          icon="devices"
-          title={m.network_devices_empty_title()}
-          subtitle={m.network_devices_empty_subtitle()}
-          primaryAction={addButtonProps}
-        />
-      )}
-      {networkDevices.length !== 0 && (
-        <>
-          <SizedBox height={ThemeSize.Xl3} />
-          <TableTop text={m.network_devices_table_title()}>
-            <Button {...addButtonProps} />
-          </TableTop>
-          <TableBody table={table} />
-        </>
-      )}
+      <SizedBox height={ThemeSize.Xl3} />
+      <TableLayout
+        layout={layout}
+        title={m.network_devices_table_title()}
+        primaryAction={addButtonProps}
+      />
     </>
   );
 };

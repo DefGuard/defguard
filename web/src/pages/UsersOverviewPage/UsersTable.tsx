@@ -6,15 +6,9 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  type ColumnFiltersState,
-  type RowSelectionState,
-  type SortingState,
-  useTable,
-} from '@tanstack/react-table';
 import clsx from 'clsx';
 import { orderBy } from 'lodash-es';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
 import {
@@ -29,28 +23,25 @@ import {
 import { useSelectionModal } from '../../shared/components/modals/SelectionModal/useSelectionModal';
 import type { SelectionOption } from '../../shared/components/SelectionSection/type';
 import { TableValuesListCell } from '../../shared/components/TableValuesListCell/TableValuesListCell';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
 import { Avatar } from '../../shared/defguard-ui/components/Avatar/Avatar';
 import { Badge } from '../../shared/defguard-ui/components/Badge/Badge';
-import { Button } from '../../shared/defguard-ui/components/Button/Button';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
 import { ButtonMenu } from '../../shared/defguard-ui/components/ButtonMenu/MenuButton';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { Icon, IconKind } from '../../shared/defguard-ui/components/Icon';
 import type {
   MenuItemProps,
   MenuItemsGroup,
 } from '../../shared/defguard-ui/components/Menu/types';
-import { Search } from '../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableRowContainer } from '../../shared/defguard-ui/components/table/TableRowContainer/TableRowContainer';
-import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
 import {
   createDgColumnHelper,
   type DgRow,
-  defguardTableFeatures,
 } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { ThemeVariable } from '../../shared/defguard-ui/types';
@@ -86,7 +77,8 @@ const getEnableErrorMessage = (
 };
 
 export const UsersTable = () => {
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const { columnFilters, search, sorting } = tableState;
 
   const CUSTOM_NO_GROUPS = 'CUSTOM_NO_GROUPS';
 
@@ -97,10 +89,6 @@ export const UsersTable = () => {
     const groups = selected.filter((v) => v !== CUSTOM_NO_GROUPS);
     return { groupsFilter: groups, noGroupFilter: noGroup };
   }, [columnFilters]);
-
-  const [search, setSearch] = useState('');
-
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }]);
 
   const sortParams = useMemo(() => {
     const sort = sorting[0];
@@ -174,16 +162,6 @@ export const UsersTable = () => {
     [license],
   );
 
-  const tableFilterMessages = useMemo(
-    () => ({
-      searchPlaceholder: m.controls_search(),
-      clearButton: m.controls_reset(),
-      applyButton: m.controls_submit(),
-      emptyState: m.search_empty_common_title(),
-    }),
-    [],
-  );
-
   const { data: groups } = useQuery(getGroupsInfoQueryOptions);
 
   const groupsOptions = useMemo(
@@ -231,7 +209,6 @@ export const UsersTable = () => {
   );
 
   const navigate = useNavigate({ from: '/users' });
-  const [selected, setSelected] = useState<RowSelectionState>({});
 
   const columns = useMemo(
     () =>
@@ -778,40 +755,28 @@ export const UsersTable = () => {
     [canModifyDevices, makeDeviceRowMenu],
   );
 
-  const table = useTable({
-    features: defguardTableFeatures,
-    state: {
-      rowSelection: selected,
-      columnFilters: columnFilters,
-      sorting,
-    },
-    manualSorting: true,
-    manualFiltering: true,
-    getRowId: (row) => String(row.id),
-    meta: {
-      filterMessages: tableFilterMessages,
-    },
-    columns,
+  const layout = useTableLayout({
     data: users,
-    enableRowSelection: true,
-    enableExpanding: true,
-    columnResizeMode: 'onChange',
-    onColumnFiltersChange: setColumnFilters,
-    onSortingChange: setSorting,
-    onRowSelectionChange: setSelected,
+    columns,
+    state: tableState,
+    serverSide: true,
+    search: { placeholder: m.users_search_placeholder() },
+    rowSelection: true,
+    getRowId: (row) => String(row.id),
     getRowCanExpand: (row) => row.original.devices.length > 0,
   });
+  const { getSelectedRows } = layout;
 
   const handleBulkStartEnrollment = useCallback(() => {
     if (!appInfo.smtp_enabled) {
       Snackbar.error(m.state_smtp_not_configured_admin());
       return;
     }
-    const selectedRows = table.getFilteredSelectedRowModel().rows;
+    const selectedRows = getSelectedRows();
     const selectedUsers = selectedRows
-      .filter((row) => row.original.username !== authUsername)
-      .map((row) => row.original.id);
-    if (selectedRows.some((row) => row.original.username === authUsername)) {
+      .filter((row) => row.username !== authUsername)
+      .map((row) => row.id);
+    if (selectedRows.some((row) => row.username === authUsername)) {
       Snackbar.error(m.users_bulk_self_excluded());
     }
     if (selectedUsers.length === 0) return;
@@ -843,14 +808,14 @@ export const UsersTable = () => {
       },
       onError: () => Snackbar.error(m.users_bulk_start_enrollment_error()),
     });
-  }, [appInfo.smtp_enabled, authUsername, table]);
+  }, [appInfo.smtp_enabled, authUsername, getSelectedRows]);
 
   const handleBulkStoreEnrollmentTokenLdap = useCallback(() => {
-    const selectedRows = table.getFilteredSelectedRowModel().rows;
+    const selectedRows = getSelectedRows();
     const selectedUsers = selectedRows
-      .filter((row) => row.original.username !== authUsername)
-      .map((row) => row.original.id);
-    if (selectedRows.some((row) => row.original.username === authUsername)) {
+      .filter((row) => row.username !== authUsername)
+      .map((row) => row.id);
+    if (selectedRows.some((row) => row.username === authUsername)) {
       Snackbar.error(m.users_bulk_self_excluded());
     }
     if (selectedUsers.length === 0) return;
@@ -880,15 +845,15 @@ export const UsersTable = () => {
       },
       onError: () => Snackbar.error(m.users_bulk_store_enrollment_token_ldap_error()),
     });
-  }, [authUsername, table]);
+  }, [authUsername, getSelectedRows]);
 
   const handleBulkDisable = useCallback(() => {
-    const selectedRows = table.getFilteredSelectedRowModel().rows;
+    const selectedRows = getSelectedRows();
     const selectedUsers = selectedRows
-      .filter((row) => row.original.username !== authUsername)
-      .filter((row) => row.original.is_active)
-      .map((row) => row.original.id);
-    if (selectedRows.some((row) => row.original.username === authUsername)) {
+      .filter((row) => row.username !== authUsername)
+      .filter((row) => row.is_active)
+      .map((row) => row.id);
+    if (selectedRows.some((row) => row.username === authUsername)) {
       Snackbar.error(m.users_bulk_self_excluded());
     }
     if (selectedUsers.length === 0) {
@@ -911,13 +876,13 @@ export const UsersTable = () => {
       },
       onError: () => Snackbar.error(m.users_bulk_disable_error()),
     });
-  }, [authUsername, table]);
+  }, [authUsername, getSelectedRows]);
 
   const handleBulkEnable = useCallback(() => {
-    const selectedRows = table.getFilteredSelectedRowModel().rows;
+    const selectedRows = getSelectedRows();
     const selectedUsers = selectedRows
-      .filter((row) => !row.original.is_active)
-      .map((row) => row.original.id);
+      .filter((row) => !row.is_active)
+      .map((row) => row.id);
     if (selectedUsers.length === 0) {
       Snackbar.warning(m.users_bulk_enable_no_eligible());
       return;
@@ -944,14 +909,14 @@ export const UsersTable = () => {
           ),
         ),
     });
-  }, [table]);
+  }, [getSelectedRows]);
 
   const handleBulkDelete = useCallback(() => {
-    const selectedRows = table.getFilteredSelectedRowModel().rows;
+    const selectedRows = getSelectedRows();
     const selectedUsers = selectedRows
-      .filter((row) => row.original.username !== authUsername)
-      .map((row) => row.original.id);
-    if (selectedRows.some((row) => row.original.username === authUsername)) {
+      .filter((row) => row.username !== authUsername)
+      .map((row) => row.id);
+    if (selectedRows.some((row) => row.username === authUsername)) {
       Snackbar.error(m.users_bulk_self_excluded());
     }
     if (selectedUsers.length === 0) return;
@@ -971,32 +936,19 @@ export const UsersTable = () => {
       },
       onError: () => Snackbar.error(m.users_bulk_delete_error()),
     });
-  }, [authUsername, table]);
+  }, [authUsername, getSelectedRows]);
 
-  const rows = table.getRowModel().rows;
-
-  if (isLoading)
-    return (
-      <EmptyStateFlexible
-        title={m.users_empty_title()}
-        subtitle={m.users_empty_subtitle()}
-        primaryAction={addButtonProps}
-      />
-    );
-
-  if (users.length === 0 && search?.length === 0 && columnFilters.length === 0)
-    return (
-      <EmptyStateFlexible
-        title={m.users_empty_title()}
-        subtitle={m.users_empty_subtitle()}
-        primaryAction={addButtonProps}
-      />
-    );
+  const hasSelection = getSelectedRows().length > 0;
 
   return (
-    <>
-      <TableTop text={m.users_header_title()}>
-        {table.getFilteredSelectedRowModel().rows.length > 0 && isPresent(groups) && (
+    <TableLayout
+      layout={layout}
+      title={m.users_header_title()}
+      loading={isLoading}
+      primaryAction={addButtonProps}
+      actions={
+        hasSelection &&
+        isPresent(groups) && (
           <ButtonMenu
             variant="outlined"
             text={m.users_bulk_actions()}
@@ -1012,9 +964,7 @@ export const UsersTable = () => {
                     icon: 'add-group',
                     testId: 'users-bulk-assign-to-group',
                     onClick: () => {
-                      const selectedUsers = table
-                        .getFilteredSelectedRowModel()
-                        .rows.map((row) => row.original.id);
+                      const selectedUsers = getSelectedRows().map((user) => user.id);
                       openModal(ModalName.AssignGroupsToUsers, {
                         groups,
                         users: selectedUsers,
@@ -1060,33 +1010,17 @@ export const UsersTable = () => {
               },
             ]}
           />
-        )}
-        <Search
-          placeholder={m.users_search_placeholder()}
-          initialValue={search}
-          onChange={setSearch}
-        />
-        <Button {...addButtonProps} />
-      </TableTop>
-      <TableBody
-        table={table}
-        renderExpandedRow={renderExpanded}
-        expandedHeaders={expandedHeader}
-        hasNextPage={
-          usersData
-            ? usersData.pages[usersData.pages.length - 1]?.pagination.next_page !== null
-            : false
-        }
-        loadingNextPage={isFetchingNextPage}
-        onNextPage={fetchNextPage}
-      />
-      {rows.length === 0 && (search.length > 0 || columnFilters.length > 0) && (
-        <EmptyStateFlexible
-          icon="search"
-          title={m.search_empty_common_title()}
-          subtitle={m.search_empty_common_subtitle()}
-        />
-      )}
-    </>
+        )
+      }
+      bodyProps={{
+        renderExpandedRow: renderExpanded,
+        expandedHeaders: expandedHeader,
+        hasNextPage: usersData
+          ? usersData.pages[usersData.pages.length - 1]?.pagination.next_page !== null
+          : false,
+        loadingNextPage: isFetchingNextPage,
+        onNextPage: fetchNextPage,
+      }}
+    />
   );
 };

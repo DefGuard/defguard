@@ -1,0 +1,111 @@
+import { type RowData, useTable } from '@tanstack/react-table';
+import { useCallback, useMemo } from 'react';
+import { m } from '../../../../paraglide/messages';
+import {
+  type DgRow,
+  type DgTable,
+  defguardTableFeatures,
+} from '../../../defguard-ui/components/table/tableFeatures';
+import type { TableFilterMessages } from '../../../defguard-ui/components/table/types';
+import type { TableColumns } from '../types';
+import { type TableLayoutState, useTableState } from './useTableState';
+
+type SearchOption = boolean | { placeholder?: string };
+
+type Options<TData extends RowData> = {
+  data: TData[];
+  columns: TableColumns<TData>;
+  state?: TableLayoutState;
+  serverSide?: boolean;
+  search?: SearchOption;
+  dateRange?: boolean;
+  rowSelection?: boolean;
+  getRowId?: (row: TData) => string;
+  getRowCanExpand?: (row: DgRow<TData>) => boolean;
+};
+
+export type TableLayoutController<TData extends RowData> = {
+  table: DgTable<TData>;
+  state: TableLayoutState;
+  search: { placeholder: string } | null;
+  dateRange: boolean;
+  getSelectedRows: () => TData[];
+  resetSelection: () => void;
+};
+
+const resolveSearch = (search: SearchOption): { placeholder: string } | null => {
+  if (search === false) return null;
+  if (search === true) return { placeholder: m.controls_search() };
+  return { placeholder: search.placeholder ?? m.controls_search() };
+};
+
+export const useTableLayout = <TData extends RowData>({
+  data,
+  columns,
+  state: outsideState,
+  getRowId,
+  getRowCanExpand,
+  serverSide = false,
+  search = false,
+  dateRange = false,
+  rowSelection = false,
+}: Options<TData>): TableLayoutController<TData> => {
+  const internalState = useTableState();
+  const state = outsideState ?? internalState;
+
+  const filterMessages = useMemo(
+    (): TableFilterMessages => ({
+      searchPlaceholder: m.controls_search(),
+      clearButton: m.controls_reset(),
+      applyButton: m.controls_submit(),
+      emptyState: m.search_empty_common_title(),
+    }),
+    [],
+  );
+
+  const table = useTable({
+    features: defguardTableFeatures,
+    data,
+    columns,
+    state: {
+      sorting: state.sorting,
+      columnFilters: state.columnFilters,
+      rowSelection: state.rowSelection,
+    },
+    onSortingChange: state.setSorting,
+    onColumnFiltersChange: state.setColumnFilters,
+    onRowSelectionChange: state.setRowSelection,
+    manualSorting: serverSide,
+    manualFiltering: serverSide,
+    enableSorting: true,
+    enableSortingRemoval: false,
+    enableRowSelection: rowSelection,
+    enableExpanding: getRowCanExpand !== undefined,
+    columnResizeMode: 'onChange',
+    getRowId,
+    getRowCanExpand,
+    meta: {
+      filterMessages,
+    },
+  });
+
+  const getSelectedRows = useCallback(
+    () => table.getFilteredSelectedRowModel().rows.map((row) => row.original),
+    [table],
+  );
+
+  const resetSelection = useCallback(() => {
+    state.setRowSelection({});
+  }, [state.setRowSelection]);
+
+  const searchConfig = useMemo(() => resolveSearch(search), [search]);
+
+  return {
+    table,
+    state,
+    search: searchConfig,
+    dateRange,
+    getSelectedRows,
+    resetSelection,
+  };
+};
