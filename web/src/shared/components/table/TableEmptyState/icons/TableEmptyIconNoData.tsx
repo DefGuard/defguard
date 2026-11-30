@@ -1,6 +1,7 @@
+import type { SVGProps } from 'react';
 import { ThemeVariable } from '../../../../defguard-ui/types';
 
-export const TableEmptyIconNoData = () => {
+export const TableEmptyIconNoData = (props: SVGProps<SVGSVGElement>) => {
   return (
     <svg
       width="48"
@@ -8,6 +9,7 @@ export const TableEmptyIconNoData = () => {
       viewBox="0 0 48 48"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      {...props}
     >
       <rect
         x="0.5"

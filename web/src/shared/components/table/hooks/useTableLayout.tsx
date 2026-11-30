@@ -4,6 +4,7 @@ import { m } from '../../../../paraglide/messages';
 import { useDgTable } from '../../../defguard-ui/components/table/hooks/useDgTable';
 import type { DgRow, DgTable } from '../../../defguard-ui/components/table/tableFeatures';
 import type { TableFilterMessages } from '../../../defguard-ui/components/table/types';
+import { isPresent } from '../../../defguard-ui/utils/isPresent';
 import type { TableColumns } from '../types';
 import { type TableLayoutState, useTableState } from './useTableState';
 
@@ -76,7 +77,7 @@ export const useTableLayout = <TData extends RowData>({
     enableSorting: true,
     enableSortingRemoval: false,
     enableRowSelection: rowSelection,
-    enableExpanding: getRowCanExpand !== undefined,
+    enableExpanding: isPresent(getRowCanExpand),
     columnResizeMode: 'onChange',
     getRowId,
     getRowCanExpand,

@@ -7,9 +7,3 @@ export const TableEmptyStateVariant = {
 
 export type TableEmptyStateVariantValue =
   (typeof TableEmptyStateVariant)[keyof typeof TableEmptyStateVariant];
-
-export type TableEmptyStateProps = {
-  variant: TableEmptyStateVariantValue;
-  onResetSearch?: () => void;
-  onResetFilters?: () => void;
-};

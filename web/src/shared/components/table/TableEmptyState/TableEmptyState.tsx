@@ -1,17 +1,21 @@
 import './style.scss';
 import { useMemo } from 'react';
 import { m } from '../../../../paraglide/messages';
+import { SizedBox } from '../../../defguard-ui/components/SizedBox/SizedBox';
+import { ThemeSpacing } from '../../../defguard-ui/types';
 import { isPresent } from '../../../defguard-ui/utils/isPresent';
-import { TableEmptyIconFilters } from './assets/TableEmptyIconFilters';
-import { TableEmptyIconNoData } from './assets/TableEmptyIconNoData';
-import { TableEmptyIconSearch } from './assets/TableEmptyIconSearch';
-import type { TableEmptyStateProps } from './types';
+import { TableEmptyIconFilters } from './icons/TableEmptyIconFilters';
+import { TableEmptyIconNoData } from './icons/TableEmptyIconNoData';
+import { TableEmptyIconSearch } from './icons/TableEmptyIconSearch';
+import type { TableEmptyStateVariantValue } from './types';
 
-export const TableEmptyState = ({
-  variant,
-  onResetSearch,
-  onResetFilters,
-}: TableEmptyStateProps) => {
+type Props = {
+  variant: TableEmptyStateVariantValue;
+  onResetSearch?: () => void;
+  onResetFilters?: () => void;
+};
+
+export const TableEmptyState = ({ variant, onResetSearch, onResetFilters }: Props) => {
   const content = useMemo(() => {
     switch (variant) {
       case 'no-data':
@@ -60,31 +64,36 @@ export const TableEmptyState = ({
       data-variant={variant}
     >
       <Icon />
+      <SizedBox height={ThemeSpacing.Lg} />
       <p className="title">{content.title}</p>
+      <SizedBox height={ThemeSpacing.Xs} />
       <p className="subtitle">{content.subtitle}</p>
       {(hasResetSearch || hasResetFilters) && (
-        <div className="actions">
-          {hasResetSearch && (
-            <button
-              type="button"
-              className="action"
-              data-testid="table-empty-state-reset-search"
-              onClick={onResetSearch}
-            >
-              {m.cmp_table_empty_reset_search()}
-            </button>
-          )}
-          {hasResetFilters && (
-            <button
-              type="button"
-              className="action"
-              data-testid="table-empty-state-reset-filters"
-              onClick={onResetFilters}
-            >
-              {m.cmp_table_empty_reset_filters()}
-            </button>
-          )}
-        </div>
+        <>
+          <SizedBox height={ThemeSpacing.Xl} />
+          <div className="actions">
+            {hasResetSearch && (
+              <button
+                type="button"
+                className="action"
+                data-testid="table-empty-state-reset-search"
+                onClick={onResetSearch}
+              >
+                {m.cmp_table_empty_reset_search()}
+              </button>
+            )}
+            {hasResetFilters && (
+              <button
+                type="button"
+                className="action"
+                data-testid="table-empty-state-reset-filters"
+                onClick={onResetFilters}
+              >
+                {m.cmp_table_empty_reset_filters()}
+              </button>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
