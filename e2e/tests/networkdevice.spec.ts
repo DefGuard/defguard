@@ -17,6 +17,8 @@ const testKeys = {
   public: 'n4/imOLXU35yYkWNHvZk2RZfI3l1NwVd4bJsuhTuRzw=',
 };
 
+const testPresharedKey = 'oZFW7IISUedr8RLjI1On2ZoEg4RkCppwGu4BILPwj9Q=';
+
 const testNetwork: NetworkForm = {
   name: 'test devices',
   address: '10.10.10.1/24',
@@ -106,6 +108,83 @@ test.describe('Network devices', () => {
       name: deviceName + '2',
       description: deviceDesc,
     });
+  });
+
+  test('Manual WireGuard Client network device with preshared key', async ({
+    page,
+    browser,
+  }) => {
+    await waitForBase(page);
+    const providedConfig = await startNetworkDeviceEnrollment(browser, defaultUserAdmin, {
+      name: 'psk-provided',
+      pubKey: testKeys.public,
+      presharedKey: testPresharedKey,
+    });
+    expect(providedConfig).toContain(`PresharedKey = ${testPresharedKey}`);
+    const generatedConfig = await startNetworkDeviceEnrollment(
+      browser,
+      defaultUserAdmin,
+      {
+        name: 'psk-generated',
+        generatePresharedKey: true,
+      },
+    );
+    expect(generatedConfig).toMatch(/PresharedKey = [A-Za-z0-9+/]{43}=/);
+
+    await loginBasic(page, defaultUserAdmin);
+    await page.goto(routes.base + routes.network_devices);
+    const deviceRow = page.locator('.virtual-row').filter({ hasText: 'psk-provided' });
+    const modal = page.locator('#edit-network-device-modal');
+    const openEditModal = async () => {
+      await deviceRow.locator('.icon-button').click();
+      await page.getByTestId('edit-network-device').click();
+      await expect(modal.getByTestId('field-preshared_key')).toBeVisible();
+    };
+    const saveChanges = async () => {
+      const responsePromise = page.waitForResponse(
+        (response) =>
+          response.url().includes('/api/v1/device/network/') &&
+          response.request().method() === 'PUT',
+      );
+      await modal.getByRole('button', { name: 'Save changes' }).click();
+      const response = await responsePromise;
+      expect(response.status()).toBe(200);
+      return {
+        request: response.request().postDataJSON(),
+        device: await response.json(),
+      };
+    };
+
+    await openEditModal();
+    const untouched = await saveChanges();
+    expect(untouched.request).not.toHaveProperty('preshared_key');
+    expect(untouched.device.preshared_key_set).toBe(true);
+    await expect(modal).toBeHidden();
+
+    const replacementKey = 'k6V0JY0n8jXkhs1xMkRqTqJbE1hYyRnQbRUx5vtcO2s=';
+    await openEditModal();
+    await modal.getByTestId('field-preshared_key').fill(`  ${replacementKey}  `);
+    const replaced = await saveChanges();
+    expect(replaced.request.preshared_key).toBe(replacementKey);
+    expect(replaced.device.preshared_key_set).toBe(true);
+    await expect(modal).toBeHidden();
+
+    await openEditModal();
+    await modal.getByTestId('field-generatePresharedKey').click();
+    const generated = await saveChanges();
+    expect(generated.request.preshared_key).toMatch(/^[A-Za-z0-9+/]{43}=$/);
+    expect(generated.request.preshared_key).not.toBe(replacementKey);
+    await expect(modal.locator('.copy-field')).toContainText(
+      generated.request.preshared_key,
+    );
+    await modal.getByTestId('finish').click();
+    await expect(modal).toBeHidden();
+
+    await openEditModal();
+    await modal.getByTestId('field-usePresharedKey').locator('.interactive').click();
+    const removed = await saveChanges();
+    expect(removed.request.preshared_key).toBeNull();
+    expect(removed.device.preshared_key_set).toBe(false);
   });
 
   test('List network devices', async ({ page, browser }) => {

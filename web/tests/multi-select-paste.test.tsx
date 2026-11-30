@@ -19,6 +19,8 @@ const paste = (text: string) =>
     clipboardData: { getData: () => text },
   });
 
+const rejectInvalidAddress = (values: string[]) => !values.includes('10.0.0.256');
+
 describe('MultiSelect paste', () => {
   it('splits a comma-separated list into separate chips', () => {
     const onChange = vi.fn();
@@ -87,5 +89,45 @@ describe('MultiSelect paste', () => {
 
     expect(validateValue).toHaveBeenCalledWith(['10.0.0.0/8', 'invalid']);
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps a rejected pasted list editable and splits it into chips once corrected', () => {
+    const onChange = vi.fn();
+    render(
+      <MultiSelect
+        value={[]}
+        onChange={onChange}
+        validateValue={rejectInvalidAddress}
+        testId="ips"
+      />,
+    );
+    const input = screen.getByRole('textbox') as HTMLInputElement;
+
+    fireEvent.paste(input, {
+      clipboardData: { getData: () => '10.0.0.1,10.0.0.256' },
+    });
+
+    expect(input.value).toBe('10.0.0.1,10.0.0.256');
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: '10.0.0.1,10.0.0.2' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onChange).toHaveBeenCalledWith(['10.0.0.1', '10.0.0.2']);
+  });
+
+  it('commits a valid pasted list as separate chips', () => {
+    const onChange = vi.fn();
+    render(
+      <MultiSelect value={[]} onChange={onChange} validateValue={rejectInvalidAddress} />,
+    );
+    const input = screen.getByRole('textbox') as HTMLInputElement;
+
+    fireEvent.paste(input, {
+      clipboardData: { getData: () => '10.0.0.1, 10.0.0.2' },
+    });
+
+    expect(onChange).toHaveBeenCalledWith(['10.0.0.1', '10.0.0.2']);
+    expect(input.value).toBe('');
   });
 });
