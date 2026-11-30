@@ -306,7 +306,6 @@ export const UsersTable = () => {
           minSize: 200,
           enableSorting: false,
           enableColumnFilter: isPresent(groups),
-          filterFn: () => true, // filtering delegated to API
           meta: {
             filterOptions: filterGroupsOptions,
           },

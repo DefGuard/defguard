@@ -44,7 +44,6 @@ type Props = {
 
 const columnHelper = createDgColumnHelper<MfaFlowListItemResponse>();
 
-/** Matches rows whose step count is one of the selected values. */
 const filterByStepCount: DgFilterFn<MfaFlowListItemResponse> = (
   row,
   columnId,
