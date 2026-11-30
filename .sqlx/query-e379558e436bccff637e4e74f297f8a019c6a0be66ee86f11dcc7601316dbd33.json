@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE openidprovider SET name = $1, base_url = $2, kind = $3, client_id = $4, client_secret = $5, display_name = $6, google_service_account_key = $7, google_service_account_email = $8, admin_email = $9, directory_sync_enabled = $10, directory_sync_interval = $11, directory_sync_user_behavior = $12, directory_sync_admin_behavior = $13, directory_sync_target = $14, okta_private_jwk = $15, okta_dirsync_client_id = $16, directory_sync_group_match = $17, jumpcloud_api_key = $18, prefetch_users = $19, disable_password_management = $20, directory_sync_user_groups = $21 WHERE id = $22",
+  "query": "UPDATE openidprovider SET name = $1, base_url = $2, kind = $3, client_id = $4, client_secret = $5, display_name = $6, google_service_account_key = $7, google_service_account_email = $8, admin_email = $9, directory_sync_enabled = $10, directory_sync_interval = $11, directory_sync_user_behavior = $12, directory_sync_admin_behavior = $13, directory_sync_target = $14, okta_private_jwk = $15, okta_dirsync_client_id = $16, directory_sync_group_match = $17, jumpcloud_api_key = $18, prefetch_users = $19, disable_password_management = $20, directory_sync_user_groups = $21, client_certificate = $22, client_private_key = $23 WHERE id = $24",
   "describe": {
     "columns": [],
     "parameters": {
@@ -74,10 +74,12 @@
         "Bool",
         "Bool",
         "TextArray",
+        "Text",
+        "Text",
         "Int8"
       ]
     },
     "nullable": []
   },
-  "hash": "66af8c4b14478a93354ff37b32e28cc9523b2b51aeea58fa82b0335f0b1c7769"
+  "hash": "e379558e436bccff637e4e74f297f8a019c6a0be66ee86f11dcc7601316dbd33"
 }
