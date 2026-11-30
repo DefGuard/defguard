@@ -11,6 +11,8 @@ declare module '@tanstack/react-table' {
   > {
     flex?: boolean;
     filterOptions?: SelectionOption<unknown>[];
+    // kept after every reorderable column regardless of the user's column order
+    lockPosition?: 'end';
   }
 
   interface TableMeta<TFeatures extends TableFeatures, TData extends RowData> {

@@ -6,7 +6,6 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import clsx from 'clsx';
 import { orderBy } from 'lodash-es';
 import { useCallback, useMemo } from 'react';
 import { m } from '../../paraglide/messages';
@@ -38,11 +37,12 @@ import type {
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableRowContainer } from '../../shared/defguard-ui/components/table/TableRowContainer/TableRowContainer';
+import { TableExpandedRow } from '../../shared/defguard-ui/components/table/TableExpandedRow/TableExpandedRow';
 import {
   createDgColumnHelper,
   type DgRow,
 } from '../../shared/defguard-ui/components/table/tableFeatures';
+import type { TableExpandedRowHeaders } from '../../shared/defguard-ui/components/table/types';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { ThemeVariable } from '../../shared/defguard-ui/types';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
@@ -321,6 +321,10 @@ export const UsersTable = () => {
           header: '',
           enableSorting: false,
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const rowData = info.row.original;
             const accountStatusMenuGroup: MenuItemsGroup = {
@@ -615,14 +619,12 @@ export const UsersTable = () => {
   );
 
   const expandedHeader = useMemo(
-    () => [
-      m.users_col_assigned(),
-      '',
-      m.users_col_ip(),
-      m.users_col_connected_through(),
-      m.users_col_connected_date(),
-      '',
-    ],
+    (): TableExpandedRowHeaders => ({
+      name: m.users_col_assigned(),
+      username: m.users_col_ip(),
+      email: m.users_col_connected_through(),
+      groups: m.users_col_connected_date(),
+    }),
     [],
   );
 
@@ -710,41 +712,45 @@ export const UsersTable = () => {
           reservedPubkeys,
         );
         return (
-          <TableRowContainer
-            className={clsx({ last: lastRow })}
+          <TableExpandedRow
             key={device.id}
-            assignColumnSizing
-          >
-            <TableCell empty />
-            <TableCell alignContent="center" noPadding>
-              <Icon icon="enter" />
-            </TableCell>
-            <TableCell>
-              <div className="expanded-device-icon-wrapper">
-                <Icon icon="devices" staticColor={ThemeVariable.FgNeutral} />
-                {deviceOnline && (
-                  <span className="expanded-device-online-indicator" aria-hidden="true" />
-                )}
-              </div>
-              <span>{device.name}</span>
-            </TableCell>
-            <TableCell empty />
-            <TableCell>
-              <span>{ip}</span>
-            </TableCell>
-            <TableCell>
-              <span>{locationName}</span>
-            </TableCell>
-            <TableCell>
-              <span>{connectionDate}</span>
-            </TableCell>
-            <TableCell empty />
-            {canModifyDevices ? (
-              <TableEditCell menuItems={menuItems} />
-            ) : (
-              <TableCell empty />
-            )}
-          </TableRowContainer>
+            last={lastRow}
+            expand={<Icon icon="enter" />}
+            cells={{
+              name: (
+                <TableCell>
+                  <div className="expanded-device-icon-wrapper">
+                    <Icon icon="devices" staticColor={ThemeVariable.FgNeutral} />
+                    {deviceOnline && (
+                      <span
+                        className="expanded-device-online-indicator"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                  <span>{device.name}</span>
+                </TableCell>
+              ),
+              username: (
+                <TableCell>
+                  <span>{ip}</span>
+                </TableCell>
+              ),
+              email: (
+                <TableCell>
+                  <span>{locationName}</span>
+                </TableCell>
+              ),
+              groups: (
+                <TableCell>
+                  <span>{connectionDate}</span>
+                </TableCell>
+              ),
+              edit: canModifyDevices ? (
+                <TableEditCell menuItems={menuItems} />
+              ) : undefined,
+            }}
+          />
         );
       });
     },

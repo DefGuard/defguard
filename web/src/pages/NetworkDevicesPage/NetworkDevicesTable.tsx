@@ -185,6 +185,10 @@ export const NetworkDevicesTable = ({ networkDevices }: Props) => {
           header: '',
           size: tableEditColumnSize,
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const row = info.row.original;
             const mainItems: MenuItemProps[] = [

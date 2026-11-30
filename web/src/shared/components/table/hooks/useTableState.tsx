@@ -6,6 +6,8 @@ import {
 } from '../../../utils/columnFilters';
 import type {
   TableColumnFiltersState,
+  TableColumnOrderState,
+  TableColumnVisibilityState,
   TableRowSelectionState,
   TableSortingState,
   TableStateUpdater,
@@ -14,6 +16,8 @@ import type {
 type Options = {
   initialSorting?: TableSortingState;
   initialSearch?: string;
+  initialColumnOrder?: TableColumnOrderState;
+  initialColumnVisibility?: TableColumnVisibilityState;
 };
 
 export type TableLayoutState = {
@@ -27,18 +31,29 @@ export type TableLayoutState = {
   setDateRange: (value: DateRange | null) => void;
   rowSelection: TableRowSelectionState;
   setRowSelection: TableStateUpdater<TableRowSelectionState>;
+  columnOrder: TableColumnOrderState;
+  setColumnOrder: TableStateUpdater<TableColumnOrderState>;
+  columnVisibility: TableColumnVisibilityState;
+  setColumnVisibility: TableStateUpdater<TableColumnVisibilityState>;
   filterParams: ColumnFilterParams;
 };
 
 export const useTableState = ({
   initialSorting = [],
   initialSearch = '',
+  initialColumnOrder = [],
+  initialColumnVisibility = {},
 }: Options = {}): TableLayoutState => {
   const [search, setSearch] = useState(initialSearch);
   const [sorting, setSorting] = useState<TableSortingState>(initialSorting);
   const [columnFilters, setColumnFilters] = useState<TableColumnFiltersState>([]);
   const [dateRange, setDateRange] = useState<DateRange | null>(null);
   const [rowSelection, setRowSelection] = useState<TableRowSelectionState>({});
+  const [columnOrder, setColumnOrder] =
+    useState<TableColumnOrderState>(initialColumnOrder);
+  const [columnVisibility, setColumnVisibility] = useState<TableColumnVisibilityState>(
+    initialColumnVisibility,
+  );
 
   const filterParams = useMemo(
     () => mapColumnFiltersToApiParams(columnFilters),
@@ -56,6 +71,10 @@ export const useTableState = ({
     setDateRange,
     rowSelection,
     setRowSelection,
+    columnOrder,
+    setColumnOrder,
+    columnVisibility,
+    setColumnVisibility,
     filterParams,
   };
 };

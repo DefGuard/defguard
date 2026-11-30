@@ -1,7 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
 import type { SortingState } from '@tanstack/react-table';
-import clsx from 'clsx';
 import { useCallback, useMemo, useState } from 'react';
 import Skeleton from 'react-loading-skeleton';
 import { m } from '../../paraglide/messages';
@@ -15,12 +14,12 @@ import { Icon } from '../../shared/defguard-ui/components/Icon';
 import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
-import { TableFlexCell } from '../../shared/defguard-ui/components/table/TableFlexCell/TableFlexCell';
-import { TableRowContainer } from '../../shared/defguard-ui/components/table/TableRowContainer/TableRowContainer';
+import { TableExpandedRow } from '../../shared/defguard-ui/components/table/TableExpandedRow/TableExpandedRow';
 import {
   createDgColumnHelper,
   type DgRow,
 } from '../../shared/defguard-ui/components/table/tableFeatures';
+import type { TableExpandedRowHeaders } from '../../shared/defguard-ui/components/table/types';
 import { ThemeVariable } from '../../shared/defguard-ui/types';
 import { ConnectionDurationCell } from './components/ConnectionDurationCell';
 import { DeviceTrafficChartCell } from './components/DeviceTrafficChartCell/DeviceTrafficChartCell';
@@ -60,26 +59,36 @@ const ExpandedUserDevicesRow = ({
 
   if (isLoading) {
     return (
-      <TableRowContainer className={clsx({ last: isLast })} assignColumnSizing>
-        <TableCell empty />
-        <TableCell>
-          <Skeleton width={200} />
-        </TableCell>
-        <TableCell>
-          <Skeleton width={120} />
-        </TableCell>
-        <TableCell>
-          <Skeleton width={120} />
-        </TableCell>
-        <TableCell>
-          <Skeleton width={80} />
-        </TableCell>
-        <TableCell empty />
-        <TableCell>
-          <Skeleton width={300} />
-        </TableCell>
-        <TableFlexCell />
-      </TableRowContainer>
+      <TableExpandedRow
+        last={isLast}
+        cells={{
+          full_name: (
+            <TableCell>
+              <Skeleton width={200} />
+            </TableCell>
+          ),
+          public_ip: (
+            <TableCell>
+              <Skeleton width={120} />
+            </TableCell>
+          ),
+          vpn_ips: (
+            <TableCell>
+              <Skeleton width={120} />
+            </TableCell>
+          ),
+          connected_at: (
+            <TableCell>
+              <Skeleton width={80} />
+            </TableCell>
+          ),
+          stats: (
+            <TableCell>
+              <Skeleton width={300} />
+            </TableCell>
+          ),
+        }}
+      />
     );
   }
 
@@ -90,31 +99,33 @@ const ExpandedUserDevicesRow = ({
   return (
     <>
       {devices.map((device, index) => (
-        <TableRowContainer
-          className={clsx({ last: isLast && index === devices.length - 1 })}
+        <TableExpandedRow
           key={device.device_id}
-          assignColumnSizing
-        >
-          <TableCell alignContent="center" noPadding>
-            <Icon icon="enter" />
-          </TableCell>
-          <TableCell>
-            <Icon icon="devices" staticColor={ThemeVariable.FgNeutral} />
-            <span>{device.device_name}</span>
-          </TableCell>
-          <TableCell>
-            <span>{device.public_ip}</span>
-          </TableCell>
-          <TableValuesListCell values={device.vpn_ips} />
-          <ConnectionDurationCell connectedAt={device.connected_at} />
-          <TableCell empty />
-          <DeviceTrafficChartCell
-            stats={device.stats}
-            upload={device.total_upload}
-            download={device.total_download}
-          />
-          <TableFlexCell />
-        </TableRowContainer>
+          last={isLast && index === devices.length - 1}
+          expand={<Icon icon="enter" />}
+          cells={{
+            full_name: (
+              <TableCell>
+                <Icon icon="devices" staticColor={ThemeVariable.FgNeutral} />
+                <span>{device.device_name}</span>
+              </TableCell>
+            ),
+            public_ip: (
+              <TableCell>
+                <span>{device.public_ip}</span>
+              </TableCell>
+            ),
+            vpn_ips: <TableValuesListCell values={device.vpn_ips} />,
+            connected_at: <ConnectionDurationCell connectedAt={device.connected_at} />,
+            stats: (
+              <DeviceTrafficChartCell
+                stats={device.stats}
+                upload={device.total_upload}
+                download={device.total_download}
+              />
+            ),
+          }}
+        />
       ))}
     </>
   );
@@ -231,14 +242,13 @@ export const LocationOverviewUsersTable = () => {
   );
 
   const expansionHeaders = useMemo(
-    () => [
-      m.form_label_device_name(),
-      m.profile_devices_col_pub_ip(),
-      m.location_overview_col_vpn_ip(),
-      m.location_overview_col_connected(),
-      '',
-      m.location_overview_col_traffic(),
-    ],
+    (): TableExpandedRowHeaders => ({
+      full_name: m.form_label_device_name(),
+      public_ip: m.profile_devices_col_pub_ip(),
+      vpn_ips: m.location_overview_col_vpn_ip(),
+      connected_at: m.location_overview_col_connected(),
+      stats: m.location_overview_col_traffic(),
+    }),
     [],
   );
 

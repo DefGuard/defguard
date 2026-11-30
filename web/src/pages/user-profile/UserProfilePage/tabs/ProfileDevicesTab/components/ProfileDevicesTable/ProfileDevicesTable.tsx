@@ -21,13 +21,14 @@ import { useDgTable } from '../../../../../../../shared/defguard-ui/components/t
 import { TableBody } from '../../../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
+import { TableExpandedRow } from '../../../../../../../shared/defguard-ui/components/table/TableExpandedRow/TableExpandedRow';
 import { TableFlexCell } from '../../../../../../../shared/defguard-ui/components/table/TableFlexCell/TableFlexCell';
-import { TableRowContainer } from '../../../../../../../shared/defguard-ui/components/table/TableRowContainer/TableRowContainer';
 import { TableTop } from '../../../../../../../shared/defguard-ui/components/table/TableTop/TableTop';
 import {
   createDgColumnHelper,
   type DgRow,
 } from '../../../../../../../shared/defguard-ui/components/table/tableFeatures';
+import type { TableExpandedRowHeaders } from '../../../../../../../shared/defguard-ui/components/table/types';
 import { Snackbar } from '../../../../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { TooltipContent } from '../../../../../../../shared/defguard-ui/providers/tooltip/TooltipContent';
 import { TooltipProvider } from '../../../../../../../shared/defguard-ui/providers/tooltip/TooltipContext';
@@ -288,32 +289,31 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
     (row: DgRow<RowData>, isLast = false) => (
       <>
         {row.original.networks.map((network, index) => (
-          <TableRowContainer
-            className={clsx({
-              last: isLast && index === row.original.networks.length - 1,
-            })}
+          <TableExpandedRow
             key={network.network_id}
-            assignColumnSizing
-          >
-            <TableCell alignContent="center" noPadding>
-              <Icon icon="enter" />
-            </TableCell>
-            <TableCell className="device-name">
-              <Icon icon="location" />
-              <span>{network.network_name}</span>
-              {isPresent(network.network_gateway_ip) && (
-                <Badge variant="neutral" text={network.network_gateway_ip} />
-              )}
-            </TableCell>
-            {CellWithFallback(
-              network.device_wireguard_ips.length > 0
-                ? network.device_wireguard_ips.join(', ')
-                : null,
-            )}
-            {CellWithFallback(network.last_connected_ip)}
-            {CellWithFallback(displayDateOrNull(network.last_connected_at))}
-            <TableFlexCell />
-          </TableRowContainer>
+            last={isLast && index === row.original.networks.length - 1}
+            expand={<Icon icon="enter" />}
+            cells={{
+              name: (
+                <TableCell className="device-name">
+                  <Icon icon="location" />
+                  <span>{network.network_name}</span>
+                  {isPresent(network.network_gateway_ip) && (
+                    <Badge variant="neutral" text={network.network_gateway_ip} />
+                  )}
+                </TableCell>
+              ),
+              public_ip: CellWithFallback(
+                network.device_wireguard_ips.length > 0
+                  ? network.device_wireguard_ips.join(', ')
+                  : null,
+              ),
+              connected_through: CellWithFallback(network.last_connected_ip),
+              connected_at: CellWithFallback(
+                displayDateOrNull(network.last_connected_at),
+              ),
+            }}
+          />
         ))}
       </>
     ),
@@ -321,12 +321,12 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
   );
 
   const expandedRowHeaders = useMemo(
-    () => [
-      m.profile_devices_col_location_name(),
-      m.profile_devices_col_location_ip(),
-      m.profile_devices_col_location_connected_from(),
-      m.profile_devices_col_location_connected(),
-    ],
+    (): TableExpandedRowHeaders => ({
+      name: m.profile_devices_col_location_name(),
+      public_ip: m.profile_devices_col_location_ip(),
+      connected_through: m.profile_devices_col_location_connected_from(),
+      connected_at: m.profile_devices_col_location_connected(),
+    }),
     [],
   );
 

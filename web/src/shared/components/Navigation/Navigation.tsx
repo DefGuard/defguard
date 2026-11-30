@@ -277,13 +277,13 @@ export const Navigation = () => {
           <NavGroup key={group.id} {...group} licenseInfo={licenseInfo} />
         ))}
       </div>
-      <div className="bottom">
-        {hasTutorialSections && (
+      {hasTutorialSections && (
+        <div className="bottom">
           <div className="nav-group">
             <NavTutorialsButton />
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

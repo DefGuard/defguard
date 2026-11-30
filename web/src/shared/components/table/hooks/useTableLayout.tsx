@@ -6,6 +6,7 @@ import type { DgRow, DgTable } from '../../../defguard-ui/components/table/table
 import type { TableFilterMessages } from '../../../defguard-ui/components/table/types';
 import { isPresent } from '../../../defguard-ui/utils/isPresent';
 import type { TableColumns } from '../types';
+import { normalizeColumnOrder } from '../utils/normalizeColumnOrder';
 import { type TableLayoutState, useTableState } from './useTableState';
 
 type SearchOption = boolean | { placeholder?: string };
@@ -61,6 +62,11 @@ export const useTableLayout = <TData extends RowData>({
     [],
   );
 
+  const columnOrder = useMemo(
+    () => normalizeColumnOrder(state.columnOrder, columns),
+    [state.columnOrder, columns],
+  );
+
   const table = useDgTable({
     data,
     columns,
@@ -68,10 +74,14 @@ export const useTableLayout = <TData extends RowData>({
       sorting: state.sorting,
       columnFilters: state.columnFilters,
       rowSelection: state.rowSelection,
+      columnOrder,
+      columnVisibility: state.columnVisibility,
     },
     onSortingChange: state.setSorting,
     onColumnFiltersChange: state.setColumnFilters,
     onRowSelectionChange: state.setRowSelection,
+    onColumnOrderChange: state.setColumnOrder,
+    onColumnVisibilityChange: state.setColumnVisibility,
     manualSorting: serverSide,
     manualFiltering: serverSide,
     enableSorting: true,

@@ -1,6 +1,8 @@
 import type {
   ColumnDef,
   ColumnFiltersState,
+  ColumnOrderState,
+  ColumnVisibilityState,
   OnChangeFn,
   RowData,
   RowSelectionState,
@@ -13,6 +15,10 @@ export type TableSortingState = SortingState;
 export type TableColumnFiltersState = ColumnFiltersState;
 
 export type TableRowSelectionState = RowSelectionState;
+
+export type TableColumnOrderState = ColumnOrderState;
+
+export type TableColumnVisibilityState = ColumnVisibilityState;
 
 export type TableStateUpdater<T> = OnChangeFn<T>;
 
