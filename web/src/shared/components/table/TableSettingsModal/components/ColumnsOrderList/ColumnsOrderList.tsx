@@ -1,44 +1,44 @@
 import './style.scss';
-import type { RowData } from '@tanstack/react-table';
-import { keyBy } from 'lodash-es';
 import { Reorder } from 'motion/react';
 import { useMemo, useRef, useState } from 'react';
-import type { DgTable } from '../../../../../defguard-ui/components/table/tableFeatures';
-import { isPresent } from '../../../../../defguard-ui/utils/isPresent';
+import {
+  getSettingsColumnLock,
+  orderSettingsColumns,
+  toggleSettingsColumn,
+} from '../../helpers';
 import type { TableSettingsColumn } from '../../types';
 import { ColumnItem } from '../ColumnItem/ColumnItem';
 
-type Props<TData extends RowData> = {
-  table: DgTable<TData>;
+type Props = {
+  initialColumns: TableSettingsColumn[];
+  onChange: (columns: TableSettingsColumn[]) => void;
 };
 
-const getSettingsColumns = <TData extends RowData>(
-  table: DgTable<TData>,
-): TableSettingsColumn[] =>
-  table
-    .getAllLeafColumns()
-    .filter((column) => column.columnDef.meta?.lockPosition !== 'end')
-    .map((column) => {
-      const { header } = column.columnDef;
-      return {
-        id: column.id,
-        label: typeof header === 'string' && header.length > 0 ? header : column.id,
-        visible: column.getIsVisible(),
-      };
-    });
-
-const orderColumns = (
-  columns: TableSettingsColumn[],
-  order: string[],
-): TableSettingsColumn[] => {
-  const columnsById = keyBy(columns, 'id');
-  return order.map((id) => columnsById[id]).filter(isPresent);
-};
-
-export const ColumnsOrderList = <TData extends RowData>({ table }: Props<TData>) => {
+export const ColumnsOrderList = ({ initialColumns, onChange }: Props) => {
   const listRef = useRef<HTMLUListElement>(null);
-  const [columns, setColumns] = useState(() => getSettingsColumns(table));
+  const [columns, setColumns] = useState(initialColumns);
+  // handlers read the ref, a drop can land before the last reorder has re-rendered
+  const columnsRef = useRef(initialColumns);
+  const orderChangedRef = useRef(false);
   const order = useMemo(() => columns.map((column) => column.id), [columns]);
+
+  const applyColumns = (next: TableSettingsColumn[]) => {
+    columnsRef.current = next;
+    setColumns(next);
+  };
+
+  const commitOrder = () => {
+    if (!orderChangedRef.current) return;
+    orderChangedRef.current = false;
+    onChange(columnsRef.current);
+  };
+
+  const toggleColumn = (id: string) => {
+    const next = toggleSettingsColumn(columnsRef.current, id);
+    if (next === columnsRef.current) return;
+    applyColumns(next);
+    onChange(next);
+  };
 
   return (
     <Reorder.Group
@@ -46,7 +46,8 @@ export const ColumnsOrderList = <TData extends RowData>({ table }: Props<TData>)
       axis="y"
       values={order}
       onReorder={(nextOrder) => {
-        setColumns((current) => orderColumns(current, nextOrder));
+        applyColumns(orderSettingsColumns(columnsRef.current, nextOrder));
+        orderChangedRef.current = true;
       }}
       className="columns-order-list"
     >
@@ -55,13 +56,11 @@ export const ColumnsOrderList = <TData extends RowData>({ table }: Props<TData>)
           key={column.id}
           column={column}
           dragConstraints={listRef}
+          lock={getSettingsColumnLock(columns, column)}
           onToggle={() => {
-            setColumns((current) =>
-              current.map((item) =>
-                item.id === column.id ? { ...item, visible: !item.visible } : item,
-              ),
-            );
+            toggleColumn(column.id);
           }}
+          onDragEnd={commitOrder}
         />
       ))}
     </Reorder.Group>

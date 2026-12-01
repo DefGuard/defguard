@@ -195,6 +195,10 @@ export const ActivityLogTable = ({
           id: 'fill',
           size: 40,
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: () => (
             <TableCell flex>
               <span></span>

@@ -18,6 +18,7 @@ import {
 import { TableSettingsButton } from '../TableSettingsButton/TableSettingsButton';
 import { TableSettingsModal } from '../TableSettingsModal/TableSettingsModal';
 import type { TableColumnFiltersState } from '../types';
+import { getTableSettingsColumns } from '../utils/getTableSettingsColumns';
 import { TableLayoutTop } from './components/TableLayoutTop/TableLayoutTop';
 
 type Props<TData extends RowData> = {
@@ -116,8 +117,15 @@ export const TableLayout = <TData extends RowData>({
       )}
       {layout.settings && (
         <TableSettingsModal
-          table={table}
           isOpen={settingsOpen}
+          initialColumns={getTableSettingsColumns(table)}
+          onChange={(columns) => {
+            table.setColumnOrder(columns.map(({ id }) => id));
+            table.setColumnVisibility((current) => ({
+              ...current,
+              ...Object.fromEntries(columns.map(({ id, visible }) => [id, visible])),
+            }));
+          }}
           onClose={() => {
             setSettingsOpen(false);
           }}

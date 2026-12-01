@@ -1,21 +1,22 @@
 import './style.scss';
-import type { RowData } from '@tanstack/react-table';
 import { m } from '../../../../paraglide/messages';
 import { DrawerModal } from '../../../defguard-ui/components/DrawerModal/DrawerModal';
-import type { DgTable } from '../../../defguard-ui/components/table/tableFeatures';
 import { ColumnsOrderList } from './components/ColumnsOrderList/ColumnsOrderList';
+import type { TableSettingsColumn } from './types';
 
-type Props<TData extends RowData> = {
-  table: DgTable<TData>;
+type Props = {
   isOpen: boolean;
+  initialColumns: TableSettingsColumn[];
+  onChange: (columns: TableSettingsColumn[]) => void;
   onClose: () => void;
 };
 
-export const TableSettingsModal = <TData extends RowData>({
-  table,
+export const TableSettingsModal = ({
   isOpen,
+  initialColumns,
+  onChange,
   onClose,
-}: Props<TData>) => {
+}: Props) => {
   return (
     <DrawerModal
       title={m.cmp_table_settings_title()}
@@ -25,7 +26,7 @@ export const TableSettingsModal = <TData extends RowData>({
     >
       <div className="section">
         <p className="title">{m.cmp_table_settings_columns()}</p>
-        <ColumnsOrderList table={table} />
+        <ColumnsOrderList initialColumns={initialColumns} onChange={onChange} />
       </div>
     </DrawerModal>
   );

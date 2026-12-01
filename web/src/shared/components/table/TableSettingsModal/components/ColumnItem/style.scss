@@ -65,6 +65,10 @@
     cursor: pointer;
     text-align: left;
 
+    &[aria-disabled='true'] {
+      cursor: not-allowed;
+    }
+
     & > .label {
       min-width: 0;
       overflow: hidden;
