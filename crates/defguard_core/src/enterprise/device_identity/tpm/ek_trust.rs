@@ -73,7 +73,16 @@ fn verify_with_cas<'a>(
     let store = store.build();
     let mut candidates = Stack::new()?;
     for der in intermediates {
-        candidates.push(X509::from_der(der)?)?;
+        // Some bundled intermediates have legacy encodings OpenSSL rejects.
+        // An unusable candidate must not prevent OpenSSL from trying another path.
+        match X509::from_der(der) {
+            Ok(certificate) => candidates.push(certificate)?,
+            Err(error) => tracing::debug!(
+                ca_sha256 = %sha256::digest(der),
+                %error,
+                "Skipping bundled EK intermediate that OpenSSL cannot parse"
+            ),
+        }
     }
     for der in supplied_intermediates {
         candidates.push(parse_supplied_certificate(der)?)?;
@@ -81,6 +90,26 @@ fn verify_with_cas<'a>(
 
     X509StoreContext::new()?.init(&store, &leaf, &candidates, |context| {
         if context.verify_cert()? {
+            // Read OpenSSL's selected path before the store context is cleared.
+            if tracing::enabled!(tracing::Level::DEBUG)
+                && let Some(chain) = context.chain()
+            {
+                let fingerprints = chain
+                    .iter()
+                    .map(|certificate| {
+                        certificate
+                            .to_der()
+                            .map(sha256::digest)
+                            .unwrap_or_else(|_| "unavailable".into())
+                    })
+                    .collect::<Vec<_>>();
+                tracing::debug!(
+                    ek_sha256 = fingerprints.first().map(String::as_str).unwrap_or("unavailable"),
+                    trust_anchor_sha256 = fingerprints.last().map(String::as_str).unwrap_or("unavailable"),
+                    chain_sha256 = ?fingerprints,
+                    "Verified EK certificate chain"
+                );
+            }
             return Ok(Ok(EkTrust::Trusted));
         }
         // OpenSSL's X509_V_ERR codes for a missing issuer, an untrusted self-signed
