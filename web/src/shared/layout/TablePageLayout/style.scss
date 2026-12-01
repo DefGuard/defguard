@@ -1,4 +1,22 @@
+.page:has(> .page-content > .table-page-layout) {
+  display: flex;
+  flex-flow: column;
+  min-height: 100dvh;
+  box-sizing: border-box;
+
+  & > .page-content {
+    display: flex;
+    flex-flow: column;
+    flex: 1 0 auto;
+  }
+}
+
 .table-page-layout {
+  display: flex;
+  flex-flow: column;
+  align-items: stretch;
+  flex: 1 0 auto;
+  min-width: 0;
   padding-top: var(--spacing-3xl);
   box-sizing: border-box;
 
@@ -6,13 +24,8 @@
     padding-top: 0;
   }
 
-  .table-skeleton-wrapper,
-  .flexible-empty-state,
-  .table-layout,
-  .table-top,
-  .table,
-  .tabs {
-    grid-column: 1 / 13;
+  & > .table-layout {
+    flex: 1 0 auto;
   }
 
   .tabs {
