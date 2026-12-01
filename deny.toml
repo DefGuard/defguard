@@ -76,7 +76,6 @@ ignore = [
     { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained with no successor; transitive dependency of tera" },
     { id = "RUSTSEC-2026-0559", reason = "chrono-tz-build is unmaintained with no successor; transitive dependency of tera" },
     { id = "RUSTSEC-2026-0542", reason = "humantime is unmaintained only because it wraps chrono; no safe upgrade available" },
-    { id = "RUSTSEC-2026-0594", reason = "expires 2026-12-24; cookie 0.18.2 is pulled in by axum-extra 0.12.6 (latest), core does not fork worker processes" },
     { id = "RUSTSEC-2026-0620", reason = "Temporary: curve25519-dalek 4.1.3 has no patched release and comes from pgp 0.21.1 and jsonwebtoken 11.1.0. Its AVX-512 backend needs nightly rustc and all builds use stable. Remove when pgp moves to curve25519-dalek 5.1 or newer" },
 ]
 # If this is true, then cargo deny will use the git executable to fetch advisory database.
