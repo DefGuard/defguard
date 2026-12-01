@@ -1,0 +1,21 @@
+#modals-root > .modal-root .drawer-modal.table-settings-modal {
+  --max-width: 300px;
+
+  width: min(var(--max-width), 100dvw);
+
+  & > .modal-content {
+    padding: var(--spacing-lg);
+
+    & > .section {
+      display: flex;
+      flex-flow: column;
+      align-items: stretch;
+      row-gap: var(--spacing-sm);
+
+      & > .title {
+        font: var(--t-body-primary-500);
+        color: var(--fg-default);
+      }
+    }
+  }
+}

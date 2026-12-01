@@ -1,6 +1,6 @@
 import './style.scss';
 import type { RowData } from '@tanstack/react-table';
-import { type ComponentProps, type ReactNode, useMemo } from 'react';
+import { type ComponentProps, type ReactNode, useMemo, useState } from 'react';
 import { m } from '../../../../paraglide/messages';
 import { Button } from '../../../defguard-ui/components/Button/Button';
 import type { ButtonProps } from '../../../defguard-ui/components/Button/types';
@@ -15,6 +15,8 @@ import {
   TableEmptyStateVariant,
   type TableEmptyStateVariantValue,
 } from '../TableEmptyState/types';
+import { TableSettingsButton } from '../TableSettingsButton/TableSettingsButton';
+import { TableSettingsModal } from '../TableSettingsModal/TableSettingsModal';
 import type { TableColumnFiltersState } from '../types';
 import { TableLayoutTop } from './components/TableLayoutTop/TableLayoutTop';
 
@@ -43,6 +45,7 @@ export const TableLayout = <TData extends RowData>({
 }: Props<TData>) => {
   const { table, state } = layout;
   const rowsCount = table.getRowModel().rows.length;
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const dateInputLabels = useMemo(
     () => ({
@@ -88,6 +91,15 @@ export const TableLayout = <TData extends RowData>({
           />
         )}
         {isPresent(primaryAction) && <Button {...primaryAction} />}
+        {layout.settings && (
+          <TableSettingsButton
+            testId="table-settings"
+            active={settingsOpen}
+            onClick={() => {
+              setSettingsOpen(true);
+            }}
+          />
+        )}
       </TableLayoutTop>
       <TableBody table={table} {...bodyProps} />
       {rowsCount === 0 && (
@@ -99,6 +111,15 @@ export const TableLayout = <TData extends RowData>({
           onResetFilters={() => {
             state.setColumnFilters([]);
             state.setDateRange(null);
+          }}
+        />
+      )}
+      {layout.settings && (
+        <TableSettingsModal
+          table={table}
+          isOpen={settingsOpen}
+          onClose={() => {
+            setSettingsOpen(false);
           }}
         />
       )}

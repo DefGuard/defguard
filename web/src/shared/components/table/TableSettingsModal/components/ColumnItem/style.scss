@@ -1,0 +1,77 @@
+.column-item {
+  --bg-color: transparent;
+  --border-color: transparent;
+
+  // border is always present to avoid a shift on drag, padding absorbs its width
+  --padding: calc(var(--spacing-sm) - var(--border-1));
+
+  display: flex;
+  flex-flow: row;
+  align-items: center;
+  justify-content: flex-start;
+  column-gap: var(--spacing-sm);
+  padding: var(--padding) var(--padding) var(--padding)
+    calc(var(--spacing-xs) - var(--border-1));
+  box-sizing: border-box;
+  border: var(--border-1) solid var(--border-color);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-color);
+  user-select: none;
+
+  @include animate(background-color, border-color);
+
+  &:hover {
+    --bg-color: var(--bg-disabled);
+  }
+
+  &.dragging {
+    --bg-color: var(--bg-disabled);
+    --border-color: var(--border-faded);
+  }
+
+  & > .drag-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: grab;
+
+    // prevents page scroll during touch drag
+    touch-action: none;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+
+  & > .toggle {
+    display: flex;
+    flex-flow: row;
+    align-items: center;
+    justify-content: flex-start;
+    column-gap: var(--spacing-sm);
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    text-align: left;
+
+    & > .label {
+      min-width: 0;
+      overflow: hidden;
+      font: var(--t-body-primary-400);
+      color: var(--fg-default);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}

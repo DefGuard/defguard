@@ -1,0 +1,16 @@
+.table-settings-button {
+  position: relative;
+  display: inline-flex;
+
+  & > .indicator {
+    position: absolute;
+    top: calc(-1 * var(--spacing-xs));
+    right: calc(-1 * var(--spacing-xs));
+    width: 8px;
+    height: 8px;
+    border: var(--border-2) solid var(--bg-white);
+    border-radius: 50%;
+    background-color: var(--fg-critical);
+    pointer-events: none;
+  }
+}
