@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import type { RowSelectionState } from '@tanstack/react-table';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import { m } from '../../../paraglide/messages';
 import { AclListTab, type AclListTabValue } from '../../../shared/aclTabs';
 import api from '../../../shared/api/api';
@@ -11,18 +10,15 @@ import {
   type AclRule,
 } from '../../../shared/api/types';
 import { TableValuesListCell } from '../../../shared/components/TableValuesListCell/TableValuesListCell';
-import { Button } from '../../../shared/defguard-ui/components/Button/Button';
+import { useTableLayout } from '../../../shared/components/table/hooks/useTableLayout';
+import { TableLayout } from '../../../shared/components/table/TableLayout/TableLayout';
+import { matchesSearch } from '../../../shared/components/table/utils/matchesSearch';
 import type { ButtonProps } from '../../../shared/defguard-ui/components/Button/types';
 import { ButtonMenu } from '../../../shared/defguard-ui/components/ButtonMenu/MenuButton';
-import { EmptyStateFlexible } from '../../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import type { MenuItemsGroup } from '../../../shared/defguard-ui/components/Menu/types';
-import { Search } from '../../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableTop } from '../../../shared/defguard-ui/components/table/TableTop/TableTop';
 import { createDgColumnHelper } from '../../../shared/defguard-ui/components/table/tableFeatures';
 import { openModal } from '../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../shared/hooks/modalControls/modalTypes';
@@ -38,7 +34,7 @@ type Props = {
   rules: AclRule[];
   tab: AclListTabValue;
   primaryProps: ButtonProps;
-  search?: boolean;
+  enableSearch?: boolean;
   disableBlockedModal?: boolean;
 };
 
@@ -52,7 +48,7 @@ export const DestinationsTable = ({
   rules,
   tab,
   title,
-  search,
+  enableSearch = false,
   disableBlockedModal,
 }: Props) => {
   const rulesById = useMemo(() => resourceById(rules), [rules]);
@@ -60,8 +56,6 @@ export const DestinationsTable = ({
     () => ruleNamesByResourceId(rules, (rule) => rule.destinations),
     [rules],
   );
-  const [searchValue, setSearchValue] = useState<string>('');
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
   const navigate = useNavigate();
 
   const { data: licenseInfo, isFetching: licenseFetching } = useQuery(
@@ -155,6 +149,10 @@ export const DestinationsTable = ({
           header: '',
           size: tableEditColumnSize,
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const row = info.row.original;
             const menuItems: MenuItemsGroup[] = [
@@ -271,54 +269,43 @@ export const DestinationsTable = ({
     ],
   );
 
-  const transformedData = useMemo(() => {
-    if (!searchValue.length) {
-      return destinations;
-    }
+  const searchDestination = useCallback(
+    (destination: RowData, query: string) =>
+      matchesSearch(
+        query,
+        destination.name,
+        ...(rulesByDestinationId[destination.parent_id ?? destination.id] ?? []),
+      ),
+    [rulesByDestinationId],
+  );
 
-    const normalizedSearchValue = searchValue.toLowerCase();
-
-    return destinations.filter((destination) => {
-      if (destination.name.toLowerCase().includes(normalizedSearchValue)) {
-        return true;
-      }
-
-      const destinationId = destination.parent_id ?? destination.id;
-      const ruleNames = rulesByDestinationId[destinationId] ?? [];
-
-      return ruleNames.some((ruleName) =>
-        ruleName.toLowerCase().includes(normalizedSearchValue),
-      );
-    });
-  }, [searchValue, destinations, rulesByDestinationId]);
-
-  const table = useDgTable({
+  const layout = useTableLayout({
+    data: destinations,
     columns,
-    data: transformedData,
-    state: {
-      rowSelection,
-    },
+    search: enableSearch,
+    searchFn: searchDestination,
+    rowSelection: true,
     getRowId: (row) => String(row.id),
-    enableExpanding: false,
-    enableRowSelection: true,
-    onRowSelectionChange: setRowSelection,
-    columnResizeMode: 'onChange',
   });
+  const { getSelectedRows, resetSelection } = layout;
+  const selected = getSelectedRows();
 
-  const selected = table.getSelectedRowModel().rows.map((row) => row.original);
-  const clearSelection = useCallback(() => setRowSelection({}), []);
   const bulkMenuItems = useAclBulkActions({
     kind: 'destination',
     selected,
     variant: tab,
     license: licenseInfo,
-    clearSelection,
+    clearSelection: resetSelection,
   });
 
   return (
-    <>
-      <TableTop text={title}>
-        {selected.length > 0 && (
+    <TableLayout
+      layout={layout}
+      title={title}
+      primaryAction={primaryProps}
+      testId={`destinations-${tab}-table`}
+      actions={
+        selected.length > 0 && (
           <ButtonMenu
             variant="outlined"
             text={m.acl_destinations_bulk_actions()}
@@ -328,23 +315,8 @@ export const DestinationsTable = ({
             testId="destinations-bulk-actions"
             menuItems={bulkMenuItems}
           />
-        )}
-        {search && (
-          <Search
-            onChange={setSearchValue}
-            placeholder={m.controls_search()}
-            value={searchValue}
-          />
-        )}
-        <Button {...primaryProps} />
-      </TableTop>
-      {transformedData.length > 0 && <TableBody table={table} />}
-      {transformedData.length === 0 && (
-        <EmptyStateFlexible
-          title={m.search_empty_common_title()}
-          subtitle={m.search_empty_common_subtitle()}
-        />
-      )}
-    </>
+        )
+      }
+    />
   );
 };

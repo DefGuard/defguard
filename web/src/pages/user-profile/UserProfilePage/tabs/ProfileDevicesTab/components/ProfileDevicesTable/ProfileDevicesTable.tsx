@@ -7,23 +7,21 @@ import { m } from '../../../../../../../paraglide/messages';
 import api from '../../../../../../../shared/api/api';
 import type { UserDevice } from '../../../../../../../shared/api/types';
 import { useAddUserDeviceModal } from '../../../../../../../shared/components/modals/AddUserDeviceModal/store/useAddUserDeviceModal';
+import { useTableLayout } from '../../../../../../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../../../../../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../../../../../../shared/components/table/TableLayout/TableLayout';
 import { Badge } from '../../../../../../../shared/defguard-ui/components/Badge/Badge';
-import { Button } from '../../../../../../../shared/defguard-ui/components/Button/Button';
 import type { ButtonProps } from '../../../../../../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../../../../../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { Icon } from '../../../../../../../shared/defguard-ui/components/Icon';
 import type {
   MenuItemProps,
   MenuItemsGroup,
 } from '../../../../../../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../../../../../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../../../../../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { TableExpandedRow } from '../../../../../../../shared/defguard-ui/components/table/TableExpandedRow/TableExpandedRow';
 import { TableFlexCell } from '../../../../../../../shared/defguard-ui/components/table/TableFlexCell/TableFlexCell';
-import { TableTop } from '../../../../../../../shared/defguard-ui/components/table/TableTop/TableTop';
 import {
   createDgColumnHelper,
   type DgRow,
@@ -274,6 +272,10 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
           header: '',
           size: tableEditColumnSize,
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) =>
             canModifyDevices ? (
               <TableEditCell menuItems={makeRowMenu(info.row.original)} />
@@ -330,49 +332,27 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
     [],
   );
 
-  const table = useDgTable({
-    initialState: {
-      sorting: [
-        {
-          id: 'name',
-          desc: false,
-        },
-      ],
-    },
-    columns: tableColumns,
+  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const layout = useTableLayout({
     data: rowData,
+    columns: tableColumns,
+    state: tableState,
     getRowId: (row) => String(row.id),
     getRowCanExpand: (row) => row.original.networks.length > 0,
-    enableExpanding: true,
-    enableRowSelection: false,
-    enableSorting: true,
-    columnResizeMode: 'onChange',
   });
 
   return (
-    <>
-      {rowData.length === 0 && (
-        <EmptyStateFlexible
-          icon="devices"
-          title={m.profile_devices_empty_title()}
-          subtitle={m.profile_devices_empty_subtitle()}
-          primaryAction={addDeviceProps}
-        />
-      )}
-      {rowData.length > 0 && (
-        <>
-          <TableTop text={m.profile_devices_title()}>
-            <Button {...addDeviceProps} />
-          </TableTop>
-          <TableBody
-            id="profile-devices-table"
-            table={table}
-            renderExpandedRow={renderExpandedRow}
-            expandedHeaders={expandedRowHeaders}
-          />
-        </>
-      )}
-    </>
+    <TableLayout
+      layout={layout}
+      title={m.profile_devices_title()}
+      primaryAction={addDeviceProps}
+      testId="profile-devices-table"
+      bodyProps={{
+        id: 'profile-devices-table',
+        renderExpandedRow,
+        expandedHeaders: expandedRowHeaders,
+      }}
+    />
   );
 };
 

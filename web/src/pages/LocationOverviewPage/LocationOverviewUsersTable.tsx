@@ -1,18 +1,16 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
-import type { SortingState } from '@tanstack/react-table';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import Skeleton from 'react-loading-skeleton';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
 import type { LocationConnectedUser } from '../../shared/api/types';
-import { TableSkeleton } from '../../shared/components/skeleton/TableSkeleton/TableSkeleton';
 import { TableValuesListCell } from '../../shared/components/TableValuesListCell/TableValuesListCell';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
 import { Avatar } from '../../shared/defguard-ui/components/Avatar/Avatar';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { Icon } from '../../shared/defguard-ui/components/Icon';
-import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableExpandedRow } from '../../shared/defguard-ui/components/table/TableExpandedRow/TableExpandedRow';
 import {
@@ -164,12 +162,7 @@ export const LocationOverviewUsersTable = () => {
   const lastItem = flatQueryData ? flatQueryData[flatQueryData?.length - 1] : null;
   const pagination = lastItem ? lastItem.pagination : null;
 
-  const [sortState, setSortState] = useState<SortingState>([
-    {
-      id: 'name',
-      desc: false,
-    },
-  ]);
+  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
 
   const columns = useMemo(
     () =>
@@ -264,41 +257,29 @@ export const LocationOverviewUsersTable = () => {
     [locationId, search.period],
   );
 
-  const table = useDgTable({
-    state: {
-      sorting: sortState,
-    },
-    columns,
+  const layout = useTableLayout({
     data: flatData,
+    columns,
+    state: tableState,
+    serverSide: true,
     getRowCanExpand: (row) => row.original.connected_devices_count > 0,
-    onSortingChange: setSortState,
-    manualSorting: true,
-    enableSorting: true,
-    enableExpanding: true,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
   });
 
-  if (isLoading) return <TableSkeleton />;
-
-  if (flatData.length === 0)
-    return (
-      <EmptyStateFlexible
-        title={m.location_overview_connected_users_empty_title()}
-        subtitle={m.location_overview_connected_users_empty_subtitle()}
-      />
-    );
-
   return (
-    <TableBody
-      table={table}
-      expandedHeaders={expansionHeaders}
-      renderExpandedRow={renderExpansionRow}
-      loadingNextPage={isFetchingNextPage}
-      onNextPage={() => {
-        fetchNextPage();
+    <TableLayout
+      layout={layout}
+      title={m.location_overview_section_connected_users_devices()}
+      loading={isLoading}
+      testId="location-overview-users-table"
+      bodyProps={{
+        expandedHeaders: expansionHeaders,
+        renderExpandedRow: renderExpansionRow,
+        loadingNextPage: isFetchingNextPage,
+        onNextPage: () => {
+          fetchNextPage();
+        },
+        hasNextPage: pagination?.next_page !== null,
       }}
-      hasNextPage={pagination?.next_page !== null}
     />
   );
 };

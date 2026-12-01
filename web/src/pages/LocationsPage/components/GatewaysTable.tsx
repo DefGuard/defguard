@@ -1,19 +1,18 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { m } from '../../../paraglide/messages';
 import api from '../../../shared/api/api';
 import type { GatewayInfo } from '../../../shared/api/types';
+import { useTableLayout } from '../../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../../shared/components/table/TableLayout/TableLayout';
+import { matchesSearch } from '../../../shared/components/table/utils/matchesSearch';
 import { Badge } from '../../../shared/defguard-ui/components/Badge/Badge';
-import { EmptyStateFlexible } from '../../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import type { MenuItemsGroup } from '../../../shared/defguard-ui/components/Menu/types';
-import { Search } from '../../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableTop } from '../../../shared/defguard-ui/components/table/TableTop/TableTop';
 import { createDgColumnHelper } from '../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { openModal } from '../../../shared/hooks/modalControls/modalsSubjects';
@@ -24,6 +23,9 @@ import { displayDate } from '../../../shared/utils/displayDate';
 type RowData = GatewayInfo;
 
 const columnHelper = createDgColumnHelper<RowData>();
+
+const searchGateway = (gateway: RowData, query: string) =>
+  matchesSearch(query, gateway.name, gateway.location_name, gateway.modified_by);
 
 const getStatusBadge = (gateway: GatewayInfo) => {
   if (!gateway.enabled) {
@@ -73,25 +75,7 @@ export const GatewaysTable = () => {
     },
   });
 
-  const [search, setSearch] = useState('');
-
-  const transformedData = useMemo(() => {
-    let data = gateways;
-    const query = search.trim().toLowerCase();
-
-    if (query.length > 0) {
-      data = data.filter((gateway) => {
-        const modifiedBy = gateway.modified_by.toLowerCase();
-        return (
-          gateway.name.toLowerCase().includes(query) ||
-          gateway.location_name.toLowerCase().includes(query) ||
-          modifiedBy.includes(query)
-        );
-      });
-    }
-
-    return data;
-  }, [gateways, search]);
+  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
 
   const columns = useMemo(
     () =>
@@ -183,6 +167,10 @@ export const GatewaysTable = () => {
           id: 'edit',
           size: tableEditColumnSize,
           header: '',
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           enableSorting: false,
           enableResizing: false,
           cell: (info) => {
@@ -258,42 +246,15 @@ export const GatewaysTable = () => {
     [navigate, toggleGateway],
   );
 
-  const table = useDgTable({
-    initialState: {
-      sorting: [
-        {
-          id: 'name',
-          desc: false,
-        },
-      ],
-    },
+  const layout = useTableLayout({
+    data: gateways,
     columns,
-    data: transformedData,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
+    state: tableState,
+    search: true,
+    searchFn: searchGateway,
   });
 
-  if (gateways.length === 0) {
-    return <EmptyStateFlexible title={m.gateway_empty_title()} />;
-  }
-
   return (
-    <>
-      <TableTop text={m.gateway_title()}>
-        <Search
-          placeholder={m.controls_search()}
-          initialValue={search}
-          onChange={setSearch}
-        />
-      </TableTop>
-      {transformedData.length === 0 && search.length > 0 && (
-        <EmptyStateFlexible
-          icon="search"
-          title={m.search_empty_common_title()}
-          subtitle={m.search_empty_common_subtitle()}
-        />
-      )}
-      {transformedData.length > 0 && <TableBody table={table} />}
-    </>
+    <TableLayout layout={layout} title={m.gateway_title()} testId="gateways-table" />
   );
 };

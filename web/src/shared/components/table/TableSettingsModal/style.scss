@@ -12,9 +12,21 @@
       align-items: stretch;
       row-gap: var(--spacing-sm);
 
-      & > .title {
-        font: var(--t-body-primary-500);
-        color: var(--fg-default);
+      & > .top {
+        display: flex;
+        flex-flow: row;
+        align-items: center;
+        justify-content: space-between;
+        column-gap: var(--spacing-md);
+
+        & > .title {
+          font: var(--t-body-sm-500);
+          color: var(--fg-faded);
+        }
+
+        & > .reset {
+          --btn-font: var(--t-body-sm-400);
+        }
       }
     }
   }

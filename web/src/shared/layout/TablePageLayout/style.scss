@@ -1,4 +1,11 @@
 .table-page-layout {
+  padding-top: var(--spacing-3xl);
+  box-sizing: border-box;
+
+  &:has(> .tabs:first-child) {
+    padding-top: 0;
+  }
+
   .table-skeleton-wrapper,
   .flexible-empty-state,
   .table-layout,

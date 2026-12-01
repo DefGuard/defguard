@@ -7,6 +7,7 @@ import { loginBasic } from '../utils/controllers/login';
 import { createDevice } from '../utils/controllers/vpn/createDevice';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart } from '../utils/docker';
+import { getRow, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const testNetwork: NetworkForm = {
@@ -31,8 +32,8 @@ test.describe('Static IP assignment', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.users);
 
-    const userRow = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    await userRow.locator('.edit-cell .icon-button').click();
+    const userRow = getRow(getTable(page, 'users-table'), testUser.username);
+    await openRowMenu(userRow);
     await page.getByTestId('assign-ip').click();
     const modal = page.locator('#assign-user-ip-modal');
     await modal.waitFor({ state: 'visible' });
@@ -51,7 +52,7 @@ test.describe('Static IP assignment', () => {
     await modal.waitFor({ state: 'hidden' });
 
     await page.reload();
-    await userRow.locator('.edit-cell .icon-button').click();
+    await openRowMenu(userRow);
     await page.getByTestId('assign-ip').click();
     await modal.waitFor({ state: 'visible' });
     await modal
@@ -69,8 +70,8 @@ test.describe('Static IP assignment', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.users);
 
-    const userRow = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    await userRow.locator('.edit-cell .icon-button').click();
+    const userRow = getRow(getTable(page, 'users-table'), testUser.username);
+    await openRowMenu(userRow);
     await page.getByTestId('assign-ip').click();
     const modal = page.locator('#assign-user-ip-modal');
     await modal.waitFor({ state: 'visible' });
@@ -108,8 +109,8 @@ test.describe('Static IP assignment', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.users);
 
-    const userRow = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    await userRow.locator('.edit-cell .icon-button').click();
+    const userRow = getRow(getTable(page, 'users-table'), testUser.username);
+    await openRowMenu(userRow);
     await expect(page.locator('.menu')).toBeVisible();
     await expect(page.getByTestId('assign-ip')).toHaveCount(0);
   });

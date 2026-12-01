@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   getSettingsColumnLock,
+  isDefaultSettingsColumns,
   orderSettingsColumns,
   toggleSettingsColumn,
 } from '../src/shared/components/table/TableSettingsModal/helpers';
@@ -134,5 +135,20 @@ describe('table settings column helpers', () => {
       TableSettingsColumnLock.NotHideable,
     );
     expect(toggleSettingsColumn(columns, 'a')).toBe(columns);
+  });
+
+  it('treats definition order with every column visible as default', () => {
+    const columns = [settingsColumn('a'), settingsColumn('b')];
+    expect(isDefaultSettingsColumns(columns, ['a', 'b', 'edit'])).toBe(true);
+  });
+
+  it('detects reordered columns', () => {
+    const columns = [settingsColumn('b'), settingsColumn('a')];
+    expect(isDefaultSettingsColumns(columns, ['a', 'b', 'edit'])).toBe(false);
+  });
+
+  it('detects hidden columns', () => {
+    const columns = [settingsColumn('a'), settingsColumn('b', { visible: false })];
+    expect(isDefaultSettingsColumns(columns, ['a', 'b', 'edit'])).toBe(false);
   });
 });

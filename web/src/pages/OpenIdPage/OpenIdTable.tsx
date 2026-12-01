@@ -3,17 +3,14 @@ import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
 import type { OpenIdClient } from '../../shared/api/types';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
 import { Badge } from '../../shared/defguard-ui/components/Badge/Badge';
-import { Button } from '../../shared/defguard-ui/components/Button/Button';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import type { MenuItemsGroup } from '../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
 import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { useClipboard } from '../../shared/defguard-ui/hooks/useClipboard';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
@@ -90,6 +87,11 @@ export const OpenIdClientTable = () => {
           id: 'edit',
           header: '',
           size: tableEditColumnSize,
+          enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const row = info.row.original;
             const menuItems: MenuItemsGroup[] = [
@@ -162,31 +164,14 @@ export const OpenIdClientTable = () => {
     [reservedNames, writeToClipboard, toggleClient],
   );
 
-  const table = useDgTable({
-    columns,
-    data,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
-  });
+  const layout = useTableLayout({ data, columns });
 
   return (
-    <>
-      {data.length > 0 && (
-        <>
-          <TableTop text={m.openid_table_top_title()}>
-            <Button {...addButtonProps} />
-          </TableTop>
-          <TableBody table={table} />
-        </>
-      )}
-      {data.length === 0 && (
-        <EmptyStateFlexible
-          icon="openid"
-          title={m.openid_empty_title()}
-          subtitle={m.openid_empty_subtitle()}
-          primaryAction={addButtonProps}
-        />
-      )}
-    </>
+    <TableLayout
+      layout={layout}
+      title={m.openid_table_top_title()}
+      primaryAction={addButtonProps}
+      testId="openid-table"
+    />
   );
 };

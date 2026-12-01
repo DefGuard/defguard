@@ -1,16 +1,24 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import type { OnChangeFn, RowSelectionState } from '@tanstack/react-table';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import { AclListTab, type AclListTabValue } from '../../shared/aclTabs';
 import api from '../../shared/api/api';
-import { type AclAlias, AclProtocolName, type AclRule } from '../../shared/api/types';
+import {
+  type AclAlias,
+  AclProtocolName,
+  type AclRule,
+  type LicenseInfo,
+} from '../../shared/api/types';
 import { TableValuesListCell } from '../../shared/components/TableValuesListCell/TableValuesListCell';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
+import { matchesSearch } from '../../shared/components/table/utils/matchesSearch';
+import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
+import { ButtonMenu } from '../../shared/defguard-ui/components/ButtonMenu/MenuButton';
 import type { MenuItemsGroup } from '../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
@@ -20,6 +28,7 @@ import { getLicenseInfoQueryOptions } from '../../shared/query';
 import { canUseBusinessFeature, licenseActionCheck } from '../../shared/utils/license';
 import { resourceById } from '../../shared/utils/resourceById';
 import { ruleNamesByResourceId } from '../../shared/utils/ruleNamesByResourceId';
+import { useAclBulkActions } from '../Acl/hooks/useAclBulkActions';
 
 type RowData = AclAlias;
 
@@ -29,19 +38,22 @@ type Props = {
   data: RowData[];
   rules: AclRule[];
   tab: AclListTabValue;
+  title: string;
+  license: LicenseInfo | null | undefined;
+  primaryAction?: ButtonProps;
+  enableSearch?: boolean;
   disableBlockedModal?: boolean;
-  // The parent owns selection because it renders the bulk-action menu.
-  rowSelection: RowSelectionState;
-  onRowSelectionChange: OnChangeFn<RowSelectionState>;
 };
 
 export const AliasTable = ({
   data: rowData,
   rules,
   tab,
+  title,
+  license,
+  primaryAction,
+  enableSearch = false,
   disableBlockedModal,
-  rowSelection,
-  onRowSelectionChange,
 }: Props) => {
   const navigate = useNavigate();
 
@@ -124,9 +136,14 @@ export const AliasTable = ({
         }),
         columnHelper.display({
           id: 'edit',
+          header: '',
           enableSorting: false,
           size: tableEditColumnSize,
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const row = info.row.original;
             const menuItems: MenuItemsGroup[] = [
@@ -239,27 +256,56 @@ export const AliasTable = ({
     ],
   );
 
-  const table = useDgTable({
-    initialState: {
-      sorting: [
-        {
-          id: 'name',
-          desc: false,
-        },
-      ],
-    },
-    state: {
-      rowSelection,
-    },
+  const searchAlias = useCallback(
+    (alias: RowData, query: string) =>
+      matchesSearch(
+        query,
+        alias.name,
+        ...(rulesByAliasId[alias.parent_id ?? alias.id] ?? []),
+      ),
+    [rulesByAliasId],
+  );
+
+  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const layout = useTableLayout({
     data: rowData,
     columns,
+    state: tableState,
+    search: enableSearch,
+    searchFn: searchAlias,
+    rowSelection: true,
     getRowId: (row) => String(row.id),
-    enableRowSelection: true,
-    onRowSelectionChange,
-    enableExpanding: false,
-    enableSorting: true,
-    columnResizeMode: 'onChange',
+  });
+  const { getSelectedRows, resetSelection } = layout;
+  const selectedAliases = getSelectedRows();
+
+  const bulkMenuItems = useAclBulkActions({
+    kind: 'alias',
+    selected: selectedAliases,
+    variant: tab,
+    license,
+    clearSelection: resetSelection,
   });
 
-  return <TableBody table={table} />;
+  return (
+    <TableLayout
+      layout={layout}
+      title={title}
+      primaryAction={primaryAction}
+      testId={`aliases-${tab}-table`}
+      actions={
+        selectedAliases.length > 0 && (
+          <ButtonMenu
+            variant="outlined"
+            text={m.acl_aliases_bulk_actions()}
+            iconRight="arrow-small"
+            iconRightRotation="down"
+            placement="bottom-start"
+            testId="aliases-bulk-actions"
+            menuItems={bulkMenuItems}
+          />
+        )
+      }
+    />
+  );
 };

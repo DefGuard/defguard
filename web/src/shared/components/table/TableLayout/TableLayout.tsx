@@ -16,9 +16,11 @@ import {
   type TableEmptyStateVariantValue,
 } from '../TableEmptyState/types';
 import { TableSettingsButton } from '../TableSettingsButton/TableSettingsButton';
+import { isDefaultSettingsColumns } from '../TableSettingsModal/helpers';
 import { TableSettingsModal } from '../TableSettingsModal/TableSettingsModal';
 import type { TableColumnFiltersState } from '../types';
 import { getTableSettingsColumns } from '../utils/getTableSettingsColumns';
+import { normalizeColumnOrder } from '../utils/normalizeColumnOrder';
 import { TableLayoutTop } from './components/TableLayoutTop/TableLayoutTop';
 
 type Props<TData extends RowData> = {
@@ -27,6 +29,7 @@ type Props<TData extends RowData> = {
   actions?: ReactNode;
   primaryAction?: ButtonProps;
   loading?: boolean;
+  testId?: string;
   bodyProps?: Omit<ComponentProps<typeof TableBody<TData>>, 'table'>;
 };
 
@@ -42,11 +45,14 @@ export const TableLayout = <TData extends RowData>({
   actions,
   primaryAction,
   bodyProps,
+  testId,
   loading = false,
 }: Props<TData>) => {
   const { table, state } = layout;
   const rowsCount = table.getRowModel().rows.length;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsColumns = layout.settings ? getTableSettingsColumns(table) : [];
+  const hasHiddenColumns = settingsColumns.some(({ visible }) => !visible);
 
   const dateInputLabels = useMemo(
     () => ({
@@ -72,7 +78,7 @@ export const TableLayout = <TData extends RowData>({
   if (loading) return <TableSkeleton />;
 
   return (
-    <div className="table-layout">
+    <div className="table-layout" data-testid={testId}>
       <TableLayoutTop title={title}>
         {actions}
         {isPresent(layout.search) && (
@@ -96,6 +102,7 @@ export const TableLayout = <TData extends RowData>({
           <TableSettingsButton
             testId="table-settings"
             active={settingsOpen}
+            indicator={hasHiddenColumns}
             onClick={() => {
               setSettingsOpen(true);
             }}
@@ -118,13 +125,21 @@ export const TableLayout = <TData extends RowData>({
       {layout.settings && (
         <TableSettingsModal
           isOpen={settingsOpen}
-          initialColumns={getTableSettingsColumns(table)}
+          initialColumns={settingsColumns}
+          isDefault={isDefaultSettingsColumns(
+            settingsColumns,
+            normalizeColumnOrder([], table.options.columns),
+          )}
           onChange={(columns) => {
             table.setColumnOrder(columns.map(({ id }) => id));
             table.setColumnVisibility((current) => ({
               ...current,
               ...Object.fromEntries(columns.map(({ id, visible }) => [id, visible])),
             }));
+          }}
+          onReset={() => {
+            table.resetColumnOrder(true);
+            table.resetColumnVisibility(true);
           }}
           onClose={() => {
             setSettingsOpen(false);

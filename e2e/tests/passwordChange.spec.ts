@@ -6,6 +6,7 @@ import { createUser } from '../utils/controllers/createUser';
 import { loginBasic } from '../utils/controllers/login';
 import { logout } from '../utils/controllers/logout';
 import { dockerRestart } from '../utils/docker';
+import { getRow, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 test.describe('Test password change', () => {
@@ -39,10 +40,8 @@ test.describe('Test password change', () => {
     await createUser(browser, testUser);
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.users);
-    const userRow = await page
-      .locator('.virtual-row')
-      .filter({ hasText: testUser.username });
-    await userRow.locator('.icon-button').click();
+    const userRow = getRow(getTable(page, 'users-table'), testUser.username);
+    await openRowMenu(userRow);
     await page.getByTestId('change-password').click();
     await page.getByTestId('field-password').fill(newPassword);
     await page.getByTestId('submit-password-change').click();

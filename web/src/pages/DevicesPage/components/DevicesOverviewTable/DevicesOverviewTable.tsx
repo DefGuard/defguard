@@ -1,9 +1,4 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import type {
-  ColumnFiltersState,
-  RowSelectionState,
-  SortingState,
-} from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../../../paraglide/messages';
 import api from '../../../../shared/api/api';
@@ -25,7 +20,10 @@ import {
 } from '../../../../shared/api/types';
 import type { SelectionOption } from '../../../../shared/components/SelectionSection/type';
 import { PolicyOsVariant } from '../../../../shared/components/SystemSelector/types';
-import { TableSkeleton } from '../../../../shared/components/skeleton/TableSkeleton/TableSkeleton';
+import { useTableLayout } from '../../../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../../../shared/components/table/TableLayout/TableLayout';
+import type { TableColumnFiltersState } from '../../../../shared/components/table/types';
 import { AppText } from '../../../../shared/defguard-ui/components/AppText/AppText';
 import { Badge } from '../../../../shared/defguard-ui/components/Badge/Badge';
 import {
@@ -33,15 +31,10 @@ import {
   type BadgeVariantValue,
 } from '../../../../shared/defguard-ui/components/Badge/types';
 import { ButtonMenu } from '../../../../shared/defguard-ui/components/ButtonMenu/MenuButton';
-import { EmptyStateFlexible } from '../../../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { Icon } from '../../../../shared/defguard-ui/components/Icon';
-import { Search } from '../../../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableTop } from '../../../../shared/defguard-ui/components/table/TableTop/TableTop';
 import { createDgColumnHelper } from '../../../../shared/defguard-ui/components/table/tableFeatures';
 import { TextStyle, ThemeVariable } from '../../../../shared/defguard-ui/types';
 import { isPresent } from '../../../../shared/defguard-ui/utils/isPresent';
@@ -113,15 +106,17 @@ const ConnectionFilter = {
 
 type ConnectionFilterValue = (typeof ConnectionFilter)[keyof typeof ConnectionFilter];
 
-const getFilterValues = <T,>(columnFilters: ColumnFiltersState, columnId: string) => {
+const getFilterValues = <T,>(
+  columnFilters: TableColumnFiltersState,
+  columnId: string,
+) => {
   const value = columnFilters.find((filter) => filter.id === columnId)?.value;
   return Array.isArray(value) && value.length > 0 ? (value as T[]) : undefined;
 };
 
 export const DevicesOverviewTable = () => {
-  const [search, setSearch] = useState('');
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }]);
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const { search, sorting, columnFilters } = tableState;
   const isEnterprise = useEnterpriseTier();
 
   const requestParams = useMemo((): DeviceOverviewListParams => {
@@ -171,31 +166,7 @@ export const DevicesOverviewTable = () => {
     [devices, selectedDeviceId],
   );
 
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  const selectedDevices = useMemo(
-    () => devices.filter((device) => rowSelection[String(device.id)]),
-    [devices, rowSelection],
-  );
   const { getMenuItems, getRowMenuItems } = useDeviceActions();
-  const bulkMenuItems = useMemo(
-    () =>
-      getMenuItems({
-        devices: selectedDevices,
-        testIdPrefix: 'devices-bulk',
-        onSuccess: () => setRowSelection({}),
-      }),
-    [getMenuItems, selectedDevices],
-  );
-
-  const tableFilterMessages = useMemo(
-    () => ({
-      searchPlaceholder: m.controls_search(),
-      clearButton: m.controls_reset(),
-      applyButton: m.controls_submit(),
-      emptyState: m.search_empty_common_title(),
-    }),
-    [],
-  );
 
   const filterOptions = useMemo(
     () => ({
@@ -426,6 +397,10 @@ export const DevicesOverviewTable = () => {
           enableSorting: false,
           size: tableEditColumnSize,
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => (
             <TableEditCell
               testId="device-edit"
@@ -437,75 +412,49 @@ export const DevicesOverviewTable = () => {
     [getRowMenuItems, usersDisplay, filterOptions, isEnterprise],
   );
 
-  const table = useDgTable({
-    state: {
-      rowSelection,
-      sorting,
-      columnFilters,
-    },
-    meta: {
-      filterMessages: tableFilterMessages,
-    },
+  const layout = useTableLayout({
     data: devices,
     columns,
+    state: tableState,
+    serverSide: true,
+    search: { placeholder: m.devices_search_placeholder() },
+    rowSelection: true,
     getRowId: (row) => String(row.id),
-    enableRowSelection: true,
-    onRowSelectionChange: setRowSelection,
-    columnResizeMode: 'onChange',
-    enableSorting: true,
-    enableSortingRemoval: false,
-    manualSorting: true,
-    onSortingChange: setSorting,
-    manualFiltering: true,
-    onColumnFiltersChange: setColumnFilters,
   });
-
-  if (isLoading) return <TableSkeleton />;
-
-  const isEmpty =
-    devices.length === 0 && search.length === 0 && columnFilters.length === 0;
-  if (isEmpty)
-    return (
-      <EmptyStateFlexible
-        icon="devices"
-        title={m.devices_empty_title()}
-        subtitle={m.devices_empty_subtitle()}
-      />
-    );
+  const { getSelectedRows, resetSelection } = layout;
+  const selectedDevices = getSelectedRows();
+  const bulkMenuItems = getMenuItems({
+    devices: selectedDevices,
+    testIdPrefix: 'devices-bulk',
+    onSuccess: resetSelection,
+  });
 
   return (
     <>
-      <TableTop text={m.devices_table_title()}>
-        {selectedDevices.length > 0 && (
-          <ButtonMenu
-            variant="outlined"
-            text={m.devices_bulk_actions()}
-            iconRight="arrow-small"
-            iconRightRotation="down"
-            placement="bottom-start"
-            testId="devices-bulk-actions"
-            menuItems={bulkMenuItems}
-          />
-        )}
-        <Search
-          placeholder={m.devices_search_placeholder()}
-          initialValue={search}
-          onChange={setSearch}
-        />
-      </TableTop>
-      <TableBody
-        table={table}
-        hasNextPage={hasNextPage}
-        loadingNextPage={isFetchingNextPage}
-        onNextPage={fetchNextPage}
+      <TableLayout
+        layout={layout}
+        title={m.devices_table_title()}
+        loading={isLoading}
+        testId="devices-table"
+        bodyProps={{
+          hasNextPage,
+          loadingNextPage: isFetchingNextPage,
+          onNextPage: fetchNextPage,
+        }}
+        actions={
+          selectedDevices.length > 0 && (
+            <ButtonMenu
+              variant="outlined"
+              text={m.devices_bulk_actions()}
+              iconRight="arrow-small"
+              iconRightRotation="down"
+              placement="bottom-start"
+              testId="devices-bulk-actions"
+              menuItems={bulkMenuItems}
+            />
+          )
+        }
       />
-      {devices.length === 0 && (
-        <EmptyStateFlexible
-          icon="search"
-          title={m.search_empty_common_title()}
-          subtitle={m.search_empty_common_subtitle()}
-        />
-      )}
       <DeviceDetailsDrawer
         device={selectedDevice}
         onClose={() => setSelectedDeviceId(null)}

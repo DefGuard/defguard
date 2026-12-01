@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { m } from '../../../../paraglide/messages';
 import api from '../../../../shared/api/api';
 import type {
@@ -7,16 +7,15 @@ import type {
   NetworkLocation,
   User,
 } from '../../../../shared/api/types';
+import { useTableLayout } from '../../../../shared/components/table/hooks/useTableLayout';
+import { TableLayout } from '../../../../shared/components/table/TableLayout/TableLayout';
+import { matchesSearch } from '../../../../shared/components/table/utils/matchesSearch';
 import { Badge } from '../../../../shared/defguard-ui/components/Badge/Badge';
-import { Button } from '../../../../shared/defguard-ui/components/Button/Button';
+import type { ButtonProps } from '../../../../shared/defguard-ui/components/Button/types';
 import type { MenuItemProps } from '../../../../shared/defguard-ui/components/Menu/types';
-import { Search } from '../../../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableTop } from '../../../../shared/defguard-ui/components/table/TableTop/TableTop';
 import { createDgColumnHelper } from '../../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { openModal } from '../../../../shared/hooks/modalControls/modalsSubjects';
@@ -33,22 +32,15 @@ type RowData = GroupInfo;
 
 const columnHelper = createDgColumnHelper<RowData>();
 
+const searchGroup = (group: RowData, query: string) => matchesSearch(query, group.name);
+
 export const GroupsTable = ({
   groups,
   groupClientTrafficPolicies,
   locations,
   users,
 }: Props) => {
-  const [search, setSearch] = useState('');
   const reservedNames = useMemo(() => groups.map((g) => g.name), [groups]);
-
-  const transformedData = useMemo(() => {
-    let data = groups;
-    if (search.length) {
-      data = data.filter((g) => g.name.toLowerCase().includes(search.toLowerCase()));
-    }
-    return data;
-  }, [groups, search]);
 
   const columns = useMemo(
     () =>
@@ -128,6 +120,10 @@ export const GroupsTable = ({
           size: tableEditColumnSize,
           header: '',
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const rowData = info.row.original;
             const menuItems: MenuItemProps[] = [
@@ -191,35 +187,34 @@ export const GroupsTable = ({
     [groupClientTrafficPolicies, locations, reservedNames, users],
   );
 
-  const table = useDgTable({
+  const addButtonProps = useMemo(
+    (): ButtonProps => ({
+      iconLeft: 'add-user',
+      text: m.groups_add(),
+      testId: 'add-new-group',
+      onClick: () => {
+        openModal(ModalName.CreateEditGroup, {
+          reservedNames,
+          users,
+        });
+      },
+    }),
+    [reservedNames, users],
+  );
+
+  const layout = useTableLayout({
+    data: groups,
     columns,
-    data: transformedData,
-    enableSorting: true,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
+    search: { placeholder: m.groups_search_placeholder() },
+    searchFn: searchGroup,
   });
 
   return (
-    <>
-      <TableTop text={m.groups_table_title()}>
-        <Search
-          initialValue={search}
-          onChange={setSearch}
-          placeholder={m.groups_search_placeholder()}
-        />
-        <Button
-          iconLeft="add-user"
-          text={m.groups_add()}
-          testId="add-new-group"
-          onClick={() => {
-            openModal(ModalName.CreateEditGroup, {
-              reservedNames,
-              users,
-            });
-          }}
-        />
-      </TableTop>
-      <TableBody table={table} />
-    </>
+    <TableLayout
+      layout={layout}
+      title={m.groups_table_title()}
+      primaryAction={addButtonProps}
+      testId="groups-table"
+    />
   );
 };

@@ -946,6 +946,7 @@ export const UsersTable = () => {
     <TableLayout
       layout={layout}
       title={m.users_header_title()}
+      testId="users-table"
       loading={isLoading}
       primaryAction={addButtonProps}
       actions={

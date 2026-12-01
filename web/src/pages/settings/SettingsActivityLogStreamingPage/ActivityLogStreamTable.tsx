@@ -2,10 +2,11 @@ import { useMemo } from 'react';
 import { m } from '../../../paraglide/messages';
 import api from '../../../shared/api/api';
 import type { ActivityLogStream } from '../../../shared/api/types';
+import { useTableLayout } from '../../../shared/components/table/hooks/useTableLayout';
+import { TableLayout } from '../../../shared/components/table/TableLayout/TableLayout';
+import type { ButtonProps } from '../../../shared/defguard-ui/components/Button/types';
 import type { MenuItemsGroup } from '../../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { createDgColumnHelper } from '../../../shared/defguard-ui/components/table/tableFeatures';
@@ -19,9 +20,15 @@ const columnHelper = createDgColumnHelper<RowData>();
 
 type Props = {
   data: RowData[];
+  loading: boolean;
+  primaryAction: ButtonProps;
 };
 
-export const ActivityLogStreamTable = ({ data: rowData }: Props) => {
+export const ActivityLogStreamTable = ({
+  data: rowData,
+  loading,
+  primaryAction,
+}: Props) => {
   const columns = useMemo(
     () =>
       columnHelper.columns([
@@ -58,6 +65,10 @@ export const ActivityLogStreamTable = ({ data: rowData }: Props) => {
           header: '',
           enableSorting: false,
           size: tableEditColumnSize,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const row = info.row.original;
             const menuItems: MenuItemsGroup[] = [
@@ -103,12 +114,15 @@ export const ActivityLogStreamTable = ({ data: rowData }: Props) => {
     [],
   );
 
-  const table = useDgTable({
-    columns,
-    data: rowData,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
-  });
+  const layout = useTableLayout({ data: rowData, columns, disableSettings: true });
 
-  return <TableBody table={table} />;
+  return (
+    <TableLayout
+      layout={layout}
+      title={m.settings_activity_log_streaming_table_title()}
+      primaryAction={primaryAction}
+      loading={loading}
+      testId="activity-log-streams-table"
+    />
+  );
 };

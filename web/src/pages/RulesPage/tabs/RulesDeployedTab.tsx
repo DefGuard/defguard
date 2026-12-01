@@ -6,7 +6,6 @@ import { AclListTab } from '../../../shared/aclTabs';
 import { AclStatus } from '../../../shared/api/types';
 import { TableSkeleton } from '../../../shared/components/skeleton/TableSkeleton/TableSkeleton';
 import type { ButtonProps } from '../../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { isPresent } from '../../../shared/defguard-ui/utils/isPresent';
 import { getRulesQueryOptions } from '../../../shared/query';
 import { canUseBusinessFeature, licenseActionCheck } from '../../../shared/utils/license';
@@ -18,8 +17,6 @@ export const RulesDeployedTab = () => {
     ...getRulesQueryOptions,
     select: (rules) => rules.filter((rule) => rule.state === AclStatus.Applied),
   });
-
-  const isEmpty = rules.length === 0;
 
   const navigate = useNavigate();
 
@@ -49,17 +46,8 @@ export const RulesDeployedTab = () => {
 
   return (
     <>
-      {isEmpty && (
-        <EmptyStateFlexible
-          icon="rules"
-          title={m.acl_rules_empty_deployed_title()}
-          subtitle={m.acl_rules_empty_deployed_subtitle()}
-          primaryAction={buttonProps}
-        />
-      )}
-      {!isEmpty && loading && <TableSkeleton />}
-      {!isEmpty &&
-        !loading &&
+      {loading && <TableSkeleton />}
+      {!loading &&
         isPresent(aliases) &&
         isPresent(destinations) &&
         isPresent(locations) &&

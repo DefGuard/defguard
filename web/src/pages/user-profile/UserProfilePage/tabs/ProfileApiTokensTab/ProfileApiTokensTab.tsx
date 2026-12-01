@@ -1,13 +1,9 @@
 import { m } from '../../../../../paraglide/messages';
 import { LayoutGrid } from '../../../../../shared/components/LayoutGrid/LayoutGrid';
-import { Button } from '../../../../../shared/defguard-ui/components/Button/Button';
 import { EmptyStateFlexible } from '../../../../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
-import { SizedBox } from '../../../../../shared/defguard-ui/components/SizedBox/SizedBox';
 import { Snackbar } from '../../../../../shared/defguard-ui/providers/snackbar/snackbar';
-import { ThemeSpacing } from '../../../../../shared/defguard-ui/types';
 import { openModal } from '../../../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../../../shared/hooks/modalControls/modalTypes';
-import { ProfileTabHeader } from '../../components/ProfileTabHeader/ProfileTabHeader';
 import { useUserProfile } from '../../hooks/useUserProfilePage';
 import { ApiTokensTabAvailability, type ApiTokensTabAvailabilityValue } from '../types';
 import { ProfileApiTokensTable } from './components/ProfileApiTokensTable/ProfileApiTokensTable';
@@ -46,7 +42,6 @@ export const ProfileApiTokensTab = ({ availability, isLoading }: Props) => {
 const AvailableProfileApiTokensTab = () => {
   const username = useUserProfile((s) => s.user.username);
   const isUserActive = useUserProfile((s) => s.user.is_active);
-  const apiTokens = useUserProfile((s) => s.apiTokens);
 
   const handleAddApiToken = () => {
     if (!isUserActive) {
@@ -61,11 +56,8 @@ const AvailableProfileApiTokensTab = () => {
 
   return (
     <>
-      {apiTokens.length === 0 && (
-        <EmptyStateFlexible
-          icon="api-token"
-          title={m.profile_api_tokens_empty_title()}
-          subtitle={m.profile_api_tokens_empty_subtitle()}
+      <LayoutGrid id="profile-api-tokens-tab">
+        <ProfileApiTokensTable
           primaryAction={{
             iconLeft: 'add-token',
             testId: 'add-token',
@@ -73,20 +65,7 @@ const AvailableProfileApiTokensTab = () => {
             onClick: handleAddApiToken,
           }}
         />
-      )}
-      {apiTokens.length > 0 && (
-        <LayoutGrid>
-          <SizedBox height={ThemeSpacing.Xl3} />
-          <ProfileTabHeader title={m.profile_api_tokens_title()}>
-            <Button
-              text={m.profile_api_tokens_add()}
-              iconLeft="add-token"
-              onClick={handleAddApiToken}
-            />
-          </ProfileTabHeader>
-          <ProfileApiTokensTable />
-        </LayoutGrid>
-      )}
+      </LayoutGrid>
       <AddApiTokenModal />
       <RenameApiTokenModal />
     </>

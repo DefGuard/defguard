@@ -1,23 +1,20 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
 import { type EdgeInfo, LicenseFeature } from '../../shared/api/types';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
+import { matchesSearch } from '../../shared/components/table/utils/matchesSearch';
 import { Badge } from '../../shared/defguard-ui/components/Badge/Badge';
-import { Button } from '../../shared/defguard-ui/components/Button/Button';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
-import { EmptyState } from '../../shared/defguard-ui/components/EmptyState/EmptyState';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import type { MenuItemsGroup } from '../../shared/defguard-ui/components/Menu/types';
-import { Search } from '../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
 import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
@@ -28,6 +25,9 @@ import { displayDate } from '../../shared/utils/displayDate';
 import { canUseEnterpriseFeature, licenseActionCheck } from '../../shared/utils/license';
 
 type RowData = EdgeInfo;
+
+const searchEdge = (edge: RowData, query: string) =>
+  matchesSearch(query, edge.name, edge.modified_by);
 
 const columnHelper = createDgColumnHelper<RowData>();
 
@@ -100,21 +100,7 @@ export const EdgesTable = () => {
     [navigate, edges.length, licenseInfo],
   );
 
-  const [search, setSearch] = useState('');
-
-  const transformedData = useMemo(() => {
-    let data = edges;
-    if (search.length) {
-      const query = search.toLowerCase();
-      data = data.filter(
-        (edge) =>
-          edge.name.toLowerCase().includes(query) ||
-          edge.modified_by.toLowerCase().includes(query),
-      );
-    }
-
-    return data;
-  }, [edges, search.length, search.toLowerCase, search]);
+  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
 
   const columns = useMemo(
     () =>
@@ -194,6 +180,10 @@ export const EdgesTable = () => {
           id: 'edit',
           size: tableEditColumnSize,
           header: '',
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           enableSorting: false,
           enableResizing: false,
           cell: (info) => {
@@ -256,48 +246,20 @@ export const EdgesTable = () => {
     [navigate, toggleEdge],
   );
 
-  const table = useDgTable({
-    initialState: {
-      sorting: [
-        {
-          id: 'name',
-          desc: false,
-        },
-      ],
-    },
+  const layout = useTableLayout({
+    data: edges,
     columns,
-    data: transformedData,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
+    state: tableState,
+    search: { placeholder: m.edges_search_placeholder() },
+    searchFn: searchEdge,
   });
 
-  if (edges.length === 0)
-    return (
-      <EmptyStateFlexible
-        title={m.edges_empty_title()}
-        subtitle={m.edges_empty_subtitle()}
-        primaryAction={addButtonProps}
-      />
-    );
-
   return (
-    <>
-      <TableTop text={m.edges_header_title()}>
-        <Search
-          placeholder={m.edges_search_placeholder()}
-          initialValue={search}
-          onChange={setSearch}
-        />
-        <Button {...addButtonProps} />
-      </TableTop>
-      {edges.length === 0 && search.length > 0 && (
-        <EmptyState
-          icon="search"
-          title={m.search_empty_common_title()}
-          subtitle={m.search_empty_common_subtitle()}
-        />
-      )}
-      {edges.length > 0 && <TableBody table={table} />}
-    </>
+    <TableLayout
+      layout={layout}
+      title={m.edges_header_title()}
+      primaryAction={addButtonProps}
+      testId="edges-table"
+    />
   );
 };

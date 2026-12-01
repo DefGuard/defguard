@@ -2,9 +2,11 @@ import { useMemo } from 'react';
 import { m } from '../../../../../../../paraglide/messages';
 import api from '../../../../../../../shared/api/api';
 import type { ApiToken } from '../../../../../../../shared/api/types';
+import { useTableLayout } from '../../../../../../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../../../../../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../../../../../../shared/components/table/TableLayout/TableLayout';
+import type { ButtonProps } from '../../../../../../../shared/defguard-ui/components/Button/types';
 import { tableEditColumnSize } from '../../../../../../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../../../../../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { createDgColumnHelper } from '../../../../../../../shared/defguard-ui/components/table/tableFeatures';
@@ -18,7 +20,11 @@ type RowData = ApiToken;
 
 const columnHelper = createDgColumnHelper<RowData>();
 
-export const ProfileApiTokensTable = () => {
+type Props = {
+  primaryAction: ButtonProps;
+};
+
+export const ProfileApiTokensTable = ({ primaryAction }: Props) => {
   const username = useUserProfile((s) => s.user.username);
   const data = useUserProfile((s) => s.apiTokens);
 
@@ -54,6 +60,11 @@ export const ProfileApiTokensTable = () => {
           id: 'edit',
           header: '',
           size: tableEditColumnSize,
+          enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const rowData = info.row.original;
 
@@ -110,15 +121,20 @@ export const ProfileApiTokensTable = () => {
     [username],
   );
 
-  const table = useDgTable({
-    initialState: {
-      sorting: [{ id: 'name', desc: false }],
-    },
+  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const layout = useTableLayout({
+    data,
     columns,
-    data: data,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
+    state: tableState,
+    disableSettings: true,
   });
 
-  return <TableBody table={table} />;
+  return (
+    <TableLayout
+      layout={layout}
+      title={m.profile_api_tokens_title()}
+      primaryAction={primaryAction}
+      testId="profile-api-tokens-table"
+    />
+  );
 };

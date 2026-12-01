@@ -6,6 +6,7 @@ import { loginBasic } from '../utils/controllers/login';
 import { adoptGateway } from '../utils/controllers/vpn/adoptGateway';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart, dockerRestartGateway } from '../utils/docker';
+import { expectEmptyState, getTable } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const testNetwork: NetworkForm = {
@@ -51,10 +52,13 @@ test.describe('VPN overview', () => {
 
     const detailsPage = page.locator('#location-overview-page');
     await expect(detailsPage).toContainText("Connected users' devices");
-    await expect(detailsPage).toContainText('No connected users');
+    await expectEmptyState(getTable(page, 'location-overview-users-table'), 'no-data');
     await detailsPage.locator('.tab', { hasText: 'Network devices' }).click();
     await expect(detailsPage).toContainText('Connected network devices');
-    await expect(detailsPage).toContainText('No connected network devices');
+    await expectEmptyState(
+      getTable(page, 'location-overview-network-devices-table'),
+      'no-data',
+    );
   });
 
   test('Gateway status of a location', async ({ page, browser }) => {

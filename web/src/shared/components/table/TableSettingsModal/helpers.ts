@@ -1,4 +1,4 @@
-import { keyBy } from 'lodash-es';
+import { isEqual, keyBy } from 'lodash-es';
 import { isPresent } from '../../../defguard-ui/utils/isPresent';
 import {
   type TableSettingsColumn,
@@ -36,3 +36,13 @@ export const toggleSettingsColumn = (
     item.id === id ? { ...item, visible: !item.visible } : item,
   );
 };
+
+export const isDefaultSettingsColumns = (
+  columns: TableSettingsColumn[],
+  defaultOrder: string[],
+): boolean =>
+  columns.every(({ visible }) => visible) &&
+  isEqual(
+    columns.map(({ id }) => id),
+    defaultOrder.slice(0, columns.length),
+  );

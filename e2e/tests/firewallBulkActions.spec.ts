@@ -1,4 +1,4 @@
-import { expect, Locator, Page, test } from '@playwright/test';
+import { expect, Page, test } from '@playwright/test';
 
 import { defaultUserAdmin, routes } from '../config';
 import {
@@ -14,14 +14,12 @@ import {
 } from '../utils/api/firewall';
 import { loginBasic } from '../utils/controllers/login';
 import { dockerRestart } from '../utils/docker';
+import { getRow, getTable, openRowMenu, toggleRowSelection } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
-
-const row = (page: Page, name: string): Locator =>
-  page.locator('.virtual-row').filter({ hasText: name });
 
 const select = async (page: Page, ...names: string[]): Promise<void> => {
   for (const name of names) {
-    await row(page, name).locator('.checkbox').click();
+    await toggleRowSelection(getRow(getTable(page), name));
   }
 };
 
@@ -38,7 +36,7 @@ const bulkAction = async (page: Page, area: string, action: string): Promise<voi
 };
 
 const ruleRowAction = async (page: Page, name: string, action: string): Promise<void> => {
-  await row(page, name).locator('.icon-button').click();
+  await openRowMenu(getRow(getTable(page), name));
   await page.locator('.menu').getByText(action, { exact: true }).click();
 };
 
@@ -69,26 +67,26 @@ test.describe('Firewall bulk actions', () => {
 
     await page.goto(routes.base + routes.firewall.rules);
     await page.getByTestId('rules-tab-pending').click();
-    await expect(row(page, 'rule-one')).toBeVisible();
+    await expect(getRow(getTable(page), 'rule-one')).toBeVisible();
 
     await select(page, 'rule-one', 'rule-two');
     await bulkAction(page, 'rules', 'deploy');
     await confirm(page);
 
-    await expect(row(page, 'rule-one')).toHaveCount(0);
-    await expect(row(page, 'rule-two')).toHaveCount(0);
-    await expect(row(page, 'rule-three')).toBeVisible();
+    await expect(getRow(getTable(page), 'rule-one')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'rule-two')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'rule-three')).toBeVisible();
 
     await page.getByTestId('rules-tab-deployed').click();
-    await expect(row(page, 'rule-one')).toContainText('Active');
-    await expect(row(page, 'rule-two')).toContainText('Active');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Active');
+    await expect(getRow(getTable(page), 'rule-two')).toContainText('Active');
 
     await page.getByTestId('rules-tab-pending').click();
     await select(page, 'rule-three');
     await bulkAction(page, 'rules', 'delete');
     await confirm(page);
 
-    await expect(row(page, 'rule-three')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'rule-three')).toHaveCount(0);
     const remaining = await apiGetRules(page);
     expect(remaining.map((rule) => rule.name).sort()).toEqual(['rule-one', 'rule-two']);
   });
@@ -104,26 +102,26 @@ test.describe('Firewall bulk actions', () => {
     await apiApplyRules(page, ids);
 
     await page.goto(routes.base + routes.firewall.rules);
-    await expect(row(page, 'rule-one')).toContainText('Active');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Active');
 
     await select(page, 'rule-one', 'rule-two');
     await bulkAction(page, 'rules', 'disable');
     await confirm(page);
-    await expect(row(page, 'rule-one')).toContainText('Active');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Active');
 
     await page.getByTestId('rules-tab-pending').click();
-    await expect(row(page, 'rule-one')).toContainText('Modified');
-    await expect(row(page, 'rule-two')).toContainText('Modified');
-    await expect(row(page, 'rule-three')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Modified');
+    await expect(getRow(getTable(page), 'rule-two')).toContainText('Modified');
+    await expect(getRow(getTable(page), 'rule-three')).toHaveCount(0);
 
     await select(page, 'rule-one', 'rule-two');
     await bulkAction(page, 'rules', 'deploy');
     await confirm(page);
 
     await page.getByTestId('rules-tab-deployed').click();
-    await expect(row(page, 'rule-one')).toContainText('Disabled');
-    await expect(row(page, 'rule-two')).toContainText('Disabled');
-    await expect(row(page, 'rule-three')).toContainText('Active');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Disabled');
+    await expect(getRow(getTable(page), 'rule-two')).toContainText('Disabled');
+    await expect(getRow(getTable(page), 'rule-three')).toContainText('Active');
 
     await select(page, 'rule-one', 'rule-two');
     await bulkAction(page, 'rules', 'enable');
@@ -135,8 +133,8 @@ test.describe('Firewall bulk actions', () => {
     await confirm(page);
 
     await page.getByTestId('rules-tab-deployed').click();
-    await expect(row(page, 'rule-one')).toContainText('Active');
-    await expect(row(page, 'rule-two')).toContainText('Active');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Active');
+    await expect(getRow(getTable(page), 'rule-two')).toContainText('Active');
   });
 
   test('Disable and enable single deployed rule', async ({ page }) => {
@@ -146,25 +144,25 @@ test.describe('Firewall bulk actions', () => {
     await apiApplyRules(page, [id]);
 
     await page.goto(routes.base + routes.firewall.rules);
-    await expect(row(page, 'rule-one')).toContainText('Active');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Active');
 
     await ruleRowAction(page, 'rule-one', 'Disable');
     await page.getByTestId('rules-tab-pending').click();
-    await expect(row(page, 'rule-one')).toContainText('Modified');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Modified');
     await ruleRowAction(page, 'rule-one', 'Deploy');
-    await expect(row(page, 'rule-one')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'rule-one')).toHaveCount(0);
 
     await page.getByTestId('rules-tab-deployed').click();
-    await expect(row(page, 'rule-one')).toContainText('Disabled');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Disabled');
 
     await ruleRowAction(page, 'rule-one', 'Enable');
     await page.getByTestId('rules-tab-pending').click();
-    await expect(row(page, 'rule-one')).toContainText('Modified');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Modified');
     await ruleRowAction(page, 'rule-one', 'Deploy');
-    await expect(row(page, 'rule-one')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'rule-one')).toHaveCount(0);
 
     await page.getByTestId('rules-tab-deployed').click();
-    await expect(row(page, 'rule-one')).toContainText('Active');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Active');
   });
 
   test('Bulk disable warns when every selected rule is already disabled', async ({
@@ -176,7 +174,7 @@ test.describe('Firewall bulk actions', () => {
     await apiApplyRules(page, [id]);
 
     await page.goto(routes.base + routes.firewall.rules);
-    await expect(row(page, 'rule-one')).toContainText('Disabled');
+    await expect(getRow(getTable(page), 'rule-one')).toContainText('Disabled');
 
     await select(page, 'rule-one');
     await bulkAction(page, 'rules', 'disable');
@@ -195,15 +193,15 @@ test.describe('Firewall bulk actions', () => {
     await apiCreateAlias(page, 'alias-three');
 
     await page.goto(routes.base + routes.firewall.aliases);
-    await expect(row(page, 'alias-one')).toBeVisible();
+    await expect(getRow(getTable(page), 'alias-one')).toBeVisible();
 
     await select(page, 'alias-one', 'alias-two');
     await bulkAction(page, 'aliases', 'delete');
     await confirm(page);
 
-    await expect(row(page, 'alias-one')).toHaveCount(0);
-    await expect(row(page, 'alias-two')).toHaveCount(0);
-    await expect(row(page, 'alias-three')).toBeVisible();
+    await expect(getRow(getTable(page), 'alias-one')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'alias-two')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'alias-three')).toBeVisible();
 
     const remaining = await apiGetAliases(page);
     expect(remaining.map((alias) => alias.name)).toEqual(['alias-three']);
@@ -217,14 +215,14 @@ test.describe('Firewall bulk actions', () => {
     await apiCreateRule(page, 'rule-one', { aliases: [usedId] });
 
     await page.goto(routes.base + routes.firewall.aliases);
-    await expect(row(page, 'alias-used')).toBeVisible();
+    await expect(getRow(getTable(page), 'alias-used')).toBeVisible();
 
     await select(page, 'alias-used', 'alias-free');
     await bulkAction(page, 'aliases', 'delete');
     await confirm(page);
 
-    await expect(row(page, 'alias-free')).toHaveCount(0);
-    await expect(row(page, 'alias-used')).toBeVisible();
+    await expect(getRow(getTable(page), 'alias-free')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'alias-used')).toBeVisible();
 
     await select(page, 'alias-used');
     await bulkAction(page, 'aliases', 'delete');
@@ -242,11 +240,11 @@ test.describe('Firewall bulk actions', () => {
     await apiCreateRule(page, 'rule-one', { aliases: [usedId] });
 
     await page.goto(routes.base + routes.firewall.aliases);
-    await row(page, 'alias-used').getByTestId('alias-row-menu').click();
+    await getRow(getTable(page), 'alias-used').getByTestId('alias-row-menu').click();
     await page.getByTestId('alias-row-delete').click();
     await expectDeletionBlocked(page, 'rule-one');
 
-    await expect(row(page, 'alias-used')).toBeVisible();
+    await expect(getRow(getTable(page), 'alias-used')).toBeVisible();
     const remaining = await apiGetAliases(page);
     expect(remaining.map((alias) => alias.name)).toEqual(['alias-used']);
   });
@@ -261,16 +259,16 @@ test.describe('Firewall bulk actions', () => {
 
     await page.goto(routes.base + routes.firewall.aliases);
     await page.getByTestId('aliases-tab-pending').click();
-    await expect(row(page, 'alias-one-edited')).toBeVisible();
+    await expect(getRow(getTable(page), 'alias-one-edited')).toBeVisible();
 
     await select(page, 'alias-one-edited', 'alias-two-edited');
     await bulkAction(page, 'aliases', 'deploy');
     await confirm(page);
 
-    await expect(row(page, 'alias-one-edited')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'alias-one-edited')).toHaveCount(0);
     await page.getByTestId('aliases-tab-deployed').click();
-    await expect(row(page, 'alias-one-edited')).toBeVisible();
-    await expect(row(page, 'alias-two-edited')).toBeVisible();
+    await expect(getRow(getTable(page), 'alias-one-edited')).toBeVisible();
+    await expect(getRow(getTable(page), 'alias-two-edited')).toBeVisible();
 
     const remaining = await apiGetAliases(page);
     expect(remaining.every((alias) => alias.state === 'Applied')).toBe(true);
@@ -284,15 +282,15 @@ test.describe('Firewall bulk actions', () => {
     await apiCreateDestination(page, 'destination-three');
 
     await page.goto(routes.base + routes.firewall.destinations);
-    await expect(row(page, 'destination-one')).toBeVisible();
+    await expect(getRow(getTable(page), 'destination-one')).toBeVisible();
 
     await select(page, 'destination-one', 'destination-two');
     await bulkAction(page, 'destinations', 'delete');
     await confirm(page);
 
-    await expect(row(page, 'destination-one')).toHaveCount(0);
-    await expect(row(page, 'destination-two')).toHaveCount(0);
-    await expect(row(page, 'destination-three')).toBeVisible();
+    await expect(getRow(getTable(page), 'destination-one')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'destination-two')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'destination-three')).toBeVisible();
 
     const remaining = await apiGetDestinations(page);
     expect(remaining.map((destination) => destination.name)).toEqual([
@@ -311,14 +309,14 @@ test.describe('Firewall bulk actions', () => {
     });
 
     await page.goto(routes.base + routes.firewall.destinations);
-    await expect(row(page, 'destination-used')).toBeVisible();
+    await expect(getRow(getTable(page), 'destination-used')).toBeVisible();
 
     await select(page, 'destination-used', 'destination-free');
     await bulkAction(page, 'destinations', 'delete');
     await confirm(page);
 
-    await expect(row(page, 'destination-free')).toHaveCount(0);
-    await expect(row(page, 'destination-used')).toBeVisible();
+    await expect(getRow(getTable(page), 'destination-free')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'destination-used')).toBeVisible();
 
     await select(page, 'destination-used');
     await bulkAction(page, 'destinations', 'delete');
@@ -341,11 +339,13 @@ test.describe('Firewall bulk actions', () => {
     });
 
     await page.goto(routes.base + routes.firewall.destinations);
-    await row(page, 'destination-used').getByTestId('destination-row-menu').click();
+    await getRow(getTable(page), 'destination-used')
+      .getByTestId('destination-row-menu')
+      .click();
     await page.getByTestId('destination-row-delete').click();
     await expectDeletionBlocked(page, 'rule-one');
 
-    await expect(row(page, 'destination-used')).toBeVisible();
+    await expect(getRow(getTable(page), 'destination-used')).toBeVisible();
     const remaining = await apiGetDestinations(page);
     expect(remaining.map((destination) => destination.name)).toEqual([
       'destination-used',
@@ -362,16 +362,16 @@ test.describe('Firewall bulk actions', () => {
 
     await page.goto(routes.base + routes.firewall.destinations);
     await page.getByTestId('destinations-tab-pending').click();
-    await expect(row(page, 'destination-one-edited')).toBeVisible();
+    await expect(getRow(getTable(page), 'destination-one-edited')).toBeVisible();
 
     await select(page, 'destination-one-edited', 'destination-two-edited');
     await bulkAction(page, 'destinations', 'deploy');
     await confirm(page);
 
-    await expect(row(page, 'destination-one-edited')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'destination-one-edited')).toHaveCount(0);
     await page.getByTestId('destinations-tab-deployed').click();
-    await expect(row(page, 'destination-one-edited')).toBeVisible();
-    await expect(row(page, 'destination-two-edited')).toBeVisible();
+    await expect(getRow(getTable(page), 'destination-one-edited')).toBeVisible();
+    await expect(getRow(getTable(page), 'destination-two-edited')).toBeVisible();
 
     const remaining = await apiGetDestinations(page);
     expect(remaining.every((destination) => destination.state === 'Applied')).toBe(true);

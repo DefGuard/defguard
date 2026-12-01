@@ -9,8 +9,6 @@ import api from '../../shared/api/api';
 import type { ActivityLogEvent, ActivityLogSortKey } from '../../shared/api/types';
 import { Page } from '../../shared/components/Page/Page';
 import { useTableState } from '../../shared/components/table/hooks/useTableState';
-import { SizedBox } from '../../shared/defguard-ui/components/SizedBox/SizedBox';
-import { ThemeSpacing } from '../../shared/defguard-ui/types';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { TablePageLayout } from '../../shared/layout/TablePageLayout/TablePageLayout';
 import { getLocationsQueryOptions } from '../../shared/query';
@@ -75,7 +73,6 @@ export const ActivityLogPage = () => {
 
   return (
     <Page id="activity-log-page" title={m.cmp_nav_item_activity_log()}>
-      <SizedBox height={ThemeSpacing.Xl3} />
       <TablePageLayout>
         <ActivityLogTable
           data={flatData ?? []}

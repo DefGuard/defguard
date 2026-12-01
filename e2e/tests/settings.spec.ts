@@ -18,6 +18,14 @@ import {
 } from '../utils/controllers/settings';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart } from '../utils/docker';
+import {
+  expectEmptyState,
+  getCell,
+  getRow,
+  getRows,
+  getTable,
+  openRowMenu,
+} from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const testNetwork: NetworkForm = {
@@ -223,9 +231,7 @@ test.describe('Settings', () => {
         await waitForBase(page);
         await loginBasic(page, defaultUserAdmin);
         await page.goto(routes.base + routes.settings.activityStreaming);
-        await expect(
-          page.getByText("You don't have any activity log upstreams."),
-        ).toBeVisible();
+        await expectEmptyState(getTable(page, 'activity-log-streams-table'), 'no-data');
 
         await page.getByTestId('add-activity-stream').click();
         await page.getByTestId(`add-${type.toLowerCase()}`).click();
@@ -234,15 +240,15 @@ test.describe('Settings', () => {
         await page.getByTestId('field-username').fill('stream-user');
         await page.getByTestId('field-password').fill('stream-password');
         await page.getByTestId('add-destination-submit').click();
-        const rows = page.locator('.virtual-row');
+        const table = getTable(page, 'activity-log-streams-table');
+        const rows = getRows(table);
         await expect(rows.filter({ hasText: name })).toBeVisible();
 
         await page.reload();
         await expect(rows).toHaveCount(1);
-        const cells = rows.first().locator('.table-cell');
-        await expect(cells.nth(0)).toHaveText(name);
-        await expect(cells.nth(1)).toHaveText(type);
-        await rows.first().locator('.icon-button').click();
+        await expect(await getCell(table, rows.first(), 'Name')).toHaveText(name);
+        await expect(await getCell(table, rows.first(), 'Destination')).toHaveText(type);
+        await openRowMenu(rows.first());
         await page.locator('.menu').getByText('Edit', { exact: true }).click();
         await expect(page.getByTestId('field-name')).toHaveValue(name);
         await expect(page.getByTestId('field-url')).toHaveValue(url);
@@ -263,8 +269,9 @@ test.describe('Settings', () => {
       await loginBasic(page, defaultUserAdmin);
       await page.goto(routes.base + routes.settings.activityStreaming);
 
-      const row = page.locator('.virtual-row');
-      await row.filter({ hasText: stream.name }).locator('.icon-button').click();
+      const table = getTable(page, 'activity-log-streams-table');
+      const row = getRows(table);
+      await openRowMenu(row.filter({ hasText: stream.name }));
       await page.locator('.menu').getByText('Edit', { exact: true }).click();
       await page.getByTestId('field-name').fill(newName);
       await page.getByTestId('field-url').fill(newUrl);
@@ -273,8 +280,8 @@ test.describe('Settings', () => {
 
       await page.reload();
       await expect(row).toHaveCount(1);
-      await expect(row.first().locator('.table-cell').first()).toHaveText(newName);
-      await row.first().locator('.icon-button').click();
+      await expect(await getCell(table, row.first(), 'Name')).toHaveText(newName);
+      await openRowMenu(row.first());
       await page.locator('.menu').getByText('Edit', { exact: true }).click();
       await expect(page.getByTestId('field-url')).toHaveValue(newUrl);
     });
@@ -290,11 +297,9 @@ test.describe('Settings', () => {
       await loginBasic(page, defaultUserAdmin);
       await page.goto(routes.base + routes.settings.activityStreaming);
 
-      await page
-        .locator('.virtual-row')
-        .filter({ hasText: stream.name })
-        .locator('.icon-button')
-        .click();
+      await openRowMenu(
+        getRow(getTable(page, 'activity-log-streams-table'), stream.name),
+      );
       await page.locator('.menu').getByText('Delete', { exact: true }).click();
       const modal = page.locator('#action-modal');
       await expect(modal).toContainText('Delete destination confirmation');
@@ -302,9 +307,7 @@ test.describe('Settings', () => {
       await expect(page.getByText('Log stream destination deleted')).toBeVisible();
 
       await page.reload();
-      await expect(
-        page.getByText("You don't have any activity log upstreams."),
-      ).toBeVisible();
+      await expectEmptyState(getTable(page, 'activity-log-streams-table'), 'no-data');
     });
 
     test('Edit license key', async ({ page }) => {

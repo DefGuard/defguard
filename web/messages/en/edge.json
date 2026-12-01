@@ -23,8 +23,6 @@
   "edges_col_modified_by": "Modified by",
   "edges_col_status": "Status",
   "edges_row_menu_edit": "Edit",
-  "edges_empty_title": "No Edge Components added yet.",
-  "edges_empty_subtitle": "Add Edge Components by clicking the button below.",
   "edges_search_placeholder": "Search",
   "edge_delete_success": "Edge Component deleted",
   "edge_delete_failed": "Failed to delete Edge Component",

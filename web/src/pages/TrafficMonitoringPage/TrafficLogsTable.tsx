@@ -1,5 +1,4 @@
 import './style.scss';
-import type { ColumnFiltersState, OnChangeFn, SortingState } from '@tanstack/react-table';
 import clsx from 'clsx';
 import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
@@ -15,16 +14,12 @@ import {
 } from '../../shared/api/types';
 import type { SelectionOption } from '../../shared/components/SelectionSection/type';
 import { TransferText } from '../../shared/components/TransferText/TransferText';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import type { TableLayoutState } from '../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
 import { Badge } from '../../shared/defguard-ui/components/Badge/Badge';
-import { DateInput } from '../../shared/defguard-ui/components/DateInput/DateInput';
-import type { DateRange } from '../../shared/defguard-ui/components/DateInput/types';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { Icon } from '../../shared/defguard-ui/components/Icon';
-import { Search } from '../../shared/defguard-ui/components/Search/Search';
-import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
-import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
 import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { displayDate } from '../../shared/utils/displayDate';
@@ -110,46 +105,24 @@ const TransferCell = ({
 
 interface Props {
   data: RowData[];
+  loading: boolean;
   hasNextPage: boolean;
   loadingNextPage: boolean;
   onNextPage: () => void;
-  search: string;
-  onSearchChange: (val: string) => void;
-  sortingState: SortingState;
-  onSortingChange: OnChangeFn<SortingState>;
-  columnFilters: ColumnFiltersState;
-  onColumnFiltersChange: OnChangeFn<ColumnFiltersState>;
+  tableState: TableLayoutState;
   filterOptions: ConnectionEventFilterOptions | undefined;
-  dateRange: DateRange | null;
-  onDateRangeChange: (value: DateRange | null) => void;
 }
 
 /** Column IDs of filterable columns match the API filter parameter names. */
 export const TrafficLogsTable = ({
   data,
+  loading,
   loadingNextPage,
   hasNextPage,
   onNextPage,
-  search,
-  onSearchChange,
-  sortingState,
-  onSortingChange,
-  columnFilters,
-  onColumnFiltersChange,
+  tableState,
   filterOptions,
-  dateRange,
-  onDateRangeChange,
 }: Props) => {
-  const tableFilterMessages = useMemo(
-    () => ({
-      searchPlaceholder: m.controls_search(),
-      clearButton: m.controls_reset(),
-      applyButton: m.controls_submit(),
-      emptyState: m.search_empty_common_title(),
-    }),
-    [],
-  );
-
   const columns = useMemo(
     () =>
       columnHelper.columns([
@@ -288,8 +261,13 @@ export const TrafficLogsTable = ({
         }),
         columnHelper.display({
           id: 'fill',
+          header: '',
           size: 40,
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: () => (
             <TableCell flex>
               <span></span>
@@ -300,79 +278,22 @@ export const TrafficLogsTable = ({
     [filterOptions],
   );
 
-  const table = useDgTable({
-    state: {
-      sorting: sortingState,
-      columnFilters,
-    },
+  const layout = useTableLayout({
     data,
     columns,
-    columnResizeMode: 'onChange',
-    enableRowSelection: false,
-    enableExpanding: false,
-    // Only columns that explicitly opt in can be sorted or filtered.
-    enableSorting: true,
-    manualSorting: true,
-    enableSortingRemoval: false,
-    onSortingChange,
-    manualFiltering: true,
-    onColumnFiltersChange,
-    defaultColumn: {
-      enableSorting: false,
-      enableColumnFilter: false,
-    },
-    meta: {
-      filterMessages: tableFilterMessages,
-    },
+    state: tableState,
+    serverSide: true,
+    search: true,
+    dateRange: true,
   });
 
-  const isFiltered =
-    search.trim() !== '' ||
-    isPresent(dateRange) ||
-    columnFilters.some(({ value }) => Array.isArray(value) && value.length > 0);
-
   return (
-    <>
-      <TableTop text={m.traffic_table_title()}>
-        <Search
-          placeholder={m.controls_search()}
-          initialValue={search}
-          onChange={onSearchChange}
-        />
-        <DateInput
-          placeholder={m.traffic_date_range_placeholder()}
-          testId="traffic-date-input"
-          labels={{
-            start: m.activity_log_date_range_start(),
-            end: m.activity_log_date_range_end(),
-            reset: m.controls_reset(),
-            cancel: m.controls_cancel(),
-            apply: m.controls_apply(),
-          }}
-          value={dateRange}
-          onChange={onDateRangeChange}
-        />
-      </TableTop>
-      <TableBody
-        table={table}
-        hasNextPage={hasNextPage}
-        onNextPage={onNextPage}
-        loadingNextPage={loadingNextPage}
-      />
-      {data.length === 0 &&
-        (isFiltered ? (
-          <EmptyStateFlexible
-            icon="search"
-            title={m.search_empty_common_title()}
-            subtitle={m.search_empty_common_subtitle()}
-          />
-        ) : (
-          <EmptyStateFlexible
-            icon="log"
-            title={m.traffic_empty_title()}
-            subtitle={m.traffic_empty_subtitle()}
-          />
-        ))}
-    </>
+    <TableLayout
+      layout={layout}
+      title={m.traffic_table_title()}
+      loading={loading}
+      testId="traffic-table"
+      bodyProps={{ hasNextPage, loadingNextPage, onNextPage }}
+    />
   );
 };

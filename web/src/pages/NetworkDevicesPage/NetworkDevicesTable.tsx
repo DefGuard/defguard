@@ -16,13 +16,11 @@ import type {
   MenuItemProps,
   MenuItemsGroup,
 } from '../../shared/defguard-ui/components/Menu/types';
-import { SizedBox } from '../../shared/defguard-ui/components/SizedBox/SizedBox';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
-import { ThemeSize } from '../../shared/defguard-ui/types';
 import { openModal } from '../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../shared/hooks/modalControls/modalTypes';
 import { displayDate } from '../../shared/utils/displayDate';
@@ -272,13 +270,11 @@ export const NetworkDevicesTable = ({ networkDevices }: Props) => {
   const layout = useTableLayout({ data: networkDevices, columns, state: tableState });
 
   return (
-    <>
-      <SizedBox height={ThemeSize.Xl3} />
-      <TableLayout
-        layout={layout}
-        title={m.network_devices_table_title()}
-        primaryAction={addButtonProps}
-      />
-    </>
+    <TableLayout
+      layout={layout}
+      title={m.network_devices_table_title()}
+      testId="network-devices-table"
+      primaryAction={addButtonProps}
+    />
   );
 };

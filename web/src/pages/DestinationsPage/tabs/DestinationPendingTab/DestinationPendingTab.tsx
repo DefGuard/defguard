@@ -5,7 +5,6 @@ import { AclListTab } from '../../../../shared/aclTabs';
 import api from '../../../../shared/api/api';
 import { AclStatus } from '../../../../shared/api/types';
 import type { ButtonProps } from '../../../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import {
   getDestinationsQueryOptions,
   getRulesQueryOptions,
@@ -39,7 +38,7 @@ export const DestinationPendingTab = () => {
       iconLeft: 'deploy',
       testId: 'destinations-deploy-all-pending',
       loading: isPending,
-      disabled: loading,
+      disabled: loading || destinations.length === 0,
       onClick: () => {
         if (license === undefined) return;
         licenseActionCheck(canUseBusinessFeature(license), () => {
@@ -51,25 +50,13 @@ export const DestinationPendingTab = () => {
   );
 
   return (
-    <>
-      {destinations.length === 0 && (
-        <EmptyStateFlexible
-          icon="gateway"
-          title={m.acl_destinations_empty_pending_title()}
-          subtitle={m.acl_destinations_empty_pending_subtitle()}
-        />
-      )}
-
-      {destinations.length > 0 && (
-        <DestinationsTable
-          destinations={destinations}
-          rules={rules}
-          tab={AclListTab.Pending}
-          primaryProps={deployPending}
-          title={m.acl_destinations_table_title_pending()}
-          disableBlockedModal
-        />
-      )}
-    </>
+    <DestinationsTable
+      destinations={destinations}
+      rules={rules}
+      tab={AclListTab.Pending}
+      primaryProps={deployPending}
+      title={m.acl_destinations_table_title_pending()}
+      disableBlockedModal
+    />
   );
 };

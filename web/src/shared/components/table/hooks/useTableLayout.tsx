@@ -6,6 +6,7 @@ import type { DgRow, DgTable } from '../../../defguard-ui/components/table/table
 import type { TableFilterMessages } from '../../../defguard-ui/components/table/types';
 import { isPresent } from '../../../defguard-ui/utils/isPresent';
 import type { TableColumns } from '../types';
+import { filterBySearch, type TableSearchFn } from '../utils/filterBySearch';
 import { normalizeColumnOrder } from '../utils/normalizeColumnOrder';
 import { type TableLayoutState, useTableState } from './useTableState';
 
@@ -17,6 +18,7 @@ type Options<TData extends RowData> = {
   state?: TableLayoutState;
   serverSide?: boolean;
   search?: SearchOption;
+  searchFn?: TableSearchFn<TData>;
   dateRange?: boolean;
   disableSettings?: boolean;
   rowSelection?: boolean;
@@ -48,6 +50,7 @@ export const useTableLayout = <TData extends RowData>({
   getRowCanExpand,
   serverSide = false,
   search = false,
+  searchFn,
   dateRange = false,
   disableSettings = false,
   rowSelection = false,
@@ -70,8 +73,16 @@ export const useTableLayout = <TData extends RowData>({
     [state.columnOrder, columns],
   );
 
+  const visibleData = useMemo(
+    () =>
+      serverSide || !isPresent(searchFn)
+        ? data
+        : filterBySearch(data, state.search, searchFn),
+    [data, serverSide, searchFn, state.search],
+  );
+
   const table = useDgTable({
-    data,
+    data: visibleData,
     columns,
     state: {
       sorting: state.sorting,

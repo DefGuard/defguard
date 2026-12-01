@@ -222,6 +222,7 @@ export const ActivityLogTable = ({
     <TableLayout
       layout={layout}
       title={m.activity_log_table_title()}
+      testId="activity-log-table"
       loading={loading}
       bodyProps={{ hasNextPage, onNextPage, loadingNextPage }}
     />

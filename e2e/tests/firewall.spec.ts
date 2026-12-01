@@ -8,18 +8,18 @@ import {
   apiCreateDestination,
   apiCreateRule,
 } from '../utils/api/firewall';
-import {
-  addAddresses,
-  aliasColumns,
-  destinationColumns,
-  fieldFold,
-  formToggle,
-  tableCell,
-  tableRow,
-} from '../utils/controllers/firewallRules';
+import { addAddresses, fieldFold, formToggle } from '../utils/controllers/firewallRules';
 import { loginBasic } from '../utils/controllers/login';
 import { dockerRestart } from '../utils/docker';
 import { createAlias } from '../utils/firewall';
+import {
+  getCell,
+  getRow,
+  getTable,
+  getTableSearch,
+  openRowMenu,
+  searchTable,
+} from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 test.describe('Test aliases', () => {
@@ -35,7 +35,7 @@ test.describe('Test aliases', () => {
     await createAlias(browser, name, addresses, ports, protocols);
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.firewall.aliases);
-    const aliasRow = page.locator('.virtual-row').filter({ hasText: name });
+    const aliasRow = getRow(getTable(page), name);
     await expect(aliasRow).toBeVisible();
     await expect(aliasRow).toContainText(addresses.join(', '));
     await expect(aliasRow).toContainText(ports.join(', '));
@@ -76,19 +76,25 @@ test.describe('Firewall aliases and destinations', () => {
     await page.waitForURL('**' + routes.firewall.destinations + '**');
 
     await page.reload();
-    await expect(page.locator('.header-cell')).toHaveText(destinationColumns.slice(1));
-    await expect(page.getByPlaceholder('Search')).toBeVisible();
+    await expect(getTable(page).locator('.header-cell')).toHaveText([
+      'Destination name',
+      'IPv4/IPv6 CIDR ranges or addresses',
+      'Ports',
+      'Protocols',
+      'Used in rules',
+    ]);
+    await expect(getTableSearch(getTable(page))).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add new destination' })).toBeVisible();
-    const row = tableRow(page, 'web servers');
-    await expect(tableCell(row, destinationColumns, 'Destination name')).toHaveText(
+    const row = getRow(getTable(page), 'web servers');
+    await expect(await getCell(getTable(page), row, 'Destination name')).toHaveText(
       'web servers',
     );
     await expect(
-      tableCell(row, destinationColumns, 'IPv4/IPv6 CIDR ranges or addresses'),
+      await getCell(getTable(page), row, 'IPv4/IPv6 CIDR ranges or addresses'),
     ).toHaveText('10.5.0.0/24, 10.6.0.1');
-    await expect(tableCell(row, destinationColumns, 'Ports')).toHaveText('80, 443');
-    await expect(tableCell(row, destinationColumns, 'Protocols')).toHaveText('TCP, UDP');
-    await expect(tableCell(row, destinationColumns, 'Used in rules')).toHaveText('');
+    await expect(await getCell(getTable(page), row, 'Ports')).toHaveText('80, 443');
+    await expect(await getCell(getTable(page), row, 'Protocols')).toHaveText('TCP, UDP');
+    await expect(await getCell(getTable(page), row, 'Used in rules')).toHaveText('');
   });
 
   test('Edit destination used in deployed rule', async ({ page }) => {
@@ -100,11 +106,11 @@ test.describe('Firewall aliases and destinations', () => {
     await apiApplyRules(page, [rule]);
 
     await page.goto(routes.base + routes.firewall.destinations);
-    const row = tableRow(page, 'web servers');
-    await expect(tableCell(row, destinationColumns, 'Used in rules')).toHaveText(
+    const row = getRow(getTable(page), 'web servers');
+    await expect(await getCell(getTable(page), row, 'Used in rules')).toHaveText(
       'web rule',
     );
-    await row.locator('.icon-button').click();
+    await openRowMenu(row);
     await page.getByTestId('destination-row-edit').click();
     await page.getByTestId('field-ports').fill('8443');
     await page.getByRole('button', { name: 'Save changes' }).click();
@@ -115,19 +121,19 @@ test.describe('Firewall aliases and destinations', () => {
 
     await page.reload();
     await page.getByTestId('destinations-tab-deployed').click();
-    await expect(tableCell(row, destinationColumns, 'Ports')).toHaveText('443');
+    await expect(await getCell(getTable(page), row, 'Ports')).toHaveText('443');
     await page.getByTestId('destinations-tab-pending').click();
     await expect(page.getByTestId('destinations-tab-pending')).toHaveText('Pending (1)');
     await expect(
       page.locator('.nav-item', { hasText: 'Destinations' }).locator('.counter-label'),
     ).toHaveText('1');
-    await expect(tableCell(row, destinationColumns, 'Ports')).toHaveText('8443');
+    await expect(await getCell(getTable(page), row, 'Ports')).toHaveText('8443');
 
     await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
     await expect(row).toBeHidden();
     await page.reload();
     await page.getByTestId('destinations-tab-deployed').click();
-    await expect(tableCell(row, destinationColumns, 'Ports')).toHaveText('8443');
+    await expect(await getCell(getTable(page), row, 'Ports')).toHaveText('8443');
   });
 
   test('Edit alias used in deployed rule', async ({ page }) => {
@@ -136,10 +142,18 @@ test.describe('Firewall aliases and destinations', () => {
     await apiApplyRules(page, [rule]);
 
     await page.goto(routes.base + routes.firewall.aliases);
-    await expect(page.locator('.header-cell')).toHaveText([...aliasColumns.slice(1), '']);
-    const row = tableRow(page, 'web ports');
-    await expect(tableCell(row, aliasColumns, 'Used in rules')).toHaveText('web rule');
-    await row.locator('.icon-button').click();
+    await expect(getTable(page).locator('.header-cell')).toHaveText([
+      'Alias name',
+      'IPv4/IPv6 CIDR ranges',
+      'Ports',
+      'Protocols',
+      'Used in rules',
+    ]);
+    const row = getRow(getTable(page), 'web ports');
+    await expect(await getCell(getTable(page), row, 'Used in rules')).toHaveText(
+      'web rule',
+    );
+    await openRowMenu(row);
     await page.getByTestId('alias-row-edit').click();
     await page.getByTestId('field-ports').fill('8443');
     await page.getByRole('button', { name: 'Save changes' }).click();
@@ -150,19 +164,19 @@ test.describe('Firewall aliases and destinations', () => {
 
     await page.reload();
     await page.getByTestId('aliases-tab-deployed').click();
-    await expect(tableCell(row, aliasColumns, 'Ports')).toHaveText('443');
+    await expect(await getCell(getTable(page), row, 'Ports')).toHaveText('443');
     await page.getByTestId('aliases-tab-pending').click();
     await expect(page.getByTestId('aliases-tab-pending')).toHaveText('Pending (1)');
     await expect(
       page.locator('.nav-item', { hasText: 'Aliases' }).locator('.counter-label'),
     ).toHaveText('1');
-    await expect(tableCell(row, aliasColumns, 'Ports')).toHaveText('8443');
+    await expect(await getCell(getTable(page), row, 'Ports')).toHaveText('8443');
 
     await page.getByTestId('aliases-deploy-all-pending').click();
     await expect(row).toBeHidden();
     await page.reload();
     await page.getByTestId('aliases-tab-deployed').click();
-    await expect(tableCell(row, aliasColumns, 'Ports')).toHaveText('8443');
+    await expect(await getCell(getTable(page), row, 'Ports')).toHaveText('8443');
   });
 
   test('Add destination with address range and any port and protocol', async ({
@@ -178,12 +192,12 @@ test.describe('Firewall aliases and destinations', () => {
     await page.waitForURL('**' + routes.firewall.destinations + '**');
 
     await page.reload();
-    const row = tableRow(page, 'range servers');
+    const row = getRow(getTable(page), 'range servers');
     await expect(
-      tableCell(row, destinationColumns, 'IPv4/IPv6 CIDR ranges or addresses'),
+      await getCell(getTable(page), row, 'IPv4/IPv6 CIDR ranges or addresses'),
     ).toHaveText('10.0.0.1-10.0.0.10');
-    await expect(tableCell(row, destinationColumns, 'Ports')).toHaveText('Any port');
-    await expect(tableCell(row, destinationColumns, 'Protocols')).toHaveText(
+    await expect(await getCell(getTable(page), row, 'Ports')).toHaveText('Any port');
+    await expect(await getCell(getTable(page), row, 'Protocols')).toHaveText(
       'Any protocol',
     );
   });
@@ -191,11 +205,11 @@ test.describe('Firewall aliases and destinations', () => {
   test('Add alias with address range', async ({ page, browser }) => {
     await createAlias(browser, 'range alias', ['10.0.0.1-10.0.0.10'], ['8080']);
     await page.goto(routes.base + routes.firewall.aliases);
-    const row = tableRow(page, 'range alias');
-    await expect(tableCell(row, aliasColumns, 'IPv4/IPv6 CIDR ranges')).toHaveText(
+    const row = getRow(getTable(page), 'range alias');
+    await expect(await getCell(getTable(page), row, 'IPv4/IPv6 CIDR ranges')).toHaveText(
       '10.0.0.1-10.0.0.10',
     );
-    await expect(tableCell(row, aliasColumns, 'Ports')).toHaveText('8080');
+    await expect(await getCell(getTable(page), row, 'Ports')).toHaveText('8080');
   });
 
   test('Search aliases and destinations', async ({ page }) => {
@@ -205,15 +219,15 @@ test.describe('Firewall aliases and destinations', () => {
     await apiCreateDestination(page, 'db servers');
 
     await page.goto(routes.base + routes.firewall.aliases);
-    await expect(tableRow(page, 'db ports')).toBeVisible();
-    await page.getByPlaceholder('Search').fill('web');
-    await expect(tableRow(page, 'web ports')).toBeVisible();
-    await expect(tableRow(page, 'db ports')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'db ports')).toBeVisible();
+    await searchTable(getTable(page), 'web');
+    await expect(getRow(getTable(page), 'web ports')).toBeVisible();
+    await expect(getRow(getTable(page), 'db ports')).toHaveCount(0);
 
     await page.goto(routes.base + routes.firewall.destinations);
-    await expect(tableRow(page, 'db servers')).toBeVisible();
-    await page.getByPlaceholder('Search').fill('web');
-    await expect(tableRow(page, 'web servers')).toBeVisible();
-    await expect(tableRow(page, 'db servers')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'db servers')).toBeVisible();
+    await searchTable(getTable(page), 'web');
+    await expect(getRow(getTable(page), 'web servers')).toBeVisible();
+    await expect(getRow(getTable(page), 'db servers')).toHaveCount(0);
   });
 });

@@ -12,6 +12,7 @@ import { createUserEnrollment } from '../utils/controllers/enrollment';
 import { loginBasic } from '../utils/controllers/login';
 import { setupSMTP } from '../utils/controllers/settings';
 import { dockerRestart } from '../utils/docker';
+import { getRow, getTable, openRowMenu, toggleRowSelection } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 test.describe('Test users bulk actions', () => {
@@ -32,12 +33,10 @@ test.describe('Test users bulk actions', () => {
     await apiCreateUser(page, testUser2);
     await page.goto(routes.base + routes.identity.users);
 
-    const firstUser = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    const secondUser = page
-      .locator('.virtual-row')
-      .filter({ hasText: testUser2.username });
-    await firstUser.locator('.checkbox').click();
-    await secondUser.locator('.checkbox').click();
+    const firstUser = getRow(getTable(page, 'users-table'), testUser.username);
+    const secondUser = getRow(getTable(page, 'users-table'), testUser2.username);
+    await toggleRowSelection(firstUser);
+    await toggleRowSelection(secondUser);
 
     await page.getByTestId('users-bulk-actions').click();
     await page.getByTestId('users-bulk-disable').click();
@@ -66,13 +65,11 @@ test.describe('Test users bulk actions', () => {
     await apiCreateUser(page, testUser2);
     await page.goto(routes.base + routes.identity.users);
 
-    const firstUser = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    const secondUser = page
-      .locator('.virtual-row')
-      .filter({ hasText: testUser2.username });
+    const firstUser = getRow(getTable(page, 'users-table'), testUser.username);
+    const secondUser = getRow(getTable(page, 'users-table'), testUser2.username);
 
-    await firstUser.locator('.checkbox').click();
-    await secondUser.locator('.checkbox').click();
+    await toggleRowSelection(firstUser);
+    await toggleRowSelection(secondUser);
     await page.getByTestId('users-bulk-actions').click();
     await page.getByTestId('users-bulk-disable').click();
     await page
@@ -111,15 +108,13 @@ test.describe('Test users bulk actions', () => {
     await apiCreateUser(page, testUser2);
     await page.goto(routes.base + routes.identity.users);
 
-    const firstUser = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    const secondUser = page
-      .locator('.virtual-row')
-      .filter({ hasText: testUser2.username });
+    const firstUser = getRow(getTable(page, 'users-table'), testUser.username);
+    const secondUser = getRow(getTable(page, 'users-table'), testUser2.username);
     await expect(firstUser).toBeVisible();
     await expect(secondUser).toBeVisible();
 
-    await firstUser.locator('.checkbox').click();
-    await secondUser.locator('.checkbox').click();
+    await toggleRowSelection(firstUser);
+    await toggleRowSelection(secondUser);
     await page.getByTestId('users-bulk-actions').click();
     await page.getByTestId('users-bulk-delete').click();
     await page
@@ -141,8 +136,8 @@ test.describe('Test users bulk actions', () => {
     expect(await apiLogin(request, testUser.username, testUser.password)).toBe(200);
     await page.goto(routes.base + routes.identity.users);
 
-    const userRow = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    await userRow.locator('.icon-button').click();
+    const userRow = getRow(getTable(page, 'users-table'), testUser.username);
+    await openRowMenu(userRow);
     await page.locator('.menu').getByText('Delete account', { exact: true }).click();
     await page
       .locator('.modal')
@@ -169,8 +164,8 @@ test.describe('Test users bulk actions', () => {
     await apiCreateUser(page, testUser);
     await page.goto(routes.base + routes.identity.users);
 
-    const userRow = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    await userRow.locator('.icon-button').click();
+    const userRow = getRow(getTable(page, 'users-table'), testUser.username);
+    await openRowMenu(userRow);
     await page.locator('.menu').getByText('Edit details', { exact: true }).click();
     const modal = page.locator('#edit-user-modal');
     await modal.waitFor({ state: 'visible' });
@@ -189,12 +184,8 @@ test.describe('Test users bulk actions', () => {
     await modal.waitFor({ state: 'hidden' });
 
     await page.reload();
-    await expect(
-      page.locator('.virtual-row').filter({ hasText: updated.username }),
-    ).toBeVisible();
-    await expect(
-      page.locator('.virtual-row').filter({ hasText: testUser.username }),
-    ).toHaveCount(0);
+    await expect(getRow(getTable(page, 'users-table'), updated.username)).toBeVisible();
+    await expect(getRow(getTable(page, 'users-table'), testUser.username)).toHaveCount(0);
 
     await page.goto(routes.base + routes.profile + updated.username + routes.tab.details);
     const card = page.locator('#general-card');
@@ -216,9 +207,9 @@ test.describe('Test users bulk actions', () => {
 
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.users);
-    const userRow = page.locator('.virtual-row').filter({ hasText: testUser.username });
+    const userRow = getRow(getTable(page, 'users-table'), testUser.username);
     await expect(userRow).toContainText('Enrolled');
-    await userRow.locator('.icon-button').click();
+    await openRowMenu(userRow);
     await page.locator('.menu').getByText('Add new device', { exact: true }).click();
     const modal = page.locator('#add-new-device-modal');
     await modal.waitFor({ state: 'visible' });
@@ -257,19 +248,15 @@ test.describe('Test users bulk actions', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.users);
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: defaultUserAdmin.username })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'users-table'), defaultUserAdmin.username));
     await expect(page.locator('.menu')).toBeVisible();
     await expect(
       page.locator('.menu').getByText('Initiate self-enrollment', { exact: true }),
     ).toHaveCount(0);
     await page.keyboard.press('Escape');
 
-    const row = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'users-table'), testUser.username);
+    await openRowMenu(row);
     const initiateEnrollment = page
       .locator('.menu')
       .getByText('Initiate self-enrollment', { exact: true });

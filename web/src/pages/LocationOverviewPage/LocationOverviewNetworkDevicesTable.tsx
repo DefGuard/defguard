@@ -1,15 +1,13 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useParams, useSearch } from '@tanstack/react-router';
-import type { SortingState } from '@tanstack/react-table';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
 import type { LocationConnectedNetworkDevice } from '../../shared/api/types';
-import { TableSkeleton } from '../../shared/components/skeleton/TableSkeleton/TableSkeleton';
 import { TableValuesListCell } from '../../shared/components/TableValuesListCell/TableValuesListCell';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
-import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { ConnectionDurationCell } from './components/ConnectionDurationCell';
@@ -56,12 +54,9 @@ export const LocationOverviewNetworkDevicesTable = () => {
   const lastItem = flatQueryData ? flatQueryData[flatQueryData?.length - 1] : null;
   const pagination = lastItem ? lastItem.pagination : null;
 
-  const [sortState, setSortState] = useState<SortingState>([
-    {
-      id: 'device_name',
-      desc: false,
-    },
-  ]);
+  const tableState = useTableState({
+    initialSorting: [{ id: 'device_name', desc: false }],
+  });
 
   const columns = useMemo(
     () =>
@@ -117,38 +112,26 @@ export const LocationOverviewNetworkDevicesTable = () => {
     [],
   );
 
-  const table = useDgTable({
-    state: {
-      sorting: sortState,
-    },
-    columns,
+  const layout = useTableLayout({
     data: flatData,
-    onSortingChange: setSortState,
-    manualSorting: true,
-    enableSorting: true,
-    enableExpanding: false,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
+    columns,
+    state: tableState,
+    serverSide: true,
   });
 
-  if (isLoading) return <TableSkeleton />;
-
-  if (flatData.length === 0)
-    return (
-      <EmptyStateFlexible
-        title={m.location_overview_connected_network_devices_empty_title()}
-        subtitle={m.location_overview_connected_network_devices_empty_subtitle()}
-      />
-    );
-
   return (
-    <TableBody
-      table={table}
-      loadingNextPage={isFetchingNextPage}
-      onNextPage={() => {
-        fetchNextPage();
+    <TableLayout
+      layout={layout}
+      title={m.location_overview_section_connected_network_devices()}
+      loading={isLoading}
+      testId="location-overview-network-devices-table"
+      bodyProps={{
+        loadingNextPage: isFetchingNextPage,
+        onNextPage: () => {
+          fetchNextPage();
+        },
+        hasNextPage: pagination?.next_page !== null,
       }}
-      hasNextPage={pagination?.next_page !== null}
     />
   );
 };

@@ -90,6 +90,7 @@
   "cmp_table_date_range_end": "End",
   "cmp_table_settings_title": "Table settings",
   "cmp_table_settings_columns": "Columns",
+  "cmp_table_settings_reset": "Reset to default",
   "cmp_table_settings_reorder": "Reorder {name}",
   "cmp_table_settings_last_visible": "At least one column must stay visible.",
   "cmp_table_settings_not_hideable": "This column can't be hidden."

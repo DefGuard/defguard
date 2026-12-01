@@ -10,6 +10,7 @@ import { setupSMTP } from '../utils/controllers/settings';
 import { disableUser } from '../utils/controllers/toggleUserState';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart } from '../utils/docker';
+import { getRow, getTable } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const testNetwork: NetworkForm = {
@@ -102,12 +103,13 @@ test.describe('Add user with self-enrollment', () => {
     expect(enrollment.user.login).toBe(user.username);
 
     await page.reload();
-    const row = page.locator('.virtual-row').filter({ hasText: user.username });
+    const row = getRow(getTable(page, 'users-table'), user.username);
     await expect(row).toContainText('Pending');
 
-    const tokenRow = page
-      .locator('#activity-log-page .virtual-row')
-      .filter({ hasText: 'Enrollment token added' });
+    const tokenRow = getRow(
+      getTable(page, 'activity-log-table'),
+      'Enrollment token added',
+    );
     await expect(async () => {
       await page.goto(routes.base + routes.activity);
       await expect(tokenRow).toHaveCount(2, { timeout: 1000 });
@@ -159,9 +161,7 @@ test.describe('Enrollment on Edge page', () => {
 
     await waitForBase(page);
     await loginBasic(page, defaultUserAdmin);
-    const startedRow = page
-      .locator('#activity-log-page .virtual-row')
-      .filter({ hasText: 'Enrollment started' });
+    const startedRow = getRow(getTable(page, 'activity-log-table'), 'Enrollment started');
     await expect(async () => {
       await page.goto(routes.base + routes.activity);
       await expect(startedRow).toBeVisible({ timeout: 1000 });

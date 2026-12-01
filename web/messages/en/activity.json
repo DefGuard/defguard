@@ -145,8 +145,6 @@
   "activity_log_col_description": "Description",
   "activity_log_missing_ip": "No IP recorded",
   "activity_log_missing_location": "No location recorded",
-  "activity_log_date_range_start": "Start",
-  "activity_log_date_range_end": "End",
   "activity_log_details_title": "Log details",
   "activity_log_details_label_date": "Date",
   "activity_log_details_label_changed_by": "Changed by",

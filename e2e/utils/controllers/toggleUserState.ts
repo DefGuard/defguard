@@ -3,6 +3,7 @@ import { expect } from 'playwright/test';
 
 import { defaultUserAdmin, routes } from '../../config';
 import { User } from '../../types';
+import { getRow, getTable, openRowMenu } from '../table';
 import { waitForBase } from '../waitForBase';
 import { loginBasic } from './login';
 
@@ -12,8 +13,8 @@ export const enableUser = async (browser: Browser, user: User): Promise<void> =>
   await waitForBase(page);
   await loginBasic(page, defaultUserAdmin);
   await page.goto(routes.base + routes.identity.users);
-  const userRow = page.locator('.virtual-row').filter({ hasText: user.username });
-  await userRow.locator('.icon-button').click();
+  const userRow = getRow(getTable(page, 'users-table'), user.username);
+  await openRowMenu(userRow);
   await page.getByTestId('change-account-status').click();
   await page.getByRole('button', { name: 'Enable account' }).click();
   await expect(userRow).toContainText('Active');
@@ -26,8 +27,8 @@ export const disableUser = async (browser: Browser, user: User): Promise<void> =
   await waitForBase(page);
   await loginBasic(page, defaultUserAdmin);
   await page.goto(routes.base + routes.identity.users);
-  const userRow = page.locator('.virtual-row').filter({ hasText: user.username });
-  await userRow.locator('.icon-button').click();
+  const userRow = getRow(getTable(page, 'users-table'), user.username);
+  await openRowMenu(userRow);
   await page.getByTestId('change-account-status').click();
   await page.getByRole('button', { name: 'Disable account' }).click();
   await expect(userRow).toContainText('Disabled');

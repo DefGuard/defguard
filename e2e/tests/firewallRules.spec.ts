@@ -18,16 +18,22 @@ import {
   openRuleEdit,
   permissionChips,
   restriction,
-  ruleCell,
   selectInModal,
   submitRule,
-  tableRow,
 } from '../utils/controllers/firewallRules';
 import { createGroup } from '../utils/controllers/groups';
 import { loginBasic } from '../utils/controllers/login';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { startNetworkDeviceEnrollment } from '../utils/controllers/vpn/createNetworkDevice';
 import { dockerRestart } from '../utils/docker';
+import {
+  expectEmptyState,
+  getCell,
+  getRow,
+  getTable,
+  openRowMenu,
+  searchTable,
+} from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const firstLocation: NetworkForm = {
@@ -83,9 +89,11 @@ test.describe('Firewall rules', () => {
       'Modified by',
       'Status',
     ]);
-    await expect(ruleCell(row, 'Locations')).toHaveText('All locations');
-    await expect(ruleCell(row, 'Modified by')).toHaveText('admin');
-    await expect(ruleCell(row, 'Status')).toHaveText('New');
+    await expect(await getCell(getTable(page), row, 'Locations')).toHaveText(
+      'All locations',
+    );
+    await expect(await getCell(getTable(page), row, 'Modified by')).toHaveText('admin');
+    await expect(await getCell(getTable(page), row, 'Status')).toHaveText('New');
 
     await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
     await expect(row).toBeHidden();
@@ -96,9 +104,11 @@ test.describe('Firewall rules', () => {
 
     await page.reload();
     await page.getByTestId('rules-tab-deployed').click();
-    const deployed = tableRow(page, 'all locations rule');
-    await expect(ruleCell(deployed, 'Locations')).toHaveText('All locations');
-    await expect(ruleCell(deployed, 'Status')).toHaveText('Active');
+    const deployed = getRow(getTable(page), 'all locations rule');
+    await expect(await getCell(getTable(page), deployed, 'Locations')).toHaveText(
+      'All locations',
+    );
+    await expect(await getCell(getTable(page), deployed, 'Status')).toHaveText('Active');
   });
 
   test('Add rule for specific location', async ({ page, browser }) => {
@@ -120,7 +130,9 @@ test.describe('Firewall rules', () => {
     await submitRule(page);
 
     const row = await openPendingRule(page, 'office rule');
-    await expect(ruleCell(row, 'Locations')).toHaveText(firstLocation.name);
+    await expect(await getCell(getTable(page), row, 'Locations')).toHaveText(
+      firstLocation.name,
+    );
   });
 
   test('Add rule with manual destination', async ({ page }) => {
@@ -147,10 +159,12 @@ test.describe('Firewall rules', () => {
     await submitRule(page);
 
     const row = await openPendingRule(page, 'manual rule');
-    await expect(ruleCell(row, 'Predefined destinations')).toHaveText('');
-    await expect(ruleCell(row, 'Manually configured destination')).toHaveText(
-      '10.5.0.0/24, 10.6.0.1',
-    );
+    await expect(
+      await getCell(getTable(page), row, 'Predefined destinations'),
+    ).toHaveText('');
+    await expect(
+      await getCell(getTable(page), row, 'Manually configured destination'),
+    ).toHaveText('10.5.0.0/24, 10.6.0.1');
 
     await openRuleEdit(page, 'manual rule');
     await expect(
@@ -194,8 +208,12 @@ test.describe('Firewall rules', () => {
     await submitRule(page);
 
     const row = await openPendingRule(page, 'destination rule');
-    await expect(ruleCell(row, 'Predefined destinations')).toHaveText('web servers');
-    await expect(ruleCell(row, 'Manually configured destination')).toHaveText('');
+    await expect(
+      await getCell(getTable(page), row, 'Predefined destinations'),
+    ).toHaveText('web servers');
+    await expect(
+      await getCell(getTable(page), row, 'Manually configured destination'),
+    ).toHaveText('');
   });
 
   test('Add rule with predefined and manual destination', async ({ page }) => {
@@ -211,10 +229,12 @@ test.describe('Firewall rules', () => {
     await submitRule(page);
 
     const row = await openPendingRule(page, 'mixed rule');
-    await expect(ruleCell(row, 'Predefined destinations')).toHaveText('web servers');
-    await expect(ruleCell(row, 'Manually configured destination')).toHaveText(
-      '10.5.0.0/24',
-    );
+    await expect(
+      await getCell(getTable(page), row, 'Predefined destinations'),
+    ).toHaveText('web servers');
+    await expect(
+      await getCell(getTable(page), row, 'Manually configured destination'),
+    ).toHaveText('10.5.0.0/24');
   });
 
   test('Add rule with alias', async ({ page }) => {
@@ -233,7 +253,7 @@ test.describe('Firewall rules', () => {
     await submitRule(page);
 
     const row = await openPendingRule(page, 'alias rule');
-    const manual = ruleCell(row, 'Manually configured destination');
+    const manual = await getCell(getTable(page), row, 'Manually configured destination');
     await expect(manual.getByText('Any address', { exact: true })).toBeVisible();
     await expect(manual.getByText('web ports', { exact: true })).toBeVisible();
   });
@@ -448,7 +468,7 @@ test.describe('Firewall rules', () => {
 
       await page.goto(routes.base + routes.firewall.rules);
       await page.getByTestId('rules-tab-pending').click();
-      await expect(page.getByText("You don't have any pending rules.")).toBeVisible();
+      await expectEmptyState(getTable(page), 'no-data');
     });
 
     test('Editing deployed rule keeps all its settings after deploy', async ({
@@ -513,7 +533,7 @@ test.describe('Firewall rules', () => {
 
       await openPendingRule(page, 'full rule');
       await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
-      await expect(tableRow(page, 'full rule')).toBeHidden();
+      await expect(getRow(getTable(page), 'full rule')).toBeHidden();
 
       await page.goto(routes.base + routes.firewall.rules);
       await openRuleEdit(page, 'full rule');
@@ -522,17 +542,23 @@ test.describe('Firewall rules', () => {
       await page.waitForURL('**' + routes.firewall.rules + '**');
 
       const pending = await openPendingRule(page, 'full rule edited');
-      await expect(ruleCell(pending, 'Status')).toHaveText('Modified');
+      await expect(await getCell(getTable(page), pending, 'Status')).toHaveText(
+        'Modified',
+      );
       await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
       await expect(pending).toBeHidden();
 
       await page.goto(routes.base + routes.firewall.rules);
-      const deployed = tableRow(page, 'full rule edited');
-      await expect(ruleCell(deployed, 'Status')).toHaveText('Active');
-      await expect(ruleCell(deployed, 'Locations')).toHaveText(firstLocation.name);
-      await expect(ruleCell(deployed, 'Predefined destinations')).toHaveText(
-        'web servers',
+      const deployed = getRow(getTable(page), 'full rule edited');
+      await expect(await getCell(getTable(page), deployed, 'Status')).toHaveText(
+        'Active',
       );
+      await expect(await getCell(getTable(page), deployed, 'Locations')).toHaveText(
+        firstLocation.name,
+      );
+      await expect(
+        await getCell(getTable(page), deployed, 'Predefined destinations'),
+      ).toHaveText('web servers');
       await openRuleEdit(page, 'full rule edited');
 
       await expect(permissionChips(page, 'Include all locations')).toHaveText([
@@ -586,15 +612,15 @@ test.describe('Firewall rules', () => {
     await submitRule(page);
 
     const row = await openPendingRule(page, 'disabled rule');
-    await expect(ruleCell(row, 'Status')).toHaveText('New');
+    await expect(await getCell(getTable(page), row, 'Status')).toHaveText('New');
     await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
     await expect(row).toBeHidden();
 
     await page.reload();
     await page.getByTestId('rules-tab-deployed').click();
-    await expect(ruleCell(tableRow(page, 'disabled rule'), 'Status')).toHaveText(
-      'Disabled',
-    );
+    await expect(
+      await getCell(getTable(page), getRow(getTable(page), 'disabled rule'), 'Status'),
+    ).toHaveText('Disabled');
   });
 
   test('Rule without name and destination is rejected', async ({ page }) => {
@@ -616,7 +642,7 @@ test.describe('Firewall rules', () => {
 
     await page.goto(routes.base + routes.firewall.rules);
     await page.getByTestId('rules-tab-pending').click();
-    await expect(page.getByText("You don't have any pending rules.")).toBeVisible();
+    await expectEmptyState(getTable(page), 'no-data');
   });
 
   test('Rule allowing and excluding the same user is rejected', async ({
@@ -641,7 +667,7 @@ test.describe('Firewall rules', () => {
 
     await page.goto(routes.base + routes.firewall.rules);
     await page.getByTestId('rules-tab-pending').click();
-    await expect(page.getByText("You don't have any pending rules.")).toBeVisible();
+    await expectEmptyState(getTable(page), 'no-data');
   });
 
   test('Search rules', async ({ page }) => {
@@ -653,10 +679,10 @@ test.describe('Firewall rules', () => {
     await apiApplyRules(page, ids);
 
     await page.goto(routes.base + routes.firewall.rules);
-    await expect(tableRow(page, 'db rule')).toBeVisible();
-    await page.getByPlaceholder('Search').fill('web');
-    await expect(tableRow(page, 'web rule')).toBeVisible();
-    await expect(tableRow(page, 'db rule')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'db rule')).toBeVisible();
+    await searchTable(getTable(page), 'web');
+    await expect(getRow(getTable(page), 'web rule')).toBeVisible();
+    await expect(getRow(getTable(page), 'db rule')).toHaveCount(0);
   });
 
   test('Edit pending rule', async ({ page }) => {
@@ -670,11 +696,11 @@ test.describe('Firewall rules', () => {
     await page.waitForURL('**' + routes.firewall.rules + '**');
 
     const row = await openPendingRule(page, 'renamed rule');
-    await expect(ruleCell(row, 'Status')).toHaveText('New');
+    await expect(await getCell(getTable(page), row, 'Status')).toHaveText('New');
     await expect(page.getByTestId('rules-tab-pending')).toHaveText('Pending (1)');
-    await expect(tableRow(page, 'pending rule')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'pending rule')).toHaveCount(0);
     await page.getByTestId('rules-tab-deployed').click();
-    await expect(page.getByText("You don't have any firewall rules yet.")).toBeVisible();
+    await expectEmptyState(getTable(page), 'no-data');
   });
 
   test('Delete pending rule', async ({ page }) => {
@@ -682,14 +708,14 @@ test.describe('Firewall rules', () => {
     await apiCreateRule(page, 'pending rule');
 
     const row = await openPendingRule(page, 'pending rule');
-    await row.locator('.icon-button').click();
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Delete', { exact: true }).click();
     await expect(row).toBeHidden();
 
     await page.reload();
-    await expect(page.getByText("You don't have any pending rules.")).toBeVisible();
+    await expectEmptyState(getTable(page), 'no-data');
     await page.getByTestId('rules-tab-deployed').click();
-    await expect(page.getByText("You don't have any firewall rules yet.")).toBeVisible();
+    await expectEmptyState(getTable(page), 'no-data');
   });
 
   test('Edit deployed rule', async ({ page }) => {
@@ -704,18 +730,18 @@ test.describe('Firewall rules', () => {
     await page.waitForURL('**' + routes.firewall.rules + '**');
 
     const pending = await openPendingRule(page, 'new name');
-    await expect(ruleCell(pending, 'Status')).toHaveText('Modified');
+    await expect(await getCell(getTable(page), pending, 'Status')).toHaveText('Modified');
     await page.getByTestId('rules-tab-deployed').click();
-    await expect(tableRow(page, 'old name')).toBeVisible();
-    await expect(tableRow(page, 'new name')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'old name')).toBeVisible();
+    await expect(getRow(getTable(page), 'new name')).toHaveCount(0);
 
     await page.getByTestId('rules-tab-pending').click();
     await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
-    await expect(tableRow(page, 'new name')).toBeHidden();
+    await expect(getRow(getTable(page), 'new name')).toBeHidden();
     await page.reload();
     await page.getByTestId('rules-tab-deployed').click();
-    await expect(tableRow(page, 'new name')).toBeVisible();
-    await expect(tableRow(page, 'old name')).toHaveCount(0);
+    await expect(getRow(getTable(page), 'new name')).toBeVisible();
+    await expect(getRow(getTable(page), 'old name')).toHaveCount(0);
   });
 
   test('Deleted deployed rule is pending as Deleted', async ({ page }) => {
@@ -724,11 +750,11 @@ test.describe('Firewall rules', () => {
     await apiApplyRules(page, [id]);
 
     await page.goto(routes.base + routes.firewall.rules);
-    await tableRow(page, 'to delete').locator('.icon-button').click();
+    await openRowMenu(getRow(getTable(page), 'to delete'));
     await page.locator('.menu').getByText('Delete', { exact: true }).click();
     await expect(page.getByTestId('rules-tab-pending')).toHaveText('Pending (1)');
 
     const row = await openPendingRule(page, 'to delete');
-    await expect(ruleCell(row, 'Status')).toHaveText('Deleted');
+    await expect(await getCell(getTable(page), row, 'Status')).toHaveText('Deleted');
   });
 });

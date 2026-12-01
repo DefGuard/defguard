@@ -1,20 +1,16 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import type { ColumnFiltersState, OnChangeFn } from '@tanstack/react-table';
 import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
-import { Button } from '../../shared/defguard-ui/components/Button/Button';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import type { TableLayoutState } from '../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
 import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
-import type { TableFilterMessages } from '../../shared/defguard-ui/components/table/types';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { getLocationsQueryOptions } from '../../shared/query';
 import { buildPostureCheckMenuItems } from './postureCheckMenu';
@@ -28,14 +24,12 @@ import './style.scss';
 type Props = {
   addButtonProps: ButtonProps;
   columnFilterOptions: PostureCheckColumnFilterOptions;
-  columnFilters: ColumnFiltersState;
-  filterMessages: TableFilterMessages;
   hasNextPage: boolean;
   loadingNextPage: boolean;
-  onColumnFiltersChange: OnChangeFn<ColumnFiltersState>;
   onNextPage: () => void;
   onRowClick: (row: PostureCheckRow) => void;
   postureChecks: PostureCheckRow[];
+  tableState: TableLayoutState;
 };
 
 const columnHelper = createDgColumnHelper<PostureCheckRow>();
@@ -43,14 +37,12 @@ const columnHelper = createDgColumnHelper<PostureCheckRow>();
 export const PostureChecksTable = ({
   addButtonProps,
   columnFilterOptions,
-  columnFilters,
-  filterMessages,
   hasNextPage,
   loadingNextPage,
-  onColumnFiltersChange,
   onNextPage,
   onRowClick,
   postureChecks,
+  tableState,
 }: Props) => {
   const navigate = useNavigate();
   const { data: locations } = useSuspenseQuery(getLocationsQueryOptions);
@@ -223,6 +215,10 @@ export const PostureChecksTable = ({
           header: '',
           size: tableEditColumnSize,
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const row = info.row.original;
             const menuItems = buildPostureCheckMenuItems({
@@ -248,41 +244,15 @@ export const PostureChecksTable = ({
     ],
   );
 
-  const table = useDgTable({
-    state: {
-      columnFilters,
-    },
-    meta: {
-      filterMessages,
-    },
-    columns,
-    data: postureChecks,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
-    onColumnFiltersChange,
-  });
-
-  const rows = table.getRowModel().rows;
+  const layout = useTableLayout({ data: postureChecks, columns, state: tableState });
 
   return (
-    <>
-      <TableTop text="Active posture checks">
-        <Button {...addButtonProps} />
-      </TableTop>
-      <TableBody
-        table={table}
-        className="posture-checks-table"
-        hasNextPage={hasNextPage}
-        loadingNextPage={loadingNextPage}
-        onNextPage={onNextPage}
-      />
-      {rows.length === 0 && columnFilters.length > 0 && (
-        <EmptyStateFlexible
-          icon="search"
-          title={m.search_empty_common_title()}
-          subtitle={m.search_empty_common_subtitle()}
-        />
-      )}
-    </>
+    <TableLayout
+      layout={layout}
+      title={m.posture_checks_table_title()}
+      primaryAction={addButtonProps}
+      testId="posture-checks-table"
+      bodyProps={{ hasNextPage, loadingNextPage, onNextPage }}
+    />
   );
 };

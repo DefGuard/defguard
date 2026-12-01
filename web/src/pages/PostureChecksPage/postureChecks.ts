@@ -6,7 +6,6 @@ import type {
   NetworkLocation,
 } from '../../shared/api/types';
 import type { SelectionOption } from '../../shared/components/SelectionSection/type';
-import type { TableFilterMessages } from '../../shared/defguard-ui/components/table/types';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import type { OpenConfirmActionModal } from '../../shared/hooks/modalControls/types';
 import {
@@ -71,13 +70,6 @@ const requirementFilterDefinitions = {
     label: PostureCheckRequirement.DeviceIntegrity,
   },
 } as const satisfies Record<PostureCheckRequirementValue, PostureCheckFilterDefinition>;
-
-export const getPostureCheckTableFilterMessages = (): TableFilterMessages => ({
-  searchPlaceholder: m.controls_search(),
-  clearButton: m.controls_reset(),
-  applyButton: m.controls_submit(),
-  emptyState: m.search_empty_common_title(),
-});
 
 const toSelectionOptions = <T extends PostureCheckFilterValue>(
   values: readonly T[],

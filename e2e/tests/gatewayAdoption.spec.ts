@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { defaultUserAdmin, routes, testsConfig } from '../config';
 import { loginBasic } from '../utils/controllers/login';
 import { dockerRestart, dockerRestartGateway } from '../utils/docker';
+import { getRow, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 import { waitForRoute } from '../utils/waitForRoute';
 
@@ -147,11 +148,7 @@ test.describe('Gateway Adoption', () => {
     await waitForBase(page);
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.locations);
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: 'test-vpn' })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'locations-table'), 'test-vpn'));
     await page.locator('.menu').getByText('Gateway setup', { exact: true }).click();
 
     await page.getByRole('button', { name: 'Configure gateway' }).click();

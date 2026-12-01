@@ -1,27 +1,22 @@
 import { useNavigate } from '@tanstack/react-router';
-import type { ColumnFiltersState } from '@tanstack/react-table';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import type { MfaFlowListItemResponse } from '../../shared/api/types';
 import type { SelectionOption } from '../../shared/components/SelectionSection/type';
-import { Button } from '../../shared/defguard-ui/components/Button/Button';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
+import { matchesSearch } from '../../shared/components/table/utils/matchesSearch';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { IconKind } from '../../shared/defguard-ui/components/Icon';
 import { Icon } from '../../shared/defguard-ui/components/Icon/Icon';
 import type { MenuItemsGroup } from '../../shared/defguard-ui/components/Menu/types';
-import { Search } from '../../shared/defguard-ui/components/Search/Search';
 import { tableEditColumnSize } from '../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
 import {
   createDgColumnHelper,
   type DgFilterFn,
 } from '../../shared/defguard-ui/components/table/tableFeatures';
-import type { TableFilterMessages } from '../../shared/defguard-ui/components/table/types';
 import { Snackbar } from '../../shared/defguard-ui/providers/snackbar/snackbar';
 import { TooltipContent } from '../../shared/defguard-ui/providers/tooltip/TooltipContent';
 import { TooltipProvider } from '../../shared/defguard-ui/providers/tooltip/TooltipContext';
@@ -51,16 +46,11 @@ const filterByStepCount: DgFilterFn<MfaFlowListItemResponse> = (
 ) => selectedCounts.includes(row.getValue<number>(columnId));
 filterByStepCount.autoRemove = (value) => !Array.isArray(value) || value.length === 0;
 
+const searchFlow = (flow: MfaFlowListItemResponse, query: string) =>
+  matchesSearch(query, flow.title);
+
 export const MfaFlowsTable = ({ flows, addButtonProps }: Props) => {
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const visibleFlows = useMemo(() => {
-    const normalizedSearch = search.trim().toLowerCase();
-    if (!normalizedSearch) return flows;
-
-    return flows.filter((flow) => flow.title.toLowerCase().includes(normalizedSearch));
-  }, [flows, search]);
   const stepCountOptions = useMemo(
     (): SelectionOption<number>[] =>
       [...new Set(flows.map((flow) => flow.step_count))]
@@ -79,12 +69,6 @@ export const MfaFlowsTable = ({ flows, addButtonProps }: Props) => {
         .map(([id, label]) => ({ id, label })),
     [flows],
   );
-  const filterMessages: TableFilterMessages = {
-    searchPlaceholder: m.controls_search(),
-    clearButton: m.controls_reset(),
-    applyButton: m.controls_submit(),
-    emptyState: m.search_empty_common_title(),
-  };
   const columns = useMemo(
     () =>
       columnHelper.columns([
@@ -147,6 +131,10 @@ export const MfaFlowsTable = ({ flows, addButtonProps }: Props) => {
           header: '',
           size: tableEditColumnSize,
           enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const flow = info.row.original;
             const menuItems: MenuItemsGroup[] = [
@@ -210,32 +198,19 @@ export const MfaFlowsTable = ({ flows, addButtonProps }: Props) => {
       ]),
     [navigate, stepCountOptions, locationOptions],
   );
-  const table = useDgTable({
-    state: { columnFilters },
-    meta: { filterMessages },
+  const layout = useTableLayout({
+    data: flows,
     columns,
-    data: visibleFlows,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
-    onColumnFiltersChange: setColumnFilters,
+    search: true,
+    searchFn: searchFlow,
   });
-  const rows = table.getRowModel().rows;
-  const hasActiveFilters = search.trim().length > 0 || columnFilters.length > 0;
 
   return (
-    <>
-      <TableTop text={m.mfa_flows_table_heading()}>
-        <Search placeholder={m.controls_search()} value={search} onChange={setSearch} />
-        <Button {...addButtonProps} />
-      </TableTop>
-      <TableBody table={table} />
-      {rows.length === 0 && hasActiveFilters && (
-        <EmptyStateFlexible
-          icon="search"
-          title={m.search_empty_common_title()}
-          subtitle={m.search_empty_common_subtitle()}
-        />
-      )}
-    </>
+    <TableLayout
+      layout={layout}
+      title={m.mfa_flows_table_heading()}
+      primaryAction={addButtonProps}
+      testId="mfa-flows-table"
+    />
   );
 };

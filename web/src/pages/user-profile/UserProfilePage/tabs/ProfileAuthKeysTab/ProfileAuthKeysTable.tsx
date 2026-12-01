@@ -3,13 +3,15 @@ import { useMemo } from 'react';
 import { m } from '../../../../../paraglide/messages';
 import api from '../../../../../shared/api/api';
 import type { AuthKey, AuthKeyTypeValue } from '../../../../../shared/api/types';
+import { useTableLayout } from '../../../../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../../../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../../../../shared/components/table/TableLayout/TableLayout';
+import type { ButtonProps } from '../../../../../shared/defguard-ui/components/Button/types';
 import type {
   MenuItemProps,
   MenuItemsGroup,
 } from '../../../../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../../../../shared/defguard-ui/components/table/consts';
-import { useDgTable } from '../../../../../shared/defguard-ui/components/table/hooks/useDgTable';
-import { TableBody } from '../../../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { createDgColumnHelper } from '../../../../../shared/defguard-ui/components/table/tableFeatures';
@@ -73,7 +75,11 @@ const mapData = (data: AuthKey[]): RowData[] => {
 
 const columnHelper = createDgColumnHelper<RowData>();
 
-export const ProfileAuthKeysTable = () => {
+type Props = {
+  primaryAction: ButtonProps;
+};
+
+export const ProfileAuthKeysTable = ({ primaryAction }: Props) => {
   const { writeToClipboard } = useClipboard();
   const username = useUserProfile((s) => s.user.username);
 
@@ -102,6 +108,11 @@ export const ProfileAuthKeysTable = () => {
           size: tableEditColumnSize,
           header: '',
           enableSorting: false,
+          enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+          },
           cell: (info) => {
             const rowData = info.row.original;
             const { sshKey, gpgKey } = rowData;
@@ -203,21 +214,20 @@ export const ProfileAuthKeysTable = () => {
     [username, writeToClipboard, mapped],
   );
 
-  const table = useDgTable({
-    initialState: {
-      sorting: [
-        {
-          id: 'name',
-          desc: false,
-        },
-      ],
-    },
-    columns,
+  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const layout = useTableLayout({
     data: mapped,
-    enableSorting: true,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
+    columns,
+    state: tableState,
+    disableSettings: true,
   });
 
-  return <TableBody table={table} />;
+  return (
+    <TableLayout
+      layout={layout}
+      title={m.profile_auth_keys_header_title()}
+      primaryAction={primaryAction}
+      testId="profile-auth-keys-table"
+    />
+  );
 };

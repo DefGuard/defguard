@@ -3,6 +3,7 @@ import { expect } from 'playwright/test';
 
 import { defaultUserAdmin, routes } from '../../config';
 import { User } from '../../types';
+import { getRow, getTable, openRowMenu } from '../table';
 import { waitForBase } from '../waitForBase';
 import { loginBasic } from './login';
 
@@ -31,8 +32,8 @@ export const createUser = async (
   await formElement.waitFor({ state: 'hidden', timeout: 2000 });
   if (groups) {
     await page.goto(routes.base + routes.identity.users);
-    const userRow = page.locator('.virtual-row').filter({ hasText: user.username });
-    await userRow.locator('.icon-button').click();
+    const userRow = getRow(getTable(page, 'users-table'), user.username);
+    await openRowMenu(userRow);
     await page.getByTestId('edit-groups').click();
     for (const group of groups) {
       await page.locator('.item:has-text("' + group + '") .checkbox').click();

@@ -35,6 +35,13 @@ import {
 import { setupSMTP } from '../utils/controllers/settings';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart } from '../utils/docker';
+import {
+  expectEmptyState,
+  getColumnFilterButton,
+  getRows,
+  getTable,
+  getTableSearch,
+} from '../utils/table';
 
 const EMAIL_CODE_PERIOD = 300;
 const MFA_START_REJECTION_METHOD_NOT_IN_STEP = 1;
@@ -704,24 +711,23 @@ test.describe('MFA flows', () => {
       await createMfaFlow(page, singleStepTitle, [['totp']]);
       await createMfaFlow(page, twoStepTitle, [['totp'], ['email']]);
 
-      const rows = page.locator('#mfa-page .virtual-row');
+      const table = getTable(page, 'mfa-flows-table');
+      const rows = getRows(table);
       const singleStepRow = rows.filter({ hasText: singleStepTitle });
       const twoStepRow = rows.filter({ hasText: twoStepTitle });
       await expect(rows).toHaveCount(2);
       await expect(singleStepRow).toContainText('1');
       await expect(twoStepRow).toContainText('2');
-      const search = page.locator('#mfa-page').getByPlaceholder('Search');
+      const search = getTableSearch(table);
       await search.fill('double');
       await expect(rows).toHaveCount(1);
       await expect(rows.first()).toContainText(twoStepTitle);
       await search.fill('missing');
-      await expect(page.getByText('Nothing is found.')).toBeVisible();
+      await expectEmptyState(table, 'search');
       await search.fill('');
       await expect(rows).toHaveCount(2);
 
-      const filterButton = page
-        .locator('.header-cell', { hasText: 'MFA Steps' })
-        .locator('.filter-btn');
+      const filterButton = getColumnFilterButton(table, 'MFA Steps');
       const filter = page.locator('.table-header-filter-floating');
       await filterButton.click();
       await filter

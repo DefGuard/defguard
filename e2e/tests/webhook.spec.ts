@@ -4,6 +4,7 @@ import { defaultUserAdmin, routes } from '../config';
 import { loginBasic } from '../utils/controllers/login';
 import { createWebhook } from '../utils/controllers/webhook';
 import { dockerRestart } from '../utils/docker';
+import { getRow, getTable, openRowMenu } from '../utils/table';
 
 test.describe('Test webhooks', () => {
   test.beforeEach(() => {
@@ -19,9 +20,7 @@ test.describe('Test webhooks', () => {
     await page.goto(routes.base + routes.webhooks, {
       waitUntil: 'load',
     });
-    const webhookRow = await page
-      .locator('.virtual-row')
-      .filter({ hasText: webhook_url });
+    const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
     await expect(webhookRow).toContainText(webhook_url);
     await expect(webhookRow).toContainText(webhook_description);
     await expect(webhookRow).toContainText('Active');
@@ -36,15 +35,13 @@ test.describe('Test webhooks', () => {
     await page.goto(routes.base + routes.webhooks, {
       waitUntil: 'load',
     });
-    const webhookRow = await page
-      .locator('.virtual-row')
-      .filter({ hasText: webhook_url });
+    const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
     await expect(webhookRow).toContainText(webhook_url);
     await expect(webhookRow).toContainText(webhook_description);
     await expect(webhookRow).toContainText('Active');
     // check if webhook is OK
     // then edit webhook
-    await webhookRow.locator('.icon-button').click();
+    await openRowMenu(webhookRow);
     await page.getByTestId('edit').click();
 
     await page.getByTestId('field-url').fill(new_webhook_url);
@@ -56,9 +53,7 @@ test.describe('Test webhooks', () => {
       waitUntil: 'load',
     });
 
-    const new_webhookRow = await page
-      .locator('.virtual-row')
-      .filter({ hasText: new_webhook_url });
+    const new_webhookRow = getRow(getTable(page, 'webhooks-table'), new_webhook_url);
     await expect(new_webhookRow).toContainText(new_webhook_url);
     await expect(new_webhookRow).toContainText(new_webhook_description);
     await expect(new_webhookRow).toContainText('Active');
@@ -70,23 +65,20 @@ test.describe('Test webhooks', () => {
     await page.goto(routes.base + routes.webhooks, {
       waitUntil: 'load',
     });
-    const webhookRow = await page
-      .locator('.virtual-row')
-      .filter({ hasText: webhook_url });
+    const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
     await expect(webhookRow).toContainText(webhook_url);
     await expect(webhookRow).toContainText(webhook_description);
     await expect(webhookRow).toContainText('Active');
 
     // is everything ok after changing state to Disabled?
-    await webhookRow.locator('.icon-button').click();
+    await openRowMenu(webhookRow);
     await page.getByTestId('change-state').click();
-    await page.locator('.virtual-row').filter({ hasText: webhook_url });
     await expect(webhookRow).toContainText(webhook_url);
     await expect(webhookRow).toContainText(webhook_description);
     await expect(webhookRow).toContainText('Disabled');
 
     // is everything ok after changing state to Enabled?
-    await webhookRow.locator('.icon-button').click();
+    await openRowMenu(webhookRow);
     await page.getByTestId('change-state').click();
     await expect(webhookRow).toContainText(webhook_url);
     await expect(webhookRow).toContainText(webhook_description);
@@ -98,13 +90,11 @@ test.describe('Test webhooks', () => {
     await page.goto(routes.base + routes.webhooks, {
       waitUntil: 'load',
     });
-    const webhookRow = await page
-      .locator('.virtual-row')
-      .filter({ hasText: webhook_url });
+    const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
     await expect(webhookRow).toContainText(webhook_url);
     await expect(webhookRow).toContainText(webhook_description);
     await expect(webhookRow).toContainText('Active');
-    await webhookRow.locator('.icon-button').click();
+    await openRowMenu(webhookRow);
     await page.getByTestId('delete').click();
     await page.locator('button[data-variant="critical"]').click();
 

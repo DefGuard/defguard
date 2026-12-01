@@ -8,6 +8,7 @@ import { enableEmailMFA } from '../utils/controllers/mfa/enableEmail';
 import { enableSecurityKey } from '../utils/controllers/mfa/enableSecurityKey';
 import { enableTOTP } from '../utils/controllers/mfa/enableTOTP';
 import { dockerRestart } from '../utils/docker';
+import { getRow, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 test.describe('MFA management', () => {
@@ -148,8 +149,8 @@ test.describe('MFA management', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.users);
 
-    const userRow = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    await userRow.locator('.edit-cell .icon-button').click();
+    const userRow = getRow(getTable(page, 'users-table'), testUser.username);
+    await openRowMenu(userRow);
     await page.locator('.menu').getByText('Disable MFA', { exact: true }).click();
     await page.getByTestId('confirm-action-submit').click();
     await expect(page.locator('#action-modal')).not.toBeVisible();
@@ -159,7 +160,7 @@ test.describe('MFA management', () => {
     await expect(page.getByTestId('email-codes-row')).toContainText('Disabled');
 
     await page.goto(routes.base + routes.identity.users);
-    await userRow.locator('.edit-cell .icon-button').click();
+    await openRowMenu(userRow);
     await expect(page.locator('.menu')).toBeVisible();
     await expect(
       page.locator('.menu').getByText('Disable MFA', { exact: true }),
