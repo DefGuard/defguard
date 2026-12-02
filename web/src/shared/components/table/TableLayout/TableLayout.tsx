@@ -136,6 +136,15 @@ export const TableLayout = <TData extends RowData>({
               ...current,
               ...Object.fromEntries(columns.map(({ id, visible }) => [id, visible])),
             }));
+            // a filter on a hidden column has no header left to show or clear it
+            const hiddenIds = new Set(
+              columns.filter(({ visible }) => !visible).map(({ id }) => id),
+            );
+            if (state.columnFilters.some(({ id }) => hiddenIds.has(id))) {
+              table.setColumnFilters((current) =>
+                current.filter(({ id }) => !hiddenIds.has(id)),
+              );
+            }
           }}
           onReset={() => {
             table.resetColumnOrder(true);
