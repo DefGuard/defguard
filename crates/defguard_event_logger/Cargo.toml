@@ -15,7 +15,7 @@ defguard_session_manager.workspace = true
 
 # external dependencies
 bytes.workspace = true
-chrono.workspace = true
+time.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 strum.workspace = true

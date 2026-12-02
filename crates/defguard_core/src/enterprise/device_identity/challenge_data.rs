@@ -9,11 +9,11 @@ use base64::{
     Engine,
     prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD},
 };
-use chrono::{NaiveDateTime, TimeDelta, Timelike};
 use defguard_common::db::{Id, models::Device};
 use rand::{RngCore, rngs::OsRng};
 use serde::{Serialize, Serializer};
 use sha2::{Digest, Sha256};
+use time::PrimitiveDateTime;
 use tonic::Status;
 
 use crate::db::models::enrollment::Token;
@@ -21,7 +21,7 @@ use crate::db::models::enrollment::Token;
 /// The challenge data bound to a device and its enrollment session.
 pub struct AttestationData {
     challenge_id: String,
-    expires_at: NaiveDateTime,
+    expires_at: PrimitiveDateTime,
     /// The original CBOR encoding must survive storage and transport for proof verification.
     bytes: Vec<u8>,
 }
@@ -52,7 +52,7 @@ impl AttestationData {
         enrollment: &Token,
         device: &Device<Id>,
         session_timeout: Duration,
-        now: NaiveDateTime,
+        now: PrimitiveDateTime,
     ) -> Result<Self, Status> {
         let expires_at = session_deadline(enrollment, session_timeout)?;
         if now >= expires_at {
@@ -87,7 +87,7 @@ impl AttestationData {
             device_id: device.id,
             wireguard_public_key: &public_key,
             nonce,
-            expires_at: expires_at.and_utc().timestamp(),
+            expires_at: expires_at.assume_utc().unix_timestamp(),
         })
         .map_err(|_| Status::internal("failed to encode attestation challenge data"))?;
         Ok(Self {
@@ -101,7 +101,7 @@ impl AttestationData {
         &self.challenge_id
     }
 
-    pub fn expires_at(&self) -> NaiveDateTime {
+    pub fn expires_at(&self) -> PrimitiveDateTime {
         self.expires_at
     }
 
@@ -122,14 +122,14 @@ pub fn qualifying_data(data: &[u8]) -> [u8; 32] {
 pub(super) fn session_deadline(
     enrollment: &Token,
     session_timeout: Duration,
-) -> Result<NaiveDateTime, Status> {
+) -> Result<PrimitiveDateTime, Status> {
     let used_at = enrollment
         .used_at
         .ok_or_else(|| Status::unauthenticated("enrollment session has not started"))?;
-    let timeout = TimeDelta::from_std(session_timeout)
+    let timeout = time::Duration::try_from(session_timeout)
         .map_err(|_| Status::internal("invalid enrollment session timeout"))?;
     used_at
-        .checked_add_signed(timeout)
-        .and_then(|deadline| deadline.with_nanosecond(0))
+        .checked_add(timeout)
+        .and_then(|deadline| deadline.replace_nanosecond(0).ok())
         .ok_or_else(|| Status::internal("invalid enrollment session deadline"))
 }

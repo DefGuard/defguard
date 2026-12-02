@@ -104,11 +104,6 @@ pub mod client_common {
     pub use crate::generated::defguard::client_common::v2::*;
 }
 
-use self::{
-    client_types::MfaMethod,
-    enterprise::monitor::{Direction, Status as ConnStatus},
-    proxy::{CoreError, CoreErrorCode},
-};
 use defguard_common::{
     db::{
         Id,
@@ -122,6 +117,12 @@ use defguard_common::{
 };
 use serde::Serialize;
 use tonic::{Code, Status};
+
+use self::{
+    client_types::MfaMethod,
+    enterprise::monitor::{Direction, Status as ConnStatus},
+    proxy::{CoreError, CoreErrorCode},
+};
 
 use crate::gateway::Configuration;
 
@@ -295,7 +296,7 @@ impl From<Device<Id>> for client_types::Device {
             name: device.name,
             pubkey: device.wireguard_pubkey,
             user_id: device.user_id,
-            created_at: device.created.and_utc().timestamp(),
+            created_at: device.created.assume_utc().unix_timestamp(),
         }
     }
 }

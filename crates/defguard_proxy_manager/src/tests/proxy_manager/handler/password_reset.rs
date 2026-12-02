@@ -1,5 +1,5 @@
-use chrono::{TimeDelta, Utc};
 use defguard_common::{
+    datetime::now_utc,
     db::{
         Id,
         models::{
@@ -19,6 +19,7 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
     query_scalar,
 };
+use time::Duration;
 use tokio::time::timeout;
 
 use super::support::{
@@ -224,7 +225,7 @@ async fn test_password_reset_uses_password_reset_session_timeout(
         3600,
         Some(PASSWORD_RESET_TOKEN_TYPE.to_owned()),
     );
-    token.used_at = Some((Utc::now() - TimeDelta::minutes(2)).naive_utc());
+    token.used_at = Some(now_utc() - Duration::minutes(2));
     token
         .save(&context.pool)
         .await

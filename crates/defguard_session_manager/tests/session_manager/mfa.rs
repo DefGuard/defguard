@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 
-use chrono::{TimeDelta, Utc};
 use defguard_common::{
+    datetime::now_utc,
     db::{
         models::{
             vpn_client_session::{VpnClientSession, VpnClientSessionState},
@@ -39,7 +39,7 @@ async fn test_mfa_location_stats_do_not_create_missing_session(
     let mut harness = SessionManagerHarness::new(pool.clone());
 
     let endpoint: SocketAddr = "203.0.113.10:51820".parse().unwrap();
-    let timestamp = Utc::now().naive_utc();
+    let timestamp = now_utc();
     harness.send_stats(build_stats_update(
         location.id,
         gateway.id,
@@ -81,7 +81,7 @@ async fn test_mfa_new_session_upgrades_to_connected_on_stats(
     let session = create_session(&pool, location.id, user.id, device.id, None, true, None).await;
 
     let endpoint: SocketAddr = "203.0.113.10:51820".parse().unwrap();
-    let handshake = truncate_timestamp(Utc::now().naive_utc());
+    let handshake = truncate_timestamp(now_utc());
     harness.send_stats(build_stats_update(
         location.id,
         gateway.id,
@@ -119,8 +119,8 @@ async fn test_mfa_new_session_upgrades_to_connected_on_stats(
     assert_eq!(connected_event.context.device.id, device.id);
     assert_eq!(connected_event.context.public_ip, Some(endpoint.ip()));
 
-    let second_collected_at = handshake + TimeDelta::seconds(30);
-    let second_handshake = handshake + TimeDelta::seconds(25);
+    let second_collected_at = handshake + time::Duration::seconds(30);
+    let second_handshake = handshake + time::Duration::seconds(25);
     harness.send_stats(build_stats_update(
         location.id,
         gateway.id,
@@ -184,7 +184,7 @@ async fn test_duplicate_first_stats_on_mfa_new_session_are_idempotent(
     let session = create_session(&pool, location.id, user.id, device.id, None, true, None).await;
 
     let endpoint: SocketAddr = "203.0.113.10:51820".parse().unwrap();
-    let handshake = truncate_timestamp(Utc::now().naive_utc());
+    let handshake = truncate_timestamp(now_utc());
     let duplicate_update = || {
         build_stats_update(
             location.id,
@@ -260,7 +260,7 @@ async fn test_repeated_later_stats_on_mfa_session_remain_idempotent(
     let session = create_session(&pool, location.id, user.id, device.id, None, true, None).await;
 
     let endpoint: SocketAddr = "203.0.113.10:51820".parse().unwrap();
-    let first_handshake = truncate_timestamp(Utc::now().naive_utc() - TimeDelta::seconds(30));
+    let first_handshake = truncate_timestamp(now_utc() - time::Duration::seconds(30));
     harness.send_stats(build_stats_update(
         location.id,
         gateway.id,
@@ -297,8 +297,8 @@ async fn test_repeated_later_stats_on_mfa_session_remain_idempotent(
     assert_no_session_manager_events(&mut harness);
     assert_no_gateway_events(&mut harness);
 
-    let later_collected_at = first_handshake + TimeDelta::seconds(30);
-    let later_handshake = first_handshake + TimeDelta::seconds(20);
+    let later_collected_at = first_handshake + time::Duration::seconds(30);
+    let later_handshake = first_handshake + time::Duration::seconds(20);
     harness.send_stats(build_stats_update(
         location.id,
         gateway.id,
@@ -356,9 +356,9 @@ async fn test_closed_event_channel_keeps_mfa_first_stats_upgrade_idempotent(
     let session = create_session(&pool, location.id, user.id, device.id, None, true, None).await;
 
     let endpoint: SocketAddr = "203.0.113.10:51820".parse().unwrap();
-    let first_handshake = truncate_timestamp(Utc::now().naive_utc() - TimeDelta::seconds(30));
-    let second_collected_at = first_handshake + TimeDelta::seconds(30);
-    let second_handshake = first_handshake + TimeDelta::seconds(20);
+    let first_handshake = truncate_timestamp(now_utc() - time::Duration::seconds(30));
+    let second_collected_at = first_handshake + time::Duration::seconds(30);
+    let second_handshake = first_handshake + time::Duration::seconds(20);
 
     harness.close_event_channel();
     harness.send_stats(build_stats_update(

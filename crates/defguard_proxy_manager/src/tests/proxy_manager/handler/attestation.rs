@@ -1,9 +1,11 @@
-use chrono::{TimeDelta, Utc};
-use defguard_common::db::{
-    Id,
-    models::{
-        Device, Settings, User, device_identity::DeviceAttestationStatus,
-        polling_token::PollingToken,
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id,
+        models::{
+            Device, Settings, User, device_identity::DeviceAttestationStatus,
+            polling_token::PollingToken,
+        },
     },
 };
 use defguard_core::{
@@ -28,6 +30,7 @@ use defguard_proto::{
 };
 use sha2::{Digest, Sha256};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use time::Duration;
 use tokio::sync::mpsc::error::TryRecvError;
 use tonic::Code;
 
@@ -223,10 +226,10 @@ async fn test_attestation_requires_an_active_enrollment_session(
         Some(ENROLLMENT_TOKEN_TYPE.into()),
     );
     expired.used_at = Some(
-        Utc::now().naive_utc()
-            - TimeDelta::from_std(Settings::get_current_settings().enrollment_session_timeout())
+        now_utc()
+            - Duration::try_from(Settings::get_current_settings().enrollment_session_timeout())
                 .unwrap()
-            - TimeDelta::seconds(1),
+            - Duration::seconds(1),
     );
     expired.save(&context.pool).await.unwrap();
     assert_attestation_error(
@@ -239,7 +242,7 @@ async fn test_attestation_requires_an_active_enrollment_session(
 
     for token_type in [MFA_CONFIG_TOKEN_TYPE, PASSWORD_RESET_TOKEN_TYPE] {
         let mut wrong_type = Token::new(user.id, None, None, 3600, Some(token_type.into()));
-        wrong_type.used_at = Some(Utc::now().naive_utc());
+        wrong_type.used_at = Some(now_utc());
         wrong_type.save(&context.pool).await.unwrap();
         assert_attestation_error(
             &mut context,

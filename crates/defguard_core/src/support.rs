@@ -2,6 +2,7 @@ use std::{collections::HashMap, fmt::Display};
 
 use defguard_common::{
     VERSION,
+    datetime::format_naive,
     db::{
         Id,
         models::{
@@ -64,7 +65,7 @@ pub(crate) async fn dump_config(conn: &mut PgConnection) -> Result<Value, serde_
                     "name": p.name,
                     "version": p.version.as_deref().unwrap_or("unknown"),
                     "address": p.address,
-                    "connected_at": p.connected_at
+                    "connected_at": p.connected_at.map(format_naive)
                 }))
                 .collect::<Vec<_>>()
         ),
@@ -82,7 +83,7 @@ pub(crate) async fn dump_config(conn: &mut PgConnection) -> Result<Value, serde_
                     "address": g.address,
                     "port": g.port,
                     "name": g.name,
-                    "connected_at": g.connected_at,
+                    "connected_at": g.connected_at.map(format_naive),
                 }))
                 .collect::<Vec<_>>()
         ),

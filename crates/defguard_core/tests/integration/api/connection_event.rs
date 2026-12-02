@@ -1,12 +1,14 @@
 use std::net::{IpAddr, Ipv4Addr};
 
-use chrono::{NaiveDateTime, SecondsFormat, TimeDelta, Utc};
-use defguard_common::db::{
-    Id, NoId,
-    models::{
-        Device, DeviceType, WireguardNetwork,
-        connection_event::{ConnectionDirection, ConnectionEvent, ConnectionStatus},
-        gateway::Gateway,
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id, NoId,
+        models::{
+            Device, DeviceType, WireguardNetwork,
+            connection_event::{ConnectionDirection, ConnectionEvent, ConnectionStatus},
+            gateway::Gateway,
+        },
     },
 };
 use defguard_core::handlers::Auth;
@@ -16,6 +18,8 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
+use time::format_description::well_known::Rfc3339;
+use time::{Duration, PrimitiveDateTime};
 
 use super::common::{
     client::TestClient, make_network, make_test_client, set_enterprise_license, setup_pool,
@@ -68,7 +72,7 @@ struct Fixture {
     network: WireguardNetwork<Id>,
     gateway: Gateway<Id>,
     device: Device<Id>,
-    base_time: NaiveDateTime,
+    base_time: PrimitiveDateTime,
 }
 
 async fn setup(client: &TestClient, pool: &PgPool, user_id: Id) -> Fixture {
@@ -98,7 +102,7 @@ async fn setup(client: &TestClient, pool: &PgPool, user_id: Id) -> Fixture {
         network,
         gateway,
         device,
-        base_time: Utc::now().naive_utc(),
+        base_time: now_utc(),
     }
 }
 
@@ -112,7 +116,7 @@ fn event(
         id: NoId,
         location_id: fixture.network.id,
         gateway_id: fixture.gateway.id,
-        timestamp: fixture.base_time - TimeDelta::minutes(minutes_ago),
+        timestamp: fixture.base_time - Duration::minutes(minutes_ago),
         direction,
         status: ConnectionStatus::Allowed,
         protocol: 6,
@@ -227,9 +231,12 @@ async fn test_filter_and_sort_connection_events(_: PgPoolOptions, options: PgCon
     assert_eq!(ids(&response), vec![recent.id, old.id]);
 
     // `Z` suffix rather than `+00:00`, which would need escaping in a query string.
-    let from = (fixture.base_time - TimeDelta::minutes(60))
-        .and_utc()
-        .to_rfc3339_opts(SecondsFormat::Secs, true);
+    let from = (fixture.base_time - Duration::minutes(60))
+        .assume_utc()
+        .replace_nanosecond(0)
+        .unwrap()
+        .format(&Rfc3339)
+        .unwrap();
     let response = fetch(&client, &format!("from={from}")).await;
     assert_eq!(ids(&response), vec![recent.id, blocked.id]);
 

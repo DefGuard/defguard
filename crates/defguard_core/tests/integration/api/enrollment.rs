@@ -1,4 +1,3 @@
-use chrono::Duration;
 use defguard_common::db::models::{Settings, User, settings::update_current_settings};
 use defguard_core::{
     db::models::enrollment::Token,
@@ -8,6 +7,7 @@ use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::json;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use time::Duration;
 
 use super::common::{
     configure_ldap, configure_smtp, fetch_user_details, get_db_user, make_client_with_db,

@@ -8,11 +8,12 @@ mod session;
 pub mod tpm;
 
 pub use challenge_data::{AttestationData, qualifying_data};
-
-use chrono::Utc;
-use defguard_common::db::{
-    Id,
-    models::{Device, Settings, device_identity::DeviceAttestationStatus},
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id,
+        models::{Device, Settings, device_identity::DeviceAttestationStatus},
+    },
 };
 use defguard_proto::device_identity::{
     AttestationChallenge, AttestationChallengeSolution, AttestationIdentity, AttestationStatus,
@@ -99,7 +100,7 @@ pub async fn generate_attestation_challenge(
     };
     // These bytes bind Certify to this attempt, enrollment session, and device.
     // Core will compare their digest to the one in the signed TPM evidence.
-    let now = Utc::now().naive_utc();
+    let now = now_utc();
     let data = AttestationData::new(
         enrollment,
         device,
@@ -120,7 +121,7 @@ pub async fn generate_attestation_challenge(
         session_id: data.challenge_id().into(),
         data: data.as_bytes().to_vec(),
         challenge: Some(attestation_challenge::Challenge::Tpm(prepared.challenge)),
-        expires_at: data.expires_at().and_utc().timestamp(),
+        expires_at: data.expires_at().assume_utc().unix_timestamp(),
     };
     let state = DeviceAttestationState {
         challenge_id: data.challenge_id().into(),
@@ -186,7 +187,7 @@ pub async fn verify_attestation(
             "attestation challenge does not match device or session",
         ));
     }
-    if Utc::now().naive_utc() >= state.expires_at {
+    if now_utc() >= state.expires_at {
         return Err(Status::deadline_exceeded(
             "attestation challenge has expired",
         ));
@@ -254,7 +255,9 @@ pub async fn verify_attestation(
         attestation_status: AttestationStatus::Attested.into(),
         error: None,
         key_fingerprint: fingerprint,
-        attested_at: device.attested_at.map(|time| time.and_utc().timestamp()),
+        attested_at: device
+            .attested_at
+            .map(|time| time.assume_utc().unix_timestamp()),
         last_possession_verified_at: None,
     })
 }

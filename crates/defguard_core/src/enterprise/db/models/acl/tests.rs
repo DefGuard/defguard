@@ -1,19 +1,18 @@
 use std::ops::Bound;
 
-use chrono::{NaiveDateTime, Timelike};
 use defguard_common::{
+    datetime::trunc_micros,
     db::{models::wireguard::ServiceLocationMode, setup_pool},
     utils::parse_address_list,
 };
 use rand::{Rng, thread_rng};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use time::PrimitiveDateTime;
 
 use super::*;
 
-fn truncate_timestamp_to_microseconds(timestamp: NaiveDateTime) -> NaiveDateTime {
-    timestamp
-        .with_nanosecond((timestamp.nanosecond() / 1_000) * 1_000)
-        .expect("microsecond timestamp truncation should produce a valid NaiveDateTime")
+fn truncate_timestamp_to_microseconds(timestamp: PrimitiveDateTime) -> PrimitiveDateTime {
+    trunc_micros(timestamp)
 }
 
 #[sqlx::test]

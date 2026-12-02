@@ -5,8 +5,8 @@ use std::{
 
 use anyhow::{Context, bail};
 use base64::{Engine, prelude::BASE64_STANDARD};
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use x509_parser::{
     certificate::X509Certificate, parse_x509_certificate, public_key::PublicKey,
     x509::AttributeTypeAndValue,
@@ -75,7 +75,8 @@ impl fmt::Display for Source {
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bundle {
-    pub generated_at: DateTime<Utc>,
+    #[serde(with = "rfc3339")]
+    pub generated_at: OffsetDateTime,
     pub tpm_ca_certificates: TpmCaCertificatesRelease,
     pub microsoft_trusted_tpm: MicrosoftTrustedTpm,
     pub certificates: Vec<Certificate>,
@@ -105,8 +106,10 @@ pub struct Certificate {
     pub serial_number: String,
     pub self_signed: bool,
     pub key_algorithm: String,
-    pub not_before: DateTime<Utc>,
-    pub not_after: DateTime<Utc>,
+    #[serde(with = "rfc3339")]
+    pub not_before: OffsetDateTime,
+    #[serde(with = "rfc3339")]
+    pub not_after: OffsetDateTime,
     pub sha256: String,
     pub spki_sha256: String,
     pub sources: Vec<Source>,
@@ -188,8 +191,8 @@ fn key_algorithm(cert: &X509Certificate) -> String {
     }
 }
 
-fn timestamp(seconds: i64) -> anyhow::Result<DateTime<Utc>> {
-    DateTime::from_timestamp(seconds, 0).context("certificate validity is out of range")
+fn timestamp(seconds: i64) -> anyhow::Result<OffsetDateTime> {
+    OffsetDateTime::from_unix_timestamp(seconds).context("certificate validity is out of range")
 }
 
 pub fn describe(cert: &SourceCertificate, source: Source) -> anyhow::Result<Certificate> {
@@ -318,6 +321,26 @@ pub fn ensure_has_roots(certificates: &[Certificate]) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// RFC 3339 serde for `OffsetDateTime`, without enabling `time/serde` for the whole workspace.
+mod rfc3339 {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error as _, ser::Error as _};
+    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+    pub fn serialize<S: Serializer>(
+        value: &OffsetDateTime,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&value.format(&Rfc3339).map_err(S::Error::custom)?)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<OffsetDateTime, D::Error> {
+        let value = String::deserialize(deserializer)?;
+        OffsetDateTime::parse(&value, &Rfc3339).map_err(D::Error::custom)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,8 +356,8 @@ mod tests {
             serial_number: "01".into(),
             self_signed: false,
             key_algorithm: "RSA 2048".into(),
-            not_before: DateTime::UNIX_EPOCH,
-            not_after: DateTime::UNIX_EPOCH,
+            not_before: OffsetDateTime::UNIX_EPOCH,
+            not_after: OffsetDateTime::UNIX_EPOCH,
             sha256: sha256.into(),
             spki_sha256: sha256.into(),
             sources: vec![source],

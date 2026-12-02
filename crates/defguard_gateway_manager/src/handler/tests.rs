@@ -5,8 +5,8 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 
-use chrono::{DateTime, Utc};
 use defguard_common::{
+    datetime::now_utc,
     db::{
         Id,
         models::{
@@ -25,6 +25,7 @@ use defguard_common::{
 use defguard_proto::gateway::{Configuration, PeerStats, core_response};
 use prost_types::Timestamp;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use time::macros::datetime;
 use tokio::sync::{mpsc::unbounded_channel, watch};
 use tonic::{Code, Status};
 
@@ -119,12 +120,7 @@ fn try_protos_into_stats_message_maps_valid_peer_stats() {
     assert_eq!(stats.endpoint.to_string(), "203.0.113.10:51820");
     assert_eq!(stats.upload, 123);
     assert_eq!(stats.download, 456);
-    assert_eq!(
-        stats.latest_handshake,
-        DateTime::from_timestamp(1_700_000_000, 0)
-            .expect("valid handshake timestamp")
-            .naive_utc()
-    );
+    assert_eq!(stats.latest_handshake, datetime!(2023-11-14 22:13:20));
 }
 
 #[test]
@@ -419,7 +415,7 @@ async fn test_send_configuration_includes_mfa_peers_with_session_preshared_key(
         network.id,
         user.id,
         connected_device.id,
-        Some(Utc::now().naive_utc()),
+        Some(now_utc()),
         false,
     );
     connected_session.preshared_key = Some("connected-session-psk".into());

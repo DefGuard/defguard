@@ -16,8 +16,8 @@ use std::{
 };
 
 use anyhow::{Context, bail, ensure};
-use chrono::{DateTime, Utc};
 use clap::Parser;
+use time::OffsetDateTime;
 
 use crate::{
     bundle::{
@@ -92,8 +92,7 @@ fn main() -> anyhow::Result<()> {
     check_extras(&certificates)?;
 
     let candidate = Bundle {
-        generated_at: DateTime::from_timestamp(Utc::now().timestamp(), 0)
-            .context("system clock is out of range")?,
+        generated_at: OffsetDateTime::now_utc().replace_nanosecond(0)?,
         tpm_ca_certificates: TpmCaCertificatesRelease { tag: tpm_ca.tag },
         microsoft_trusted_tpm: MicrosoftTrustedTpm {
             cab_sha256: microsoft.cab_sha256,

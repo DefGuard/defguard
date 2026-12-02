@@ -11,7 +11,7 @@ rust-version = "1.87.0"
 anyhow.workspace = true
 dotenvy = "0.15"
 ipnetwork.workspace = true
-chrono.workspace = true
+time.workspace = true
 clap = { workspace = true, features = ["derive"] }
 defguard_common.workspace = true
 defguard_core.workspace = true
@@ -22,7 +22,7 @@ sqlx = { workspace = true, features = [
     "postgres",
     "runtime-tokio",
     "tls-native-tls",
-    "chrono",
+    "time",
 ] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tracing.workspace = true

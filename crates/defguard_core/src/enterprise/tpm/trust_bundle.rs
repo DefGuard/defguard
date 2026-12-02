@@ -4,15 +4,15 @@
 use std::{cmp::Ordering, collections::BTreeSet, sync::LazyLock};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
-use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use time::{Duration, OffsetDateTime};
 use x509_parser::parse_x509_certificate;
 
 use crate::handlers::user::SortOrder;
 
 const TPM_CA_CERTIFICATES_JSON: &str = include_str!("tpm_ca_certificates.json");
-const STALE_AFTER: TimeDelta = TimeDelta::days(90);
+const STALE_AFTER: Duration = Duration::days(90);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -34,7 +34,8 @@ pub enum TpmCaSource {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BundleFile {
-    generated_at: DateTime<Utc>,
+    #[serde(with = "defguard_common::datetime::serde_rfc3339")]
+    generated_at: OffsetDateTime,
     tpm_ca_certificates: ReleaseFile,
     microsoft_trusted_tpm: CabFile,
     certificates: Vec<CertificateFile>,
@@ -64,8 +65,10 @@ struct CertificateFile {
     serial_number: String,
     self_signed: bool,
     key_algorithm: String,
-    not_before: DateTime<Utc>,
-    not_after: DateTime<Utc>,
+    #[serde(with = "defguard_common::datetime::serde_rfc3339")]
+    not_before: OffsetDateTime,
+    #[serde(with = "defguard_common::datetime::serde_rfc3339")]
+    not_after: OffsetDateTime,
     sha256: String,
     spki_sha256: String,
     sources: Vec<TpmCaSource>,
@@ -85,8 +88,10 @@ pub struct TpmCaInfo {
     pub serial_number: String,
     pub self_signed: bool,
     pub key_algorithm: String,
-    pub not_before: DateTime<Utc>,
-    pub not_after: DateTime<Utc>,
+    #[serde(with = "defguard_common::datetime::serde_rfc3339")]
+    pub not_before: OffsetDateTime,
+    #[serde(with = "defguard_common::datetime::serde_rfc3339")]
+    pub not_after: OffsetDateTime,
     pub sha256: String,
     pub spki_sha256: String,
     pub sources: Vec<TpmCaSource>,
@@ -159,7 +164,7 @@ impl TpmCaEntry {
         })
     }
 
-    fn matches(&self, filter: &TpmCaFilter, search: Option<&str>, now: DateTime<Utc>) -> bool {
+    fn matches(&self, filter: &TpmCaFilter, search: Option<&str>, now: OffsetDateTime) -> bool {
         let info = &self.info;
         search.is_none_or(|search| self.search_text.contains(search))
             && filter.kind.is_none_or(|kind| info.kind == kind)
@@ -195,7 +200,7 @@ pub enum TpmBundleError {
 
 #[derive(Debug)]
 pub struct TpmTrustBundle {
-    pub generated_at: DateTime<Utc>,
+    pub generated_at: OffsetDateTime,
     pub tpm_ca_certificates_tag: String,
     pub cab_sha256: String,
     pub cab_last_updated: String,
@@ -235,7 +240,8 @@ pub struct TpmCaSort {
 #[derive(Debug, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct TpmBundleSummary {
-    pub generated_at: DateTime<Utc>,
+    #[serde(with = "defguard_common::datetime::serde_rfc3339")]
+    pub generated_at: OffsetDateTime,
     pub tpm_ca_certificates_tag: String,
     pub cab_sha256: String,
     pub cab_last_updated: String,
@@ -329,12 +335,12 @@ impl TpmTrustBundle {
     }
 
     #[must_use]
-    pub fn is_stale(&self, now: DateTime<Utc>) -> bool {
+    pub fn is_stale(&self, now: OffsetDateTime) -> bool {
         now - self.generated_at > STALE_AFTER
     }
 
     #[must_use]
-    pub fn summary(&self, now: DateTime<Utc>) -> TpmBundleSummary {
+    pub fn summary(&self, now: OffsetDateTime) -> TpmBundleSummary {
         let roots = self.roots().count();
         TpmBundleSummary {
             generated_at: self.generated_at,
@@ -354,7 +360,7 @@ impl TpmTrustBundle {
         sort: &TpmCaSort,
         offset: u32,
         limit: u32,
-        now: DateTime<Utc>,
+        now: OffsetDateTime,
     ) -> (Vec<&TpmCaEntry>, u32) {
         let search = filter
             .search

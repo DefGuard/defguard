@@ -1,11 +1,13 @@
-use chrono::{NaiveDateTime, Utc};
-use defguard_common::db::{
-    Id,
-    models::{
-        DeviceType,
-        device_verification::{
-            DEVICE_VERIFICATION_CODE_DIGITS, DEVICE_VERIFICATION_CODE_PERIOD, DeviceVerification,
-            DeviceVerificationOutcome, DeviceVerificationState,
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id,
+        models::{
+            DeviceType,
+            device_verification::{
+                DEVICE_VERIFICATION_CODE_DIGITS, DEVICE_VERIFICATION_CODE_PERIOD,
+                DeviceVerification, DeviceVerificationOutcome, DeviceVerificationState,
+            },
         },
     },
 };
@@ -16,6 +18,7 @@ use defguard_proto::{
     },
     proxy::{CoreError, CoreErrorCode},
 };
+use time::PrimitiveDateTime;
 
 use super::{ClientCommonServer, require_active_user, require_enabled_device, require_license};
 
@@ -108,7 +111,7 @@ impl ClientCommonServer {
 /// Maps a session to the message used both for status replies and for pushes to Edge.
 #[must_use]
 pub fn status_message(verification: &DeviceVerification<Id>) -> DeviceVerificationStatus {
-    let outcome = match verification.state_at(Utc::now().naive_utc()) {
+    let outcome = match verification.state_at(now_utc()) {
         DeviceVerificationState::Pending => client_common::DeviceVerificationOutcome::Pending,
         DeviceVerificationState::Expired => client_common::DeviceVerificationOutcome::Expired,
         DeviceVerificationState::Resolved(DeviceVerificationOutcome::Verified) => {
@@ -129,6 +132,6 @@ pub fn status_message(verification: &DeviceVerification<Id>) -> DeviceVerificati
     }
 }
 
-fn unix_timestamp(value: NaiveDateTime) -> i64 {
-    value.and_utc().timestamp()
+fn unix_timestamp(value: PrimitiveDateTime) -> i64 {
+    value.assume_utc().unix_timestamp()
 }
