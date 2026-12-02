@@ -85,7 +85,16 @@ fn verify_with_cas<'a>(
         }
     }
     for der in supplied_intermediates {
-        candidates.push(parse_supplied_certificate(der)?)?;
+        // Client intermediates are optional candidates. An unreadable one must
+        // not block a path through an issuer that Core already has.
+        match parse_supplied_certificate(der) {
+            Ok(certificate) => candidates.push(certificate)?,
+            Err(error) => tracing::debug!(
+                ca_sha256 = %sha256::digest(der),
+                %error,
+                "Skipping unreadable client-supplied EK intermediate"
+            ),
+        }
     }
 
     X509StoreContext::new()?.init(&store, &leaf, &candidates, |context| {
@@ -150,7 +159,7 @@ mod tests {
     }
 
     #[test]
-    fn verifies_ek_binding_and_builds_to_a_configured_root() {
+    fn test_verifies_ek_binding_and_builds_to_a_configured_root() {
         let fixture = Fixture::new(false);
         let EndorsementKey::Ecc { key, .. } = endorsement_key(&fixture.metadata.ek_public).unwrap()
         else {
@@ -190,6 +199,14 @@ mod tests {
             verify_with_cas(&identity, roots(), once(intermediate.der().as_ref())).unwrap(),
             EkTrust::Trusted
         );
+
+        // An unreadable client candidate must not block a complete bundled path.
+        identity.ek_certificate_chain_der.push(vec![0x30]);
+        assert_eq!(
+            verify_with_cas(&identity, roots(), once(intermediate.der().as_ref())).unwrap(),
+            EkTrust::Trusted
+        );
+        identity.ek_certificate_chain_der.pop();
 
         // Client-supplied issuers can complete the path but cannot establish trust.
         identity
