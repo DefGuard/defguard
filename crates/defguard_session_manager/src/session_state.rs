@@ -366,7 +366,6 @@ impl ActiveSessionsMap {
             return Ok(None);
         }
 
-        // check if a given peer is considered active and should be added to active sessions
         if now_naive_utc() - stats_update.latest_handshake
             > SignedDuration::seconds(location.peer_disconnect_threshold.into())
         {

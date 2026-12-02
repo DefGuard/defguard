@@ -642,9 +642,9 @@ pub async fn setup_proxy_tls_stream(
             };
 
         debug!(
-        "Certificate expiry date determined: {}",
-        format_naive(expiry)
-    );
+            "Certificate expiry date determined: {}",
+            format_naive(expiry)
+        );
 
         let mut proxy = Proxy::new(
             request.common_name.as_str(),

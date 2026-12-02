@@ -367,7 +367,6 @@ async fn expiry_check(conn: &mut PgConnection, certificate_type: &str, expiry: P
     let time_delta = now - expiry;
     for check in TIME_CHECK {
         if check.whole_days() == time_delta.whole_days() {
-            // Send email to admins.
             if time_delta.whole_days() >= 0 {
                 debug!("Certificate {certificate_type} has expired; notifying admins");
             } else {

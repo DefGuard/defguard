@@ -560,7 +560,6 @@ async fn test_expired_rule_excluded(_: PgPoolOptions, options: PgConnectOptions)
     let user = User::new("alice", Some("pw"), "Alice", "T", "a@example.com", None);
     let user = user.save(&pool).await.unwrap();
 
-    // Expired rule - expires at the Unix epoch (well in the past).
     let expired_rule = AclRule {
         allow_all_users: true,
         expires: Some(NAIVE_EPOCH),

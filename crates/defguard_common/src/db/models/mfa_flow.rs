@@ -321,9 +321,7 @@ impl MfaFlow<Id> {
         flow_id: Id,
         title: &str,
     ) -> sqlx::Result<()> {
-        // `updated_at` is bound from Rust rather than set with SQL `now()`: the column is
-        // `timestamp without time zone`, so `now()` would be cast using the session time
-        // zone, while inserts write `now_naive_utc()`. Binding keeps both UTC.
+        // SQL now() would use the session time zone for this timestamp column, inserts write UTC
         query!(
             "UPDATE mfa_flow SET title = $1, updated_at = $2 WHERE id = $3",
             title,

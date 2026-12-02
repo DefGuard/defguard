@@ -338,7 +338,6 @@ impl Token {
         Ok(true)
     }
 
-    // check if token has already expired
     #[must_use]
     pub fn is_expired(&self) -> bool {
         self.expires_at < now_naive_utc()

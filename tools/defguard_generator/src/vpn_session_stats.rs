@@ -189,7 +189,6 @@ async fn generate_stats_for_location(
 
                 debug!("Finished generating mock stats for session {session:?}");
 
-                // update end timestamp for next session
                 session_end -= SignedDuration::minutes(rng.gen_range(30..120));
             }
         }

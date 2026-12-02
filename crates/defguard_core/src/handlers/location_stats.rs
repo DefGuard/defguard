@@ -35,7 +35,6 @@ pub(crate) struct QueryFrom {
 }
 
 impl QueryFrom {
-    /// If `datetime` is Some, parses the date string, otherwise returns `DateTime` one hour ago.
     fn parse_timestamp(&self) -> Result<OffsetDateTime, StatusCode> {
         Ok(match &self.from {
             Some(from) => {
@@ -46,11 +45,7 @@ impl QueryFrom {
     }
 }
 
-/// Returns appropriate aggregation level depending on the `from` date param
-/// If `from` is >= than 6 hours ago, returns `Hour` aggregation
-/// Otherwise returns `Minute` aggregation
 fn get_aggregation(from: PrimitiveDateTime) -> Result<DateTimeAggregation, StatusCode> {
-    // Use hourly aggregation for longer periods
     let aggregation = match now_naive_utc() - from {
         duration if duration >= SignedDuration::hours(6) => Ok(DateTimeAggregation::Hour),
         duration if duration < SignedDuration::ZERO => Err(StatusCode::BAD_REQUEST),

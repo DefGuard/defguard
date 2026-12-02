@@ -56,7 +56,6 @@ pub(crate) async fn parse_cert(
     let cert_der = parse_pem_certificate(cert_pem)?;
     let info = CertificateInfo::from_der(cert_der.as_ref())?;
 
-    // Validate cert dates
     let now = now_naive_utc();
 
     if info.not_after <= info.not_before {

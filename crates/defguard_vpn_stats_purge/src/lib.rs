@@ -27,7 +27,6 @@ pub async fn run_periodic_stats_purge(
 
     loop {
         debug!("Checking if stats purge should be executed");
-        // check time elapsed since last purge
         let time_since_last_purge = time_since_last_purge(&pool).await?;
         let purge_frequency =
             SignedDuration::try_from(stats_purge_frequency).expect("Failed to parse duration");
@@ -57,7 +56,6 @@ pub async fn run_periodic_stats_purge(
     }
 }
 
-// Check how much time has elapsed since last recorded stats purge.
 async fn time_since_last_purge<'e, E>(executor: E) -> Result<Option<SignedDuration>, sqlx::Error>
 where
     E: PgExecutor<'e>,

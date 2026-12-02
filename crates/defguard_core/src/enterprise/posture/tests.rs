@@ -1436,7 +1436,7 @@ async fn pass_android_security_patch_within_max_age(_: PgPoolOptions, options: P
 
     save_android_policy(&pool, location_id, Some(30)).await;
 
-    // Patch date 15 days ago — within the 30-day limit.
+    // within the 30-day limit
     let patch_date = (OffsetDateTime::now_utc() - SignedDuration::days(15))
         .date()
         .to_string();
@@ -1457,7 +1457,7 @@ async fn fail_android_security_patch_too_old(_: PgPoolOptions, options: PgConnec
 
     save_android_policy(&pool, location_id, Some(30)).await;
 
-    // Patch date 90 days ago — exceeds the 30-day limit.
+    // exceeds the 30-day limit
     let patch_date = (OffsetDateTime::now_utc() - SignedDuration::days(90))
         .date()
         .to_string();
