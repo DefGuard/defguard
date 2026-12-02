@@ -258,6 +258,7 @@ export const PlaygroundGeneralTab = () => {
           <Chip text={m.test_placeholder()} size="sm" />
           <Chip text={m.test_placeholder()} size="lg" />
         </div>
+        <TestSelectionChips />
       </Card>
       <Divider spacing={ThemeSpacing.Sm} />
       <TestIpAssignmentSection />
@@ -617,5 +618,64 @@ const TestFileUpload = () => {
         </form.AppForm>
       </form>
     </Card>
+  );
+};
+
+const selectionChipOptions = ['Option A', 'Option B', 'Option C'];
+
+const TestSelectionChips = () => {
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(['Option C']));
+
+  const toggle = (option: string) => {
+    setSelected((s) => {
+      const res = new Set(s);
+      if (res.has(option)) {
+        res.delete(option);
+      } else {
+        res.add(option);
+      }
+      return res;
+    });
+  };
+
+  return (
+    <>
+      {(['action', 'standard'] as const).map((variant) => (
+        <div key={variant}>
+          {selectionChipOptions.map((option) => (
+            <Chip
+              key={option}
+              text={option}
+              size="lg"
+              variant={variant}
+              active={selected.has(option)}
+              onClick={() => toggle(option)}
+            />
+          ))}
+          {selectionChipOptions.map((option) => (
+            <Chip
+              key={`${option}-icon`}
+              text={option}
+              size="lg"
+              variant={variant}
+              icon="check-circle"
+              active={selected.has(option)}
+              onClick={() => toggle(option)}
+            />
+          ))}
+          {selectionChipOptions.map((option) => (
+            <Chip
+              key={`${option}-dismiss`}
+              text={option}
+              size="lg"
+              variant={variant}
+              active={selected.has(option)}
+              onClick={() => toggle(option)}
+              onDismiss={() => Snackbar.default(`Dismissed ${option}`)}
+            />
+          ))}
+        </div>
+      ))}
+    </>
   );
 };

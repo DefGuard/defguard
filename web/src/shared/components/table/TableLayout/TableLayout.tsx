@@ -61,6 +61,12 @@ export const TableLayout = <TData extends RowData>({
       reset: m.controls_reset(),
       cancel: m.controls_cancel(),
       apply: m.controls_apply(),
+      presets: {
+        last24Hours: m.cmp_table_date_range_last_24_hours(),
+        last7Days: m.cmp_table_date_range_last_7_days(),
+        last30Days: m.cmp_table_date_range_last_30_days(),
+        last3Months: m.cmp_table_date_range_last_3_months(),
+      },
     }),
     [],
   );
