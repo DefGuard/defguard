@@ -21,7 +21,13 @@ use defguard_proto::device_identity::{
 use sqlx::PgPool;
 use tonic::Status;
 
-use self::{session::lock_attestation_session, tpm::TpmError};
+use self::{
+    session::lock_attestation_session,
+    tpm::{
+        TpmError, VerifiedIdentity,
+        ek_trust::{self, EkTrust},
+    },
+};
 use crate::{
     db::models::enrollment::Token,
     enterprise::db::models::device_identity::{
@@ -152,7 +158,7 @@ pub async fn generate_attestation_challenge(
     Ok(challenge)
 }
 
-/// Verifies a pending TPM challenge and atomically registers the device's first identity.
+/// Verifies a pending TPM challenge and registers the device's first identity if its EK is trusted.
 /// Consumes the matching challenge when rejecting invalid evidence or a malformed public area.
 /// Records `AttestationFailed` if the device was still `NotAttested`.
 #[instrument(skip_all)]
@@ -161,6 +167,16 @@ pub async fn verify_attestation(
     enrollment: &Token,
     device: &Device<Id>,
     solution: &AttestationChallengeSolution,
+) -> Result<IdentityState, Status> {
+    finish_attestation(pool, enrollment, device, solution, ek_trust::verify).await
+}
+
+async fn finish_attestation(
+    pool: &PgPool,
+    enrollment: &Token,
+    device: &Device<Id>,
+    solution: &AttestationChallengeSolution,
+    verify_ek: fn(&VerifiedIdentity) -> Result<EkTrust, TpmError>,
 ) -> Result<IdentityState, Status> {
     let response = match solution.result.as_ref() {
         Some(attestation_challenge_solution::Result::Tpm(response)) => response.clone(),
@@ -204,11 +220,13 @@ pub async fn verify_attestation(
     // locks. The write transaction will check that this snapshot is still current.
     let payload = state.payload.clone();
     let verified = tokio::task::spawn_blocking(move || {
-        tpm::verify_attestation(&payload.backend, &payload.data, &response)
+        let verified = tpm::verify_attestation(&payload.backend, &payload.data, &response)?;
+        let trust = verify_ek(&verified)?;
+        Ok((verified, trust))
     })
     .await
     .map_err(|_| Status::internal("attestation verification task failed"))?;
-    let verified = match verified {
+    let (verified, trust) = match verified {
         Ok(verified) => verified,
         // Only invalid public material or evidence consumes the challenge on failure.
         Err(error @ (TpmError::InvalidPublic(_) | TpmError::InvalidEvidence(_))) => {
@@ -240,6 +258,32 @@ pub async fn verify_attestation(
         return Err(Status::failed_precondition(
             "attestation challenge expired, changed or was already consumed",
         ));
+    }
+    // An untrusted or missing certificate does not register a key. Commit only the
+    // status and challenge consumption so a later Start can retry registration.
+    if trust != EkTrust::Trusted {
+        let (status, response_status) = match trust {
+            EkTrust::MissingCertificate => (
+                DeviceAttestationStatus::NotAttested,
+                AttestationStatus::NotAttested,
+            ),
+            EkTrust::Unrecognized => (
+                DeviceAttestationStatus::Unrecognized,
+                AttestationStatus::Unrecognized,
+            ),
+            EkTrust::Trusted => unreachable!(),
+        };
+        sqlx::query("UPDATE device SET attestation_status = $1, attested_at = NULL WHERE id = $2")
+            .bind(status)
+            .bind(device.id)
+            .execute(&mut *transaction)
+            .await
+            .map_err(database_error)?;
+        transaction.commit().await.map_err(database_error)?;
+        return Ok(IdentityState {
+            attestation_status: response_status.into(),
+            ..Default::default()
+        });
     }
     let device = identity
         .save_verified(&mut transaction, DeviceAttestationStatus::Attested, now)
