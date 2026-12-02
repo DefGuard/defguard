@@ -1,7 +1,7 @@
 use std::time::{Duration, SystemTime};
 
-use chrono::DateTime;
 use defguard_common::{
+    datetime::UNIX_EPOCH,
     db::models::{
         MFAInfo, MFAMethod, User, WebAuthn,
         user::{TOTP_CODE_DIGITS, TOTP_CODE_VALIDITY_PERIOD},
@@ -1048,7 +1048,7 @@ async fn test_session_cookie(_: PgPoolOptions, options: PgConnectOptions) {
     // Forcibly expire the session
     query!(
         "UPDATE session SET expires = $1 WHERE id = $2",
-        DateTime::UNIX_EPOCH.naive_utc(),
+        UNIX_EPOCH,
         session_id
     )
     .execute(&pool)

@@ -1,11 +1,12 @@
 use std::{fmt, time::SystemTime};
 
-use chrono::{NaiveDateTime, TimeDelta, Utc};
 use model_derive::Model;
 use sqlx::{Acquire, PgConnection, PgExecutor, Type, query, query_as, query_scalar};
+use time::{Duration, PrimitiveDateTime};
 use totp_lite::{Sha1, totp_custom};
 
 use crate::{
+    datetime::now_utc,
     db::{Id, NoId, models::device::DeviceState},
     random::gen_totp_secret,
 };
@@ -13,7 +14,7 @@ use crate::{
 #[cfg(test)]
 mod tests;
 
-pub const DEVICE_VERIFICATION_TIMEOUT: TimeDelta = TimeDelta::hours(1);
+pub const DEVICE_VERIFICATION_TIMEOUT: Duration = Duration::hours(1);
 pub const DEVICE_VERIFICATION_CODE_PERIOD: u64 = 60;
 pub const DEVICE_VERIFICATION_CODE_DIGITS: u32 = 6;
 
@@ -39,11 +40,11 @@ pub struct DeviceVerification<I = NoId> {
     pub device_id: Id,
     pub started_by: Option<Id>,
     pub secret: Vec<u8>,
-    pub created_at: NaiveDateTime,
-    pub expires_at: NaiveDateTime,
+    pub created_at: PrimitiveDateTime,
+    pub expires_at: PrimitiveDateTime,
     #[model(option)]
     pub outcome: Option<DeviceVerificationOutcome>,
-    pub resolved_at: Option<NaiveDateTime>,
+    pub resolved_at: Option<PrimitiveDateTime>,
 }
 
 impl<I: fmt::Debug> fmt::Debug for DeviceVerification<I> {
@@ -70,7 +71,7 @@ pub struct DeviceVerificationCode {
 impl DeviceVerification {
     #[must_use]
     pub fn new(device_id: Id, started_by: Option<Id>) -> Self {
-        let created_at = Utc::now().naive_utc();
+        let created_at = now_utc();
         Self {
             id: NoId,
             device_id,
@@ -214,7 +215,7 @@ impl DeviceVerification<Id> {
     }
 
     #[must_use]
-    pub fn state_at(&self, now: NaiveDateTime) -> DeviceVerificationState {
+    pub fn state_at(&self, now: PrimitiveDateTime) -> DeviceVerificationState {
         match self.outcome {
             Some(outcome) => DeviceVerificationState::Resolved(outcome),
             None if self.expires_at <= now => DeviceVerificationState::Expired,

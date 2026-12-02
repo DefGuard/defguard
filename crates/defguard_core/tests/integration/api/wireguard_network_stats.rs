@@ -1,5 +1,5 @@
-use chrono::{Datelike, Duration, NaiveDate, SubsecRound, Timelike, Utc};
-use defguard_common::db::{
+use time::{Date, Duration};
+use defguard_common::{datetime::now_utc, db::{
     Id, NoId,
     models::{
         Device,
@@ -9,7 +9,7 @@ use defguard_common::db::{
         },
         wireguard_peer_stats::WireguardPeerStats,
     },
-};
+}};
 use defguard_core::handlers::Auth;
 use reqwest::StatusCode;
 use serde::Deserialize;
@@ -80,7 +80,7 @@ struct StatsResponse {
 //     devices.push(response.json().await);
 
 //     // empty stats
-//     let now = Utc::now().naive_utc();
+//     let now = now_utc();
 //     let hour_ago = now - Duration::hours(1);
 //     let response = client
 //         .get(format!(
@@ -138,7 +138,7 @@ struct StatsResponse {
 //     );
 //     assert_eq!(stats[0].devices[0].stats.len(), 61);
 //     assert_eq!(stats[0].devices[1].stats.len(), 61);
-//     let now_trunc = NaiveDate::from_ymd_opt(now.year(), now.month(), now.day())
+//     let now_trunc = Date::from_ymd_opt(now.year(), now.month(), now.day())
 //         .unwrap_or_default()
 //         .and_hms_opt(now.hour(), now.minute(), 0)
 //         .unwrap_or_default();

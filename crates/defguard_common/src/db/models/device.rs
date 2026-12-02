@@ -5,7 +5,6 @@ use std::{
 };
 
 use base64::{Engine, prelude::BASE64_STANDARD};
-use chrono::{NaiveDate, NaiveDateTime, Timelike, Utc};
 use ipnetwork::IpNetwork;
 use model_derive::Model;
 use rand::{
@@ -16,10 +15,12 @@ use rand::{
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgExecutor, PgPool, Type, query, query_as, query_scalar};
 use thiserror::Error;
+use time::{Date, Month, PrimitiveDateTime, Time};
 use tracing::{debug, error, info};
 
 use crate::{
     KEY_LENGTH,
+    datetime::now_utc,
     db::{
         Id, NoId,
         models::{
@@ -125,7 +126,8 @@ pub struct Device<I = NoId> {
     pub name: String,
     pub wireguard_pubkey: String,
     pub user_id: Id,
-    pub created: NaiveDateTime,
+    #[serde(with = "crate::datetime::serde_naive")]
+    pub created: PrimitiveDateTime,
     #[model(enum)]
     pub device_type: DeviceType,
     pub description: Option<String>,
@@ -136,7 +138,8 @@ pub struct Device<I = NoId> {
     #[model(enum)]
     #[serde(default)]
     pub attestation_status: DeviceAttestationStatus,
-    pub attested_at: Option<NaiveDateTime>,
+    #[serde(default, with = "crate::datetime::serde_naive::option")]
+    pub attested_at: Option<PrimitiveDateTime>,
     #[model(enum)]
     #[serde(default)]
     pub state: DeviceState,
@@ -164,18 +167,20 @@ impl Distribution<Device> for Standard {
             name: Alphanumeric.sample_string(rng, 8),
             wireguard_pubkey: Alphanumeric.sample_string(rng, 32),
             user_id: rng.r#gen(),
-            created: NaiveDate::from_ymd_opt(
-                rng.gen_range(2000..2026),
-                rng.gen_range(1..13),
-                rng.gen_range(1..29),
-            )
-            .unwrap()
-            .and_hms_opt(
-                rng.gen_range(1..24),
-                rng.gen_range(1..60),
-                rng.gen_range(1..60),
-            )
-            .unwrap(),
+            created: PrimitiveDateTime::new(
+                Date::from_calendar_date(
+                    rng.gen_range(2000..2026),
+                    Month::try_from(rng.gen_range(1..13)).unwrap(),
+                    rng.gen_range(1..29),
+                )
+                .unwrap(),
+                Time::from_hms(
+                    rng.gen_range(1..24),
+                    rng.gen_range(1..60),
+                    rng.gen_range(1..60),
+                )
+                .unwrap(),
+            ),
             device_type: match rng.gen_range(0..2) {
                 0 => DeviceType::Network,
                 _ => DeviceType::User,
@@ -293,7 +298,8 @@ pub struct UserDeviceNetworkInfo {
     pub network_gateway_ip: String,
     pub device_wireguard_ips: Vec<String>,
     pub last_connected_ip: Option<String>,
-    pub last_connected_at: Option<NaiveDateTime>,
+    #[serde(default, with = "crate::datetime::serde_naive::option")]
+    pub last_connected_at: Option<PrimitiveDateTime>,
     pub is_active: bool,
     pub mfa_enabled: bool,
 }
@@ -690,13 +696,8 @@ impl Device {
         description: Option<String>,
         configured: bool,
     ) -> Self {
-        // FIXME: this is a workaround for reducing timestamp precision.
-        // `chrono` has nanosecond precision by default, while Postgres only does microseconds.
-        // It avoids issues when comparing to objects fetched from DB.
-        let created = Utc::now().naive_utc();
-        let created = created
-            .with_nanosecond((created.nanosecond() / 1_000) * 1_000)
-            .expect("failed to truncate timestamp precision");
+        // Postgres keeps microseconds only; match it so values compare equal after a round-trip.
+        let created = now_utc().truncate_to_microsecond();
 
         Self {
             id: NoId,
@@ -1155,7 +1156,7 @@ impl Device<Id> {
         &self,
         executor: E,
         location_id: Id,
-    ) -> sqlx::Result<Option<NaiveDateTime>> {
+    ) -> sqlx::Result<Option<PrimitiveDateTime>> {
         query_scalar!(
             "SELECT connected_at \"connected_at!\" FROM vpn_client_session \
     		WHERE location_id = $1 AND device_id = $2 AND connected_at IS NOT NULL \

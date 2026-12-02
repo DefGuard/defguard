@@ -2,8 +2,8 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use chrono::{NaiveDateTime, Utc};
 use defguard_common::{
+    datetime::now_utc,
     db::{
         Id,
         models::{
@@ -18,6 +18,7 @@ use defguard_common::{
 };
 use serde::Serialize;
 use sqlx::PgConnection;
+use time::PrimitiveDateTime;
 
 use super::EnterpriseTier;
 use crate::{
@@ -35,8 +36,10 @@ pub(crate) struct DeviceVerificationResponse {
     pub code: String,
     pub code_expires_in: u64,
     pub code_period: u64,
-    pub created_at: NaiveDateTime,
-    pub expires_at: NaiveDateTime,
+    #[serde(with = "defguard_common::datetime::serde_naive")]
+    pub created_at: PrimitiveDateTime,
+    #[serde(with = "defguard_common::datetime::serde_naive")]
+    pub expires_at: PrimitiveDateTime,
 }
 
 async fn find_user_device(conn: &mut PgConnection, device_id: Id) -> Result<Device<Id>, WebError> {
@@ -136,9 +139,7 @@ pub(crate) async fn get_device_verification(
     let device = find_user_device(&mut conn, device_id).await?;
     let verification = DeviceVerification::find_for_device(&mut *conn, session_id, device.id)
         .await?
-        .filter(|verification| {
-            verification.state_at(Utc::now().naive_utc()) == DeviceVerificationState::Pending
-        })
+        .filter(|verification| verification.state_at(now_utc()) == DeviceVerificationState::Pending)
         .ok_or_else(|| {
             WebError::ObjectNotFound(format!(
                 "no active verification session {session_id} for device id {device_id}"

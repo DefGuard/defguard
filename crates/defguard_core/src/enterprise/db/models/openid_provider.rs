@@ -1,6 +1,5 @@
 use std::fmt;
 
-use chrono::NaiveDateTime;
 use defguard_certs::{CertificateInfo, parse_pem_certificate};
 use defguard_common::{
     db::{Id, NoId},
@@ -9,6 +8,7 @@ use defguard_common::{
 use defguard_proto::client_types::OpenIdProviderKind as ProtoOpenIdProviderKind;
 use model_derive::Model;
 use sqlx::{PgExecutor, PgPool, Type, query, query_as};
+use time::PrimitiveDateTime;
 
 // The behavior when a user is deleted from the directory
 // Keep: Keep the user, despite being deleted from the external provider's directory
@@ -168,7 +168,7 @@ pub struct OpenIdProvider<I = NoId> {
 impl<I> OpenIdProvider<I> {
     /// Expiry of the stored client certificate, also when it has already expired.
     #[must_use]
-    pub fn client_certificate_expiry(&self) -> Option<NaiveDateTime> {
+    pub fn client_certificate_expiry(&self) -> Option<PrimitiveDateTime> {
         let cert_der = parse_pem_certificate(self.client_certificate.as_deref()?).ok()?;
         CertificateInfo::from_der(&cert_der)
             .ok()

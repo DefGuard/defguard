@@ -2,12 +2,15 @@ use std::net::IpAddr;
 
 use axum::{extract::State, http::StatusCode};
 use axum_extra::extract::Query;
-use chrono::{DateTime, NaiveDateTime, Utc};
-use defguard_common::db::{
-    Id,
-    models::connection_event::{ConnectionDirection, ConnectionStatus},
+use defguard_common::{
+    datetime::to_primitive_utc,
+    db::{
+        Id,
+        models::connection_event::{ConnectionDirection, ConnectionStatus},
+    },
 };
 use sqlx::{Encode, FromRow, Postgres, QueryBuilder, Type, postgres::PgHasArrayType, query_as};
+use time::{OffsetDateTime, PrimitiveDateTime};
 
 use super::{EnterpriseTierFeature, LicenseGated};
 #[cfg(feature = "openapi")]
@@ -29,8 +32,10 @@ const NAME_JOINS: &str = " JOIN wireguard_network wn ON wn.id = ce.location_id \
 
 #[derive(Debug, Deserialize)]
 pub struct FilterParams {
-    pub from: Option<DateTime<Utc>>,
-    pub until: Option<DateTime<Utc>>,
+    #[serde(default, with = "defguard_common::datetime::serde_rfc3339::option")]
+    pub from: Option<OffsetDateTime>,
+    #[serde(default, with = "defguard_common::datetime::serde_rfc3339::option")]
+    pub until: Option<OffsetDateTime>,
     #[serde(default)]
     pub status: Vec<ConnectionStatus>,
     #[serde(default)]
@@ -91,7 +96,8 @@ impl SortKey {
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ApiConnectionEvent {
     pub id: Id,
-    pub timestamp: NaiveDateTime,
+    #[serde(with = "defguard_common::datetime::serde_naive")]
+    pub timestamp: PrimitiveDateTime,
     pub direction: ConnectionDirection,
     pub status: ConnectionStatus,
     /// IANA protocol number (e.g. 6 for TCP, 17 for UDP).
@@ -300,12 +306,12 @@ fn push_filtered_source(query_builder: &mut QueryBuilder<Postgres>, filters: &Fi
     if let Some(from) = filters.from {
         query_builder
             .push(" AND ce.timestamp >= ")
-            .push_bind(from.naive_utc());
+            .push_bind(to_primitive_utc(from));
     }
     if let Some(until) = filters.until {
         query_builder
             .push(" AND ce.timestamp <= ")
-            .push_bind(until.naive_utc());
+            .push_bind(to_primitive_utc(until));
     }
     push_any(query_builder, "ce.status", &filters.status);
     push_any(query_builder, "ce.direction", &filters.direction);

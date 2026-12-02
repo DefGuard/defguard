@@ -121,7 +121,10 @@ async fn test_verification_start_creates_and_joins_session(
     assert_eq!(first.algorithm(), TotpAlgorithm::Sha1);
     assert_eq!(first.digits, DEVICE_VERIFICATION_CODE_DIGITS);
     assert_eq!(u64::from(first.period), DEVICE_VERIFICATION_CODE_PERIOD);
-    assert_eq!(first.expires_at, stored.expires_at.and_utc().timestamp());
+    assert_eq!(
+        first.expires_at,
+        stored.expires_at.assume_utc().unix_timestamp()
+    );
 
     let second = start(&mut context, &token).await;
     assert_eq!(second.session_id, first.session_id);

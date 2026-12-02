@@ -1,5 +1,5 @@
-use chrono::{NaiveDateTime, TimeDelta};
 use defguard_common::{
+    datetime::parse_naive,
     db::{
         Id,
         models::{
@@ -20,6 +20,7 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
     query,
 };
+use time::{Duration, PrimitiveDateTime};
 
 use tokio::sync::mpsc;
 
@@ -74,8 +75,8 @@ fn verification_url(device_id: Id) -> String {
     format!("/api/v1/device/{device_id}/verification")
 }
 
-fn timestamp(body: &Value, field: &str) -> NaiveDateTime {
-    serde_json::from_value(body[field].clone()).unwrap()
+fn timestamp(body: &Value, field: &str) -> PrimitiveDateTime {
+    parse_naive(body[field].as_str().unwrap()).unwrap()
 }
 
 async fn assert_status_for_both(client: &TestClient, device_id: Id, status: StatusCode) {
@@ -142,7 +143,7 @@ async fn test_start_device_verification(_: PgPoolOptions, options: PgConnectOpti
     assert_eq!(body["code_period"], DEVICE_VERIFICATION_CODE_PERIOD);
     let created_at = timestamp(&body, "created_at");
     let expires_at = timestamp(&body, "expires_at");
-    assert_eq!(expires_at - created_at, TimeDelta::hours(1));
+    assert_eq!(expires_at - created_at, Duration::hours(1));
 
     let verification = DeviceVerification::find_active_for_device(pool, device.id)
         .await

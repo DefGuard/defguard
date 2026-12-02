@@ -1,7 +1,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use chrono::NaiveDateTime;
 use defguard_common::{
+    datetime::UNIX_EPOCH,
     db::{
         Id, NoId,
         models::{Device, DeviceType, User, WireguardNetwork, device::WireguardNetworkDevice},
@@ -38,7 +38,7 @@ async fn setup_user_and_device(
         device_type: DeviceType::User,
         description: None,
         wireguard_pubkey: String::default(),
-        created: NaiveDateTime::default(),
+        created: UNIX_EPOCH,
         configured: true,
         state: Default::default(),
         verification: Default::default(),

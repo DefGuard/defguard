@@ -2,9 +2,9 @@ use axum::{
     extract::{Path, Query},
     http::StatusCode,
 };
-use chrono::Utc;
 use defguard_certs::cert_der_to_pem;
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 
 #[cfg(feature = "openapi")]
 use crate::handlers::ApiErrorResponse;
@@ -63,7 +63,7 @@ pub async fn list_tpm_ca_certificates(
         &sort,
         pagination.offset(),
         pagination.per_page(),
-        Utc::now(),
+        OffsetDateTime::now_utc(),
     );
     let certificates = entries.into_iter().map(|e| e.info.clone()).collect();
     Ok(PaginatedApiResponse::new(certificates, pagination, total))

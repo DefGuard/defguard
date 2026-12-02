@@ -1,5 +1,4 @@
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
-use chrono::{TimeDelta, Utc};
 use defguard_certs::parse_pem_certificate;
 use jsonwebtoken::{
     Algorithm, EncodingKey, Header, encode,
@@ -7,13 +6,14 @@ use jsonwebtoken::{
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 pub(crate) const CLIENT_ASSERTION_TYPE: &str =
     "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 // Microsoft Entra ID documents PS256 with an `x5t#S256` thumbprint for certificate credentials.
 const ALGORITHM: Algorithm = Algorithm::PS256;
-const VALIDITY: TimeDelta = TimeDelta::minutes(5);
+const VALIDITY: Duration = Duration::minutes(5);
 
 #[derive(Serialize)]
 struct Claims<'a> {
@@ -38,15 +38,15 @@ pub(crate) fn client_assertion(
     let key = EncodingKey::from_rsa_pem(key_pem.as_bytes())?;
     let mut header = Header::new(ALGORITHM);
     header.x5t_s256 = Some(BASE64_URL_SAFE_NO_PAD.encode(Sha256::digest(&cert_der)));
-    let now = Utc::now();
+    let now = OffsetDateTime::now_utc();
     let claims = Claims {
         aud: audience,
         iss: client_id,
         sub: client_id,
         jti: Uuid::new_v4().to_string(),
-        nbf: now.timestamp(),
-        iat: now.timestamp(),
-        exp: (now + VALIDITY).timestamp(),
+        nbf: now.unix_timestamp(),
+        iat: now.unix_timestamp(),
+        exp: (now + VALIDITY).unix_timestamp(),
     };
     encode(&header, &claims, &key)
 }
@@ -113,7 +113,7 @@ pub(crate) mod tests {
         assert!(claims["jti"].as_str().is_some_and(|jti| !jti.is_empty()));
         assert_eq!(
             claims["exp"].as_i64().unwrap() - claims["iat"].as_i64().unwrap(),
-            VALIDITY.num_seconds()
+            VALIDITY.whole_seconds()
         );
 
         let ec_key_pem = der_to_pem(

@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 pub mod auth;
 pub mod config;
 pub mod csv;
+pub mod datetime;
 pub mod db;
 pub mod device_config_gen;
 pub mod gateway_event;

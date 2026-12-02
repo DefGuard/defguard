@@ -28,7 +28,7 @@ async fn test_stores_connection_event_after_config(_: PgPoolOptions, options: Pg
     let event = &events[0];
     assert_eq!(event.location_id, context.network.id);
     assert_eq!(event.gateway_id, context.gateway.id);
-    assert_eq!(event.timestamp.and_utc().timestamp(), 1_700_000_000);
+    assert_eq!(event.timestamp.assume_utc().unix_timestamp(), 1_700_000_000);
     assert_eq!(event.direction, ConnectionDirection::Outbound);
     assert_eq!(event.status, ConnectionStatus::Blocked);
     assert_eq!(event.protocol, 6);

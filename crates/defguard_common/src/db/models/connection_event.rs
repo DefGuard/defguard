@@ -1,9 +1,9 @@
 use std::net::IpAddr;
 
-use chrono::NaiveDateTime;
 use model_derive::Model;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgExecutor, Type, query};
+use time::PrimitiveDateTime;
 
 use crate::db::{Id, NoId};
 
@@ -33,7 +33,7 @@ pub struct ConnectionEvent<I = NoId> {
     pub location_id: Id,
     /// Not a foreign key, so events outlive deleted Gateways.
     pub gateway_id: Id,
-    pub timestamp: NaiveDateTime,
+    pub timestamp: PrimitiveDateTime,
     #[model(enum)]
     pub direction: ConnectionDirection,
     #[model(enum)]
@@ -132,7 +132,7 @@ impl ConnectionEvent<Id> {
     /// Delete events older than `threshold`. Returns the number of removed rows.
     pub async fn delete_older_than<'e, E>(
         executor: E,
-        threshold: NaiveDateTime,
+        threshold: PrimitiveDateTime,
     ) -> sqlx::Result<u64>
     where
         E: PgExecutor<'e>,

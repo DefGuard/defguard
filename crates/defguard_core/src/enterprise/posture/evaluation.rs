@@ -1,3 +1,4 @@
+use defguard_common::datetime::DATE_FORMAT;
 use defguard_common::db::Id;
 use defguard_proto::enterprise::posture::{
     BoolCheck, DevicePostureData, Int32Check, StringCheck, UnavailableReason,
@@ -5,6 +6,7 @@ use defguard_proto::enterprise::posture::{
     string_check::Result as StringResult,
 };
 use sqlx::PgPool;
+use time::{Date, OffsetDateTime};
 
 use super::{
     FailureReason, PostureCheckError, PostureResult,
@@ -171,10 +173,10 @@ fn evaluate_os_rule(
             data.android_security_patch_date.as_ref(),
             "android_security_patch_date",
         ) {
-            Ok(Some(date_str)) => match chrono::NaiveDate::parse_from_str(&date_str, "%Y-%m-%d") {
+            Ok(Some(date_str)) => match Date::parse(&date_str, DATE_FORMAT) {
                 Ok(patch_date) => {
-                    let today = chrono::Utc::now().date_naive();
-                    let age_days = (today - patch_date).num_days() as i32;
+                    let today = OffsetDateTime::now_utc().date();
+                    let age_days = (today - patch_date).whole_days() as i32;
                     if age_days > required_max_age_days {
                         failures.push(FailureReason::AndroidSecurityPatchTooOld {
                             required_max_age_days,

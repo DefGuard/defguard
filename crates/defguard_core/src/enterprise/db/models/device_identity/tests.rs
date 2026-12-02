@@ -1,20 +1,23 @@
 use std::time::Duration;
 
-use chrono::{NaiveDateTime, SubsecRound, TimeDelta, Utc};
-use defguard_common::db::{
-    Id, NoId,
-    models::{
-        Device, DeviceType, User, WireguardNetwork,
-        device_identity::DeviceAttestationStatus,
-        vpn_client_mfa_session::{VpnClientMfaSession, VpnMfaFlowKind},
-        vpn_client_session::VpnClientMfaMethod,
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id, NoId,
+        models::{
+            Device, DeviceType, User, WireguardNetwork,
+            device_identity::DeviceAttestationStatus,
+            vpn_client_mfa_session::{VpnClientMfaSession, VpnMfaFlowKind},
+            vpn_client_session::VpnClientMfaMethod,
+        },
+        setup_pool,
     },
-    setup_pool,
 };
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
+use time::PrimitiveDateTime;
 
 use super::{
     DeviceAttestationChallenge, DeviceAttestationPayload, DeviceAttestationState, DeviceIdentity,
@@ -43,7 +46,7 @@ async fn enrollment_attestation(
     .save(pool)
     .await
     .unwrap();
-    let now = Utc::now().naive_utc().trunc_subsecs(6);
+    let now = now_utc().truncate_to_microsecond();
     let mut token = Token::new(
         user.id,
         None,
@@ -70,7 +73,7 @@ async fn enrollment_attestation(
         device_id: device.id,
         wireguard_key: device.wireguard_pubkey,
         created_at: now,
-        expires_at: now + TimeDelta::minutes(10),
+        expires_at: now + time::Duration::minutes(10),
         payload: DeviceAttestationPayload {
             data: vec![0, 255, 128],
             backend,
@@ -171,8 +174,8 @@ async fn test_expired_attestation_state_cannot_be_consumed(
 ) {
     let pool = setup_pool(options).await;
     let mut state = enrollment_attestation(&pool, "expiry", tpm_challenge()).await;
-    state.created_at -= TimeDelta::minutes(20);
-    state.expires_at = state.created_at + TimeDelta::minutes(10);
+    state.created_at -= time::Duration::minutes(20);
+    state.expires_at = state.created_at + time::Duration::minutes(10);
     state.save(&pool).await.unwrap();
     assert!(!state.consume(&pool).await.unwrap());
     assert!(
@@ -432,8 +435,8 @@ async fn test_polling_and_posture_challenges_enforce_scope_expiry_and_single_use
             mfa_session_id: None,
             mfa_session_token_hash: None,
             data: vec![0, 255, 128],
-            created_at: row.created - TimeDelta::minutes(10),
-            expires_at: row.created + TimeDelta::minutes(5),
+            created_at: row.created - time::Duration::minutes(10),
+            expires_at: row.created + time::Duration::minutes(5),
             consumed_at: None,
         }
         .save(&pool)
@@ -465,7 +468,7 @@ async fn test_polling_and_posture_challenges_enforce_scope_expiry_and_single_use
             );
         }
         let mut expired = challenge.clone();
-        expired.expires_at = row.created - TimeDelta::minutes(1);
+        expired.expires_at = row.created - time::Duration::minutes(1);
         expired.save(&pool).await.unwrap();
         assert!(
             DeviceIdentityChallenge::consume(
@@ -698,8 +701,8 @@ async fn test_mfa_possession_rejects_expired_challenge_or_session(
     let pool = setup_pool(options).await;
     let (session, _) = mfa_session(&pool, "mfa-expiry").await;
     let mut expired = DeviceIdentityChallenge::for_mfa(&session, vec![1]);
-    expired.created_at -= TimeDelta::minutes(20);
-    expired.expires_at = expired.created_at + TimeDelta::minutes(1);
+    expired.created_at -= time::Duration::minutes(20);
+    expired.expires_at = expired.created_at + time::Duration::minutes(1);
     let expired = expired.save(&pool).await.unwrap();
     let mut connection = pool.acquire().await.unwrap();
     assert!(
@@ -712,7 +715,7 @@ async fn test_mfa_possession_rejects_expired_challenge_or_session(
         .unwrap()
     );
     let mut too_long = DeviceIdentityChallenge::for_mfa(&session, vec![2]);
-    too_long.expires_at += TimeDelta::minutes(1);
+    too_long.expires_at += time::Duration::minutes(1);
     let too_long = too_long.save(&pool).await.unwrap();
     assert!(
         !DeviceIdentityChallenge::record_verified_mfa_possession(
@@ -729,7 +732,7 @@ async fn test_mfa_possession_rejects_expired_challenge_or_session(
         .unwrap();
     sqlx::query!(
         "UPDATE vpn_client_mfa_session SET expires_at = $1 WHERE id = $2",
-        Utc::now().naive_utc() - TimeDelta::seconds(1),
+        now_utc() - time::Duration::seconds(1),
         session.id,
     )
     .execute(&pool)
@@ -805,7 +808,7 @@ async fn test_mfa_possession_challenge_can_expire_inside_transaction(
     // Keep the MFA session valid so only challenge expiry can reject the proof.
     // After the wait, clock_timestamp() is past the deadline, but now() still
     // returns the transaction start time and would accept the challenge.
-    let deadline: NaiveDateTime = sqlx::query_scalar!(
+    let deadline: PrimitiveDateTime = sqlx::query_scalar!(
         "SELECT (now() AT TIME ZONE 'UTC') + interval '50 milliseconds' AS \"deadline!\"",
     )
     .fetch_one(&mut *transaction)
@@ -1217,7 +1220,7 @@ async fn test_device_identity_manual_approval_and_transaction_rollback(
 async fn test_reap_expired_device_identity_state(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
     let (session, _) = mfa_session(&pool, "reap-challenges").await;
-    let now = Utc::now().naive_utc().trunc_subsecs(6);
+    let now = now_utc().truncate_to_microsecond();
     let mut expired_ids = Vec::new();
     let mut active_ids = Vec::new();
     for (purpose, expired, consumed) in [
@@ -1242,13 +1245,13 @@ async fn test_reap_expired_device_identity_state(_: PgPoolOptions, options: PgCo
             mfa_session_token_hash: (purpose == DeviceIdentityChallengePurpose::MfaConnection)
                 .then_some(session.token_hash.clone()),
             data: vec![1],
-            created_at: now - TimeDelta::minutes(10),
+            created_at: now - time::Duration::minutes(10),
             expires_at: if expired {
-                now - TimeDelta::minutes(5)
+                now - time::Duration::minutes(5)
             } else {
-                now + TimeDelta::minutes(5)
+                now + time::Duration::minutes(5)
             },
-            consumed_at: consumed.then_some(now - TimeDelta::minutes(9)),
+            consumed_at: consumed.then_some(now - time::Duration::minutes(9)),
         }
         .save(&pool)
         .await
@@ -1261,8 +1264,8 @@ async fn test_reap_expired_device_identity_state(_: PgPoolOptions, options: PgCo
     }
     let mut expired_attestation =
         enrollment_attestation(&pool, "expired-attestation", tpm_challenge()).await;
-    expired_attestation.created_at = now - TimeDelta::minutes(10);
-    expired_attestation.expires_at = now - TimeDelta::minutes(5);
+    expired_attestation.created_at = now - time::Duration::minutes(10);
+    expired_attestation.expires_at = now - time::Duration::minutes(5);
     expired_attestation.save(&pool).await.unwrap();
     let active_attestation =
         enrollment_attestation(&pool, "active-attestation", tpm_challenge()).await;
@@ -1354,7 +1357,7 @@ async fn test_identity_save_rolls_back_when_device_update_fails(
             .save_verified(
                 &mut connection,
                 DeviceAttestationStatus::Attested,
-                row.created + TimeDelta::seconds(1),
+                row.created + time::Duration::seconds(1),
             )
             .await;
         let Err(DeviceIdentityError::Database(error)) = result else {

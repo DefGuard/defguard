@@ -8,8 +8,8 @@ use std::{
 };
 
 use base64::{Engine as _, prelude::BASE64_STANDARD};
-use chrono::Utc;
 use defguard_common::{
+    datetime::now_utc,
     db::{
         Id,
         models::{
@@ -48,6 +48,7 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
+use time::OffsetDateTime;
 use tokio::{
     sync::{mpsc, oneshot},
     time::{sleep, timeout},
@@ -179,13 +180,8 @@ async fn test_replacing_posture_session_emits_vpn_session_deauthorized_event(
     let user = create_user(&pool).await;
     let device = create_device(&pool, user.id).await;
     attach_device_to_location(&pool, location.id, device.id).await;
-    let mut old_session = VpnClientSession::new(
-        location.id,
-        user.id,
-        device.id,
-        Some(Utc::now().naive_utc()),
-        false,
-    );
+    let mut old_session =
+        VpnClientSession::new(location.id, user.id, device.id, Some(now_utc()), false);
     old_session.preshared_key = Some("old-posture-psk".to_owned().into());
     old_session.state = VpnClientSessionState::Connected;
     let old_session = old_session
@@ -383,13 +379,8 @@ async fn test_posture_check_rejects_token_belonging_to_another_device(
     let attacker_token = create_polling_token(&pool, attacker.id).await;
 
     // The victim holds a live session.
-    let mut victim_session = VpnClientSession::new(
-        location.id,
-        user.id,
-        victim.id,
-        Some(Utc::now().naive_utc()),
-        false,
-    );
+    let mut victim_session =
+        VpnClientSession::new(location.id, user.id, victim.id, Some(now_utc()), false);
     victim_session.preshared_key = Some("victim-psk".to_owned().into());
     victim_session.state = VpnClientSessionState::Connected;
     let victim_session = victim_session
@@ -773,13 +764,8 @@ async fn test_posture_check_failure_revokes_active_session(
     let user = create_user(&pool).await;
     let device = create_device(&pool, user.id).await;
     attach_device_to_location(&pool, location.id, device.id).await;
-    let mut active_session = VpnClientSession::new(
-        location.id,
-        user.id,
-        device.id,
-        Some(Utc::now().naive_utc()),
-        false,
-    );
+    let mut active_session =
+        VpnClientSession::new(location.id, user.id, device.id, Some(now_utc()), false);
     active_session.preshared_key = Some("active-posture-psk".to_owned().into());
     active_session.state = VpnClientSessionState::Connected;
     let active_session = active_session
@@ -925,13 +911,8 @@ async fn test_mfa_start_posture_failure_revokes_active_session(
     let user = create_user(&pool).await;
     let device = create_device(&pool, user.id).await;
     attach_device_to_location(&pool, location.id, device.id).await;
-    let mut active_session = VpnClientSession::new(
-        location.id,
-        user.id,
-        device.id,
-        Some(Utc::now().naive_utc()),
-        true,
-    );
+    let mut active_session =
+        VpnClientSession::new(location.id, user.id, device.id, Some(now_utc()), true);
     active_session.preshared_key = Some("active-mfa-psk".to_owned().into());
     let active_session = active_session
         .save(&pool)
@@ -1073,16 +1054,10 @@ async fn test_session_revocation_survives_unavailable_side_effect_consumers(
     let user = create_user(&pool).await;
     let device = create_device(&pool, user.id).await;
     attach_device_to_location(&pool, location.id, device.id).await;
-    let session = VpnClientSession::new(
-        location.id,
-        user.id,
-        device.id,
-        Some(Utc::now().naive_utc()),
-        false,
-    )
-    .save(&pool)
-    .await
-    .expect("failed to create active posture session");
+    let session = VpnClientSession::new(location.id, user.id, device.id, Some(now_utc()), false)
+        .save(&pool)
+        .await
+        .expect("failed to create active posture session");
     let token = create_polling_token(&pool, device.id).await;
     let (server, event_rx, gateway_rx) = make_server(pool.clone());
     drop(event_rx);
@@ -1129,16 +1104,10 @@ async fn test_replacing_connected_mfa_session_emits_session_superseded_event(
     let user = create_user(&pool).await;
     let device = create_device(&pool, user.id).await;
     attach_device_to_location(&pool, location.id, device.id).await;
-    let old_session = VpnClientSession::new(
-        location.id,
-        user.id,
-        device.id,
-        Some(Utc::now().naive_utc()),
-        true,
-    )
-    .save(&pool)
-    .await
-    .expect("failed to create existing MFA session");
+    let old_session = VpnClientSession::new(location.id, user.id, device.id, Some(now_utc()), true)
+        .save(&pool)
+        .await
+        .expect("failed to create existing MFA session");
 
     let (gateway_tx, mut gateway_rx) = mpsc::unbounded_channel();
     let (bidi_event_tx, mut event_rx) = mpsc::unbounded_channel();
@@ -1326,13 +1295,8 @@ async fn test_create_new_mfa_session_disconnects_previous_active_session(
     let device = create_device(&pool, user.id).await;
     attach_device_to_location(&pool, location.id, device.id).await;
 
-    let mut previous_session = VpnClientSession::new(
-        location.id,
-        user.id,
-        device.id,
-        Some(Utc::now().naive_utc()),
-        true,
-    );
+    let mut previous_session =
+        VpnClientSession::new(location.id, user.id, device.id, Some(now_utc()), true);
     previous_session.preshared_key = Some("old-psk".to_owned().into());
     previous_session.state = VpnClientSessionState::Connected;
     let previous_session = previous_session
@@ -3076,7 +3040,7 @@ fn set_enterprise_license() {
     let license = License::new(
         "test".to_owned(),
         true,
-        Some(Utc::now() + chrono::TimeDelta::days(1)),
+        Some(OffsetDateTime::now_utc() + time::Duration::days(1)),
         Some(LicenseLimits {
             users: 100,
             devices: 100,

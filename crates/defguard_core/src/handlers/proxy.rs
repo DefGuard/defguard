@@ -3,8 +3,8 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use chrono::Utc;
 use defguard_common::{
+    datetime::now_utc,
     db::{Id, models::proxy::Proxy},
     types::proxy::{ProxyControlMessage, ProxyInfo},
 };
@@ -139,7 +139,7 @@ pub(crate) async fn update_proxy(
     proxy.name = data.name;
     proxy.enabled = data.enabled;
     proxy.modified_by = session.user.fullname();
-    proxy.modified_at = Utc::now().naive_utc();
+    proxy.modified_at = now_utc();
     proxy.save(&appstate.pool).await?;
 
     if before.enabled != proxy.enabled {
