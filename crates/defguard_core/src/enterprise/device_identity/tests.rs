@@ -7,8 +7,7 @@ use defguard_common::{
 };
 use serde_cbor::Value;
 use sqlx::postgres::PgPoolOptions;
-use time::PrimitiveDateTime;
-use time::macros::datetime;
+use time::{PrimitiveDateTime, macros::datetime};
 use tonic::Code;
 
 use super::{AttestationData, qualifying_data};

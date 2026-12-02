@@ -2,6 +2,7 @@ use std::{collections::HashMap, time::Duration};
 
 use defguard_common::{
     VERSION,
+    datetime::now_utc,
     db::models::{Session, Settings, user::MFAMethod},
     types::UrlParseError,
 };
@@ -26,9 +27,13 @@ pub static SUPPORT_EMAIL_ADDRESS: &str = "support@defguard.net";
 
 static BASE_MJML: &str = include_str!("templates/base.mjml");
 static MACROS_MJML: &str = include_str!("templates/macros.mjml");
-static MAIL_DATETIME_FORMAT: &[BorrowedFormatItem<'_>] = format_description!(
+const MAIL_DATETIME_FORMAT: &[BorrowedFormatItem<'_>] = format_description!(
     "[weekday], [month repr:long] [day], [year] at [hour repr:12]:[minute]:[second] [period]"
 );
+
+fn mail_datetime(datetime: PrimitiveDateTime) -> String {
+    datetime.format(MAIL_DATETIME_FORMAT).unwrap_or_default()
+}
 
 #[derive(Debug, Error)]
 pub enum TemplateError {
@@ -90,12 +95,9 @@ fn get_base_tera_mjml(
     tera.add_raw_template("macros.mjml", MACROS_MJML)?;
     // Supply context for the base template.
     context.insert("application_version", &VERSION);
-    let now = OffsetDateTime::now_utc();
+    let now = now_utc();
     context.insert("current_year", &now.year().to_string());
-    context.insert(
-        "date_now",
-        &now.format(MAIL_DATETIME_FORMAT).unwrap_or_default(),
-    );
+    context.insert("date_now", &mail_datetime(now));
 
     if let Some(current_session) = session {
         let device_info = &current_session.device_info;
@@ -499,10 +501,7 @@ pub async fn new_device_login_mail(
 ) -> Result<(), TemplateError> {
     let (mut tera, mut context) = get_base_tera_mjml(Context::new(), session, None, None)?;
 
-    context.insert(
-        "created",
-        &created.format(MAIL_DATETIME_FORMAT).unwrap_or_default(),
-    );
+    context.insert("created", &mail_datetime(created));
 
     let message = MailMessage::NewDeviceLogin;
     message.fill_context(conn, &mut context).await?;
@@ -615,12 +614,7 @@ pub async fn mfa_activation_mail(
     context.insert("code", code);
     context.insert("timeout", &timeout.to_string());
     context.insert("username", first_name);
-    context.insert(
-        "datetime",
-        &OffsetDateTime::now_utc()
-            .format(MAIL_DATETIME_FORMAT)
-            .unwrap_or_default(),
-    );
+    context.insert("datetime", &mail_datetime(now_utc()));
 
     let message = MailMessage::MFAActivation;
     message.fill_context(conn, &mut context).await?;
@@ -649,12 +643,7 @@ pub async fn mfa_code_mail(
     context.insert("code", code);
     context.insert("timeout", &timeout.to_string());
     context.insert("username", first_name);
-    context.insert(
-        "datetime",
-        &OffsetDateTime::now_utc()
-            .format(MAIL_DATETIME_FORMAT)
-            .unwrap_or_default(),
-    );
+    context.insert("datetime", &mail_datetime(now_utc()));
 
     let message = MailMessage::MFACode;
     message.fill_context(conn, &mut context).await?;
@@ -741,10 +730,7 @@ pub async fn certificate_expiration_mail(
     let (mut tera, mut context) = get_base_tera_mjml(Context::new(), None, None, None)?;
 
     context.insert("cert_type", certificate_type);
-    context.insert(
-        "exp_date",
-        &expiration.format(MAIL_DATETIME_FORMAT).unwrap_or_default(),
-    );
+    context.insert("exp_date", &mail_datetime(expiration));
 
     let message = MailMessage::CertificateExpiration;
     message.fill_context(conn, &mut context).await?;
@@ -763,10 +749,7 @@ pub async fn certificate_expired_mail(
     let (mut tera, mut context) = get_base_tera_mjml(Context::new(), None, None, None)?;
 
     context.insert("cert_type", certificate_type);
-    context.insert(
-        "exp_date",
-        &expiration.format(MAIL_DATETIME_FORMAT).unwrap_or_default(),
-    );
+    context.insert("exp_date", &mail_datetime(expiration));
 
     let message = MailMessage::CertificateExpired;
     message.fill_context(conn, &mut context).await?;

@@ -1,12 +1,14 @@
-use defguard_common::db::{
-    Id,
-    models::{Device, DeviceType, User, device_identity::DeviceAttestationStatus},
-    setup_pool,
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id,
+        models::{Device, DeviceType, User, device_identity::DeviceAttestationStatus},
+        setup_pool,
+    },
 };
-use defguard_common::{datetime::now_utc, datetime::trunc_micros};
 use defguard_proto::device_identity::{
     AttestationChallenge, AttestationChallengeSolution, AttestationIdentity, AttestationStatus,
-    IdentityErrorCode, attestation_challenge_solution, attestation_identity,
+    IdentityErrorCode, IdentityState, attestation_challenge_solution, attestation_identity,
 };
 use p256::ecdsa::SigningKey;
 use sqlx::{
@@ -14,12 +16,12 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use time::Duration;
-use tonic::Code;
+use tonic::{Code, Status};
 
 use super::{
-    generate_attestation_challenge,
+    finish_attestation, generate_attestation_challenge,
+    tpm::ek_trust::EkTrust,
     tpm::test_support::{Fixture, signing_public},
-    verify_attestation,
 };
 use crate::{
     db::models::enrollment::{ENROLLMENT_TOKEN_TYPE, Token},
@@ -50,7 +52,7 @@ async fn session(pool: &PgPool, label: &str) -> (Token, Device<Id>) {
         3600,
         Some(ENROLLMENT_TOKEN_TYPE.into()),
     );
-    token.used_at = Some(trunc_micros(now_utc()));
+    token.used_at = Some(now_utc().truncate_to_microsecond());
     token.save(pool).await.unwrap();
     let device = Device::new(
         label.into(),
@@ -75,6 +77,58 @@ async fn start(
     generate_attestation_challenge(pool, token, device, &fixture.attestation_identity())
         .await
         .unwrap()
+}
+
+// These tests exercise enrollment state transitions independently of manufacturer trust.
+// The production wrapper and the EK chain validator have their own tests.
+async fn verify_attestation(
+    pool: &PgPool,
+    token: &Token,
+    device: &Device<Id>,
+    solution: &AttestationChallengeSolution,
+) -> Result<IdentityState, Status> {
+    finish_attestation(pool, token, device, solution, |_| Ok(EkTrust::Trusted)).await
+}
+
+#[sqlx::test]
+async fn test_unrecognized_ek_does_not_register_identity(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let (token, device) = session(&pool, "ceremony-unrecognized").await;
+    let fixture = Fixture::new(false);
+    let challenge = start(&pool, &token, &device, &fixture).await;
+    let result = finish_attestation(&pool, &token, &device, &fixture.solve(&challenge), |_| {
+        Ok(EkTrust::Unrecognized)
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        result.attestation_status,
+        i32::from(AttestationStatus::Unrecognized)
+    );
+    assert!(result.identity_id.is_empty());
+    let saved = Device::find_by_id(&pool, device.id).await.unwrap().unwrap();
+    assert_eq!(
+        saved.attestation_status,
+        DeviceAttestationStatus::Unrecognized
+    );
+    assert!(saved.attested_at.is_none());
+    assert!(
+        DeviceIdentity::find_by_device_id(&pool, device.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        DeviceAttestationState::find_for_device(&pool, &token.id, device.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let fresh = start(&pool, &token, &saved, &fixture).await;
+    assert_ne!(fresh.session_id, challenge.session_id);
 }
 
 async fn pending(pool: &PgPool, token: &Token, device: &Device<Id>) -> DeviceAttestationState {

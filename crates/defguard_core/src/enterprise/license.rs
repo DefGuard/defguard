@@ -312,15 +312,12 @@ impl License {
                     LicenseError::DecodeError("Failed to decode the license metadata")
                 })?;
 
-                let valid_until = match metadata.valid_until {
-                    Some(until) => OffsetDateTime::from_unix_timestamp(until).ok(),
-                    None => None,
-                };
-
-                let version_date_limit = match metadata.version_date_limit {
-                    Some(date) => OffsetDateTime::from_unix_timestamp(date).ok(),
-                    None => None,
-                };
+                let valid_until = metadata
+                    .valid_until
+                    .and_then(|until| OffsetDateTime::from_unix_timestamp(until).ok());
+                let version_date_limit = metadata
+                    .version_date_limit
+                    .and_then(|date| OffsetDateTime::from_unix_timestamp(date).ok());
 
                 let license_tier = LicenseTierProto::try_from(metadata.tier)
                     .map_err(|err| {
@@ -452,17 +449,9 @@ impl License {
     /// If the license doesn't have a `valid_until` field, it will return 0.
     #[must_use]
     pub(crate) fn time_overdue(&self) -> time::Duration {
-        match self.valid_until {
-            Some(time) => {
-                let delta = OffsetDateTime::now_utc() - time;
-                if delta <= time::Duration::ZERO {
-                    time::Duration::ZERO
-                } else {
-                    delta
-                }
-            }
-            None => time::Duration::ZERO,
-        }
+        self.valid_until.map_or(time::Duration::ZERO, |time| {
+            (OffsetDateTime::now_utc() - time).max(time::Duration::ZERO)
+        })
     }
 
     /// Checks whether we should try to renew the license.

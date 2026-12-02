@@ -12,6 +12,7 @@ import { addUserToGroups, createGroup } from '../utils/controllers/groups';
 import { loginBasic } from '../utils/controllers/login';
 import { disableUser, enableUser } from '../utils/controllers/toggleUserState';
 import { dockerRestart } from '../utils/docker';
+import { expectEmptyState, getRow, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 import { waitForRoute } from '../utils/waitForRoute';
 
@@ -84,8 +85,8 @@ QW+7CejaY/Essu7DN6HwqwXbipny63b8ct1UXjG02S+Q
     expect(profileKeys.length).toBe(1);
     expect(profileKeys[0].name).toBe(key_name);
     expect(profileKeys[0].key_type).toBe(AuthenticationKeyType.SSH);
-    const row = page.locator('.table-row-container').filter({ hasText: key_name });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'profile-auth-keys-table'), key_name);
+    await openRowMenu(row);
     await page.getByTestId('delete-key').click();
     const deletePromise = page.waitForResponse('**/auth_key');
     await page.locator('button[data-variant="critical"]').click();
@@ -117,8 +118,8 @@ QW+7CejaY/Essu7DN6HwqwXbipny63b8ct1UXjG02S+Q
     expect(profileKeys.length).toBe(1);
     expect(profileKeys[0].name).toBe(key_name);
     expect(profileKeys[0].key_type).toBe(AuthenticationKeyType.GPG);
-    const row = page.locator('.table-row-container').filter({ hasText: key_name });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'profile-auth-keys-table'), key_name);
+    await openRowMenu(row);
     await page.getByTestId('delete-key').click();
     const deletePromise = page.waitForResponse('**/auth_key');
     await page.locator('button[data-variant="critical"]').click();
@@ -138,8 +139,8 @@ QW+7CejaY/Essu7DN6HwqwXbipny63b8ct1UXjG02S+Q
     await page.goto(
       routes.base + routes.profile + testUser.username + routes.tab.authentication_keys,
     );
-    const row = page.locator('.table-row-container').filter({ hasText: key_name });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'profile-auth-keys-table'), key_name);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Rename', { exact: true }).click();
     const modal = page.locator('.modal');
     await modal.getByTestId('field-name').fill(newName);
@@ -150,11 +151,11 @@ QW+7CejaY/Essu7DN6HwqwXbipny63b8ct1UXjG02S+Q
 
     await page.reload();
     await expect(
-      page.locator('.table-row-container').filter({ hasText: newName }),
+      getRow(getTable(page, 'profile-auth-keys-table'), newName),
     ).toBeVisible();
-    await expect(
-      page.locator('.table-row-container').filter({ hasText: key_name }),
-    ).toHaveCount(0);
+    await expect(getRow(getTable(page, 'profile-auth-keys-table'), key_name)).toHaveCount(
+      0,
+    );
   });
 
   test('List and delete authentication keys', async ({ page, browser }) => {
@@ -173,12 +174,12 @@ QW+7CejaY/Essu7DN6HwqwXbipny63b8ct1UXjG02S+Q
     await page.goto(
       routes.base + routes.profile + testUser.username + routes.tab.authentication_keys,
     );
-    const sshRow = page.locator('.table-row-container').filter({ hasText: sshName });
-    const gpgRow = page.locator('.table-row-container').filter({ hasText: gpgName });
+    const sshRow = getRow(getTable(page, 'profile-auth-keys-table'), sshName);
+    const gpgRow = getRow(getTable(page, 'profile-auth-keys-table'), gpgName);
     await expect(sshRow).toBeVisible();
     await expect(gpgRow).toBeVisible();
 
-    await sshRow.locator('.icon-button').click();
+    await openRowMenu(sshRow);
     await page.getByTestId('delete-key').click();
     await page.locator('button[data-variant="critical"]').click();
     await expect(sshRow).toHaveCount(0);
@@ -186,12 +187,12 @@ QW+7CejaY/Essu7DN6HwqwXbipny63b8ct1UXjG02S+Q
     await expect(gpgRow).toBeVisible();
     await expect(sshRow).toHaveCount(0);
 
-    await gpgRow.locator('.icon-button').click();
+    await openRowMenu(gpgRow);
     await page.getByTestId('delete-key').click();
     await page.locator('button[data-variant="critical"]').click();
-    await expect(page.getByText("You don't have any added keys.")).toBeVisible();
+    await expectEmptyState(getTable(page, 'profile-auth-keys-table'), 'no-data');
     await page.reload();
-    await expect(page.getByText("You don't have any added keys.")).toBeVisible();
+    await expectEmptyState(getTable(page, 'profile-auth-keys-table'), 'no-data');
   });
 
   test('SSH authorized keys are not served for disabled user', async ({

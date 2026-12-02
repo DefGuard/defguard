@@ -5,6 +5,7 @@
 
 mod attestation;
 mod credential;
+pub(super) mod ek_trust;
 mod public;
 
 use defguard_proto::device_identity::CredentialChallenge;

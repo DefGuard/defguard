@@ -11,12 +11,12 @@ import {
   fillPostureCheckWizard,
   openDrawer,
   openRowMenu,
-  postureCell,
   PostureCheckSystem,
   selectPostureOption,
 } from '../utils/controllers/postureChecks';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart } from '../utils/docker';
+import { expectEmptyState, getCell, getRow, getRows, getTable } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const testNetwork: NetworkForm = {
@@ -119,8 +119,10 @@ test.describe('Posture checks', () => {
       await confirmPostureCheckCreation(page);
 
       await page.reload();
-      const row = page.locator('.virtual-row').filter({ hasText: name });
-      await expect(postureCell(row, osCase.system.os)).toHaveText(osCase.row);
+      const row = getRow(getTable(page, 'posture-checks-table'), name);
+      await expect(
+        await getCell(getTable(page, 'posture-checks-table'), row, osCase.system.os),
+      ).toHaveText(osCase.row);
       await openDrawer(page, name);
       for (const [label, values] of Object.entries(osCase.drawer)) {
         await expect(drawerValues(page, osCase.system.os, label)).toHaveText(values);
@@ -168,9 +170,13 @@ test.describe('Posture checks', () => {
     await confirmPostureCheckCreation(page);
 
     await page.reload();
-    const row = page.locator('.virtual-row').filter({ hasText: name });
-    await expect(postureCell(row, 'Desktop client')).toHaveText('Desktop 2.1+');
-    await expect(postureCell(row, 'Mobile app')).toHaveText('Defguard 1.7.0+');
+    const row = getRow(getTable(page, 'posture-checks-table'), name);
+    await expect(
+      await getCell(getTable(page, 'posture-checks-table'), row, 'Desktop client'),
+    ).toHaveText('Desktop 2.1+');
+    await expect(
+      await getCell(getTable(page, 'posture-checks-table'), row, 'Mobile app'),
+    ).toHaveText('Defguard 1.7.0+');
     await openDrawer(page, name);
     await expect(drawerValues(page, 'Defguard', 'Desktop')).toHaveText([
       '2.1 and higher',
@@ -199,7 +205,7 @@ test.describe('Posture checks', () => {
     await waitForBase(page);
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.postureChecks);
-    await expect(page.getByText('No posture checks added yet.')).toBeVisible();
+    await expectEmptyState(getTable(page, 'posture-checks-table'), 'no-data');
 
     await createPostureCheck(browser, { name: 'first check', systems: [{ os: 'iOS' }] });
     await createPostureCheck(browser, {
@@ -207,16 +213,14 @@ test.describe('Posture checks', () => {
       systems: [{ os: 'Android' }],
     });
     await page.reload();
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'posture-checks-table'));
     await expect(rows).toHaveCount(2);
     await expect(rows.filter({ hasText: 'first check' })).toBeVisible();
     await expect(rows.filter({ hasText: 'second check' })).toBeVisible();
 
     await page.goto(routes.base + routes.activity);
     await expect(
-      page
-        .locator('#activity-log-page .virtual-row')
-        .filter({ hasText: 'Posture check created' }),
+      getRow(getTable(page, 'activity-log-table'), 'Posture check created'),
     ).toHaveCount(2);
   });
 
@@ -251,12 +255,20 @@ test.describe('Posture checks', () => {
     await expect(page.getByText('Posture check saved')).toBeVisible();
 
     await page.reload();
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'posture-checks-table'));
     await expect(rows).toHaveCount(1);
-    await expect(postureCell(rows.first(), 'Title')).toHaveText('edited check');
-    await expect(postureCell(rows.first(), 'Linux')).toHaveText('Kernel 6');
-    await expect(postureCell(rows.first(), 'macOS')).toHaveText('14, Disk encryption');
-    await expect(postureCell(rows.first(), 'iOS')).toHaveText('-');
+    await expect(
+      await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'Title'),
+    ).toHaveText('edited check');
+    await expect(
+      await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'Linux'),
+    ).toHaveText('Kernel 6');
+    await expect(
+      await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'macOS'),
+    ).toHaveText('14, Disk encryption');
+    await expect(
+      await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'iOS'),
+    ).toHaveText('-');
     const drawer = await openDrawer(page, 'edited check');
     await expect(drawer).toContainText('edited description');
     await expect(drawer.getByText('iOS', { exact: true })).toHaveCount(0);
@@ -285,7 +297,7 @@ test.describe('Posture checks', () => {
     );
 
     await page.goto(routes.base + routes.postureChecks);
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'posture-checks-table'));
     await expect(rows).toHaveCount(2);
     await expect(rows.filter({ hasText: 'Copy of original check' })).toContainText(
       'Kernel 6',
@@ -337,6 +349,6 @@ test.describe('Posture checks', () => {
     await expect(page.getByText('Posture check deleted')).toBeVisible();
 
     await page.reload();
-    await expect(page.getByText('No posture checks added yet.')).toBeVisible();
+    await expectEmptyState(getTable(page, 'posture-checks-table'), 'no-data');
   });
 });

@@ -3,8 +3,7 @@ use defguard_common::db::{
     setup_pool,
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use time::OffsetDateTime;
-use time::macros::datetime;
+use time::{OffsetDateTime, macros::datetime};
 use tokio::sync::mpsc;
 
 use super::*;

@@ -1,5 +1,6 @@
 use axum::{Extension, Json, extract::State, http::StatusCode};
 use defguard_certs::{CertificateInfo, der_to_pem, parse_pem_certificate};
+use defguard_common::datetime::now_utc;
 use defguard_common::{
     datetime::format_naive,
     db::models::{Certificates, Settings},
@@ -7,7 +8,6 @@ use defguard_common::{
 };
 use serde_json::json;
 use sqlx::PgPool;
-use time::OffsetDateTime;
 
 #[cfg(feature = "openapi")]
 use crate::handlers::ApiErrorResponse;
@@ -199,7 +199,7 @@ pub(crate) async fn get_ca(
     if let Some(ca_cert_der) = certs.ca_cert_der {
         let ca_pem = der_to_pem(&ca_cert_der, defguard_certs::PemLabel::Certificate)?;
         let info = CertificateInfo::from_der(&ca_cert_der)?;
-        let valid_for_days = (info.not_after.assume_utc() - OffsetDateTime::now_utc()).whole_days();
+        let valid_for_days = (info.not_after - now_utc()).whole_days();
 
         Ok(ApiResponse::new(
             json!({

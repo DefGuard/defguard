@@ -321,7 +321,7 @@ pub fn ensure_has_roots(certificates: &[Certificate]) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// RFC 3339 serde for `OffsetDateTime`, without enabling `time/serde` for the whole workspace.
+/// Copy of `defguard_common::datetime::serde_rfc3339`; `time/serde` would hide missing attributes.
 mod rfc3339 {
     use serde::{Deserialize, Deserializer, Serializer, de::Error as _, ser::Error as _};
     use time::{OffsetDateTime, format_description::well_known::Rfc3339};

@@ -130,6 +130,6 @@ pub(super) fn session_deadline(
         .map_err(|_| Status::internal("invalid enrollment session timeout"))?;
     used_at
         .checked_add(timeout)
-        .and_then(|deadline| deadline.replace_nanosecond(0).ok())
+        .map(PrimitiveDateTime::truncate_to_second)
         .ok_or_else(|| Status::internal("invalid enrollment session deadline"))
 }

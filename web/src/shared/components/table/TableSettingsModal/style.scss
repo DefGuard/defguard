@@ -1,0 +1,34 @@
+#modals-root > .modal-root .drawer-modal.table-settings-modal {
+  --max-width: 300px;
+
+  width: min(var(--max-width), 100dvw);
+
+  & > .modal-content {
+    padding: var(--spacing-lg);
+
+    & > .section {
+      display: flex;
+      flex-flow: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      row-gap: var(--spacing-sm);
+
+      & > .top {
+        display: flex;
+        flex-flow: row;
+        align-items: center;
+        justify-content: space-between;
+        column-gap: var(--spacing-md);
+
+        & > .title {
+          font: var(--t-body-sm-500);
+          color: var(--fg-faded);
+        }
+
+        & > .reset {
+          --btn-font: var(--t-body-sm-400);
+        }
+      }
+    }
+  }
+}

@@ -14,8 +14,7 @@ use defguard_core::handlers::Auth;
 use reqwest::StatusCode;
 use serde::Deserialize;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use time::Duration;
-use time::{format_description::BorrowedFormatItem, macros::format_description};
+use time::{Duration, format_description::BorrowedFormatItem, macros::format_description};
 
 use super::common::{make_network, make_test_client, setup_pool};
 

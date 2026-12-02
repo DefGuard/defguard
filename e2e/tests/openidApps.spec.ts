@@ -6,6 +6,7 @@ import { loginBasic } from '../utils/controllers/login';
 import { CreateOpenIdClient } from '../utils/controllers/openid/createOpenIdClient';
 import { dockerRestart } from '../utils/docker';
 import { getPageClipboard } from '../utils/getPageClipboard';
+import { expectEmptyState, getRow, getRows, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const testClient: OpenIdClient = {
@@ -26,7 +27,7 @@ test.describe('OpenID applications', () => {
     await waitForBase(page);
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.openid_apps);
-    await expect(page.getByText("You don't have any OpenID applications.")).toBeVisible();
+    await expectEmptyState(getTable(page, 'openid-table'), 'no-data');
 
     await page.getByTestId('add-new-app').click();
     const modal = page.locator('#ce-openid-client-modal');
@@ -43,16 +44,12 @@ test.describe('OpenID applications', () => {
 
     await CreateOpenIdClient(browser, secondClient);
     await page.reload();
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'openid-table'));
     await expect(rows).toHaveCount(2);
     await expect(rows.filter({ hasText: testClient.name })).toContainText('Enabled');
     await expect(rows.filter({ hasText: secondClient.name })).toContainText('Enabled');
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: testClient.name })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'openid-table'), testClient.name));
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     await modal.waitFor({ state: 'visible' });
     await expect(modal.getByTestId('field-name')).toHaveValue(testClient.name);
@@ -84,11 +81,7 @@ test.describe('OpenID applications', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.openid_apps);
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: testClient.name })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'openid-table'), testClient.name));
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     const modal = page.locator('#ce-openid-client-modal');
     await modal.waitFor({ state: 'visible' });
@@ -99,16 +92,12 @@ test.describe('OpenID applications', () => {
     await modal.waitFor({ state: 'hidden' });
 
     await page.reload();
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'openid-table'));
     await expect(rows).toHaveCount(1);
     await expect(rows.filter({ hasText: newName })).toBeVisible();
     await expect(rows.filter({ hasText: testClient.name })).toHaveCount(0);
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: newName })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'openid-table'), newName));
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     await modal.waitFor({ state: 'visible' });
     await expect(modal.getByTestId('field-name')).toHaveValue(newName);
@@ -124,24 +113,16 @@ test.describe('OpenID applications', () => {
     await CreateOpenIdClient(browser, testClient);
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.openid_apps);
-    const row = page.locator('.virtual-row').filter({ hasText: testClient.name });
+    const row = getRow(getTable(page, 'openid-table'), testClient.name);
     await expect(row).toContainText('Enabled');
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: testClient.name })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'openid-table'), testClient.name));
     await page.locator('.menu').getByText('Disable', { exact: true }).click();
     await expect(row).toContainText('Disabled');
     await page.reload();
     await expect(row).toContainText('Disabled');
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: testClient.name })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'openid-table'), testClient.name));
     await page.locator('.menu').getByText('Enable', { exact: true }).click();
     await expect(row).toContainText('Enabled');
     await page.reload();
@@ -154,18 +135,14 @@ test.describe('OpenID applications', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.openid_apps);
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: testClient.name })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'openid-table'), testClient.name));
     await page.locator('.menu').getByText('Delete', { exact: true }).click();
     await page.getByTestId('confirm-action-submit').click();
 
-    await expect(page.getByText("You don't have any OpenID applications.")).toBeVisible();
+    await expectEmptyState(getTable(page, 'openid-table'), 'no-data');
     await page.reload();
-    await expect(page.getByText("You don't have any OpenID applications.")).toBeVisible();
-    await expect(page.locator('.virtual-row')).toHaveCount(0);
+    await expectEmptyState(getTable(page, 'openid-table'), 'no-data');
+    await expect(getRows(getTable(page, 'openid-table'))).toHaveCount(0);
   });
 
   test('Copy client ID and secret', async ({ page, browser }) => {
@@ -174,19 +151,11 @@ test.describe('OpenID applications', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.openid_apps);
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: testClient.name })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'openid-table'), testClient.name));
     await page.getByTestId('copy-id').click();
     const clientId = await getPageClipboard(page);
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: testClient.name })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'openid-table'), testClient.name));
     await page.getByTestId('copy-secret').click();
     const clientSecret = await getPageClipboard(page);
 

@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use defguard_common::{datetime::now_utc, datetime::trunc_micros};
+use defguard_common::datetime::now_utc;
 use defguard_common::{
     db::{
         Id, NoId,
@@ -264,7 +264,7 @@ pub(crate) async fn authorize_device_in_location(
         location_id,
         user_id,
         device_id,
-        Some(truncate_timestamp(now_utc())),
+        Some(now_utc().truncate_to_microsecond()),
         true,
     );
     session.preshared_key = Some(preshared_key.to_owned().into());
@@ -290,25 +290,16 @@ pub(crate) fn build_stats_update(
         location_id,
         gateway_id,
         device_pubkey: device_pubkey.into(),
-        collected_at: truncate_timestamp(collected_at),
+        collected_at: collected_at.truncate_to_microsecond(),
         endpoint,
         upload,
         download,
-        latest_handshake: truncate_timestamp(latest_handshake),
+        latest_handshake: latest_handshake.truncate_to_microsecond(),
     }
 }
 
-pub(crate) fn truncate_timestamp(timestamp: PrimitiveDateTime) -> PrimitiveDateTime {
-    trunc_micros(timestamp)
-}
-
 pub(crate) fn stale_session_timestamp(location: &WireguardNetwork<Id>) -> PrimitiveDateTime {
-    let reference_time = now_utc();
-    reference_time
-        .checked_sub(time::Duration::seconds(
-            i64::from(location.peer_disconnect_threshold) + 1,
-        ))
-        .expect("reference timestamp should stay within range")
+    now_utc() - time::Duration::seconds(i64::from(location.peer_disconnect_threshold) + 1)
 }
 
 pub(crate) async fn create_session(

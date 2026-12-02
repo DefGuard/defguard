@@ -5,7 +5,6 @@ import { m } from '../../../../paraglide/messages';
 import { AclListTab } from '../../../../shared/aclTabs';
 import { AclStatus } from '../../../../shared/api/types';
 import type { ButtonProps } from '../../../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import {
   getDestinationsQueryOptions,
   getRulesQueryOptions,
@@ -53,24 +52,14 @@ export const DestinationDeployedTab = () => {
 
   return (
     <>
-      {destinations.length === 0 && (
-        <EmptyStateFlexible
-          icon="gateway"
-          title={m.acl_destinations_empty_deployed_title()}
-          subtitle={m.acl_destinations_empty_deployed_subtitle()}
-          primaryAction={addButtonProps}
-        />
-      )}
-      {destinations.length > 0 && (
-        <DestinationsTable
-          title={m.acl_destinations_table_title_deployed()}
-          destinations={destinations}
-          rules={rules}
-          tab={AclListTab.Deployed}
-          primaryProps={addButtonProps}
-          search
-        />
-      )}
+      <DestinationsTable
+        title={m.acl_destinations_table_title_deployed()}
+        destinations={destinations}
+        rules={rules}
+        tab={AclListTab.Deployed}
+        primaryProps={addButtonProps}
+        enableSearch
+      />
       <DeletionBlockedModal />
     </>
   );

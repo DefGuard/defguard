@@ -100,12 +100,6 @@ const DevicesSection = () => {
   return (
     <>
       <div className="table-selection">
-        <p className="table-title">
-          {selected === 'users' && m.location_overview_section_connected_users_devices()}
-          {selected === 'devices' &&
-            m.location_overview_section_connected_network_devices()}
-        </p>
-        <SizedBox height={ThemeSpacing.Lg} />
         <Tabs items={tabItems} />
         <SizedBox height={ThemeSpacing.Lg} />
       </div>

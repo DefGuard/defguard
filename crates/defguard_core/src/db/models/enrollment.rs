@@ -158,7 +158,7 @@ impl Token {
             admin_id,
             email,
             created_at: now,
-            expires_at: now + time::Duration::seconds(token_timeout_seconds as i64),
+            expires_at: now + Duration::from_secs(token_timeout_seconds),
             used_at: None,
             token_type,
             device_id: None,
@@ -354,7 +354,7 @@ impl Token {
     #[must_use]
     pub fn is_session_valid(&self, session_timeout_seconds: u64) -> bool {
         if let Some(used_at) = self.used_at {
-            return now_utc() < (used_at + time::Duration::seconds(session_timeout_seconds as i64));
+            return now_utc() < (used_at + Duration::from_secs(session_timeout_seconds));
         }
         false
     }
@@ -377,7 +377,7 @@ impl Token {
             // session started but still valid
             Some(used_at) if self.is_session_valid(session_timeout_seconds) => {
                 debug!("Session already exists yet it is still valid.");
-                Ok(used_at + time::Duration::seconds(session_timeout_seconds as i64))
+                Ok(used_at + Duration::from_secs(session_timeout_seconds))
             }
             // session expired
             Some(_) => {
@@ -399,7 +399,7 @@ impl Token {
                 self.mfa_setup_state = None;
 
                 debug!("Generate a new session successfully.");
-                Ok(now + time::Duration::seconds(session_timeout_seconds as i64))
+                Ok(now + Duration::from_secs(session_timeout_seconds))
             }
         }
     }
@@ -430,7 +430,7 @@ impl Token {
         self.used_at = Some(now);
         self.mfa_setup_state = None;
 
-        Ok(now + time::Duration::seconds(session_timeout_seconds as i64))
+        Ok(now + Duration::from_secs(session_timeout_seconds))
     }
 
     pub async fn find_by_id(pool: &PgPool, id: &str) -> Result<Self, TokenError> {

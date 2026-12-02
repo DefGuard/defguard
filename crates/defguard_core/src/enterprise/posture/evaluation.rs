@@ -1,3 +1,4 @@
+use defguard_common::datetime::DATE_FORMAT;
 use defguard_common::db::Id;
 use defguard_proto::enterprise::posture::{
     BoolCheck, DevicePostureData, Int32Check, StringCheck, UnavailableReason,
@@ -5,7 +6,7 @@ use defguard_proto::enterprise::posture::{
     string_check::Result as StringResult,
 };
 use sqlx::PgPool;
-use time::{Date, OffsetDateTime, macros::format_description};
+use time::{Date, OffsetDateTime};
 
 use super::{
     FailureReason, PostureCheckError, PostureResult,
@@ -172,23 +173,21 @@ fn evaluate_os_rule(
             data.android_security_patch_date.as_ref(),
             "android_security_patch_date",
         ) {
-            Ok(Some(date_str)) => {
-                match Date::parse(&date_str, format_description!("[year]-[month]-[day]")) {
-                    Ok(patch_date) => {
-                        let today = OffsetDateTime::now_utc().date();
-                        let age_days = (today - patch_date).whole_days() as i32;
-                        if age_days > required_max_age_days {
-                            failures.push(FailureReason::AndroidSecurityPatchTooOld {
-                                required_max_age_days,
-                                actual_age_days: age_days,
-                            });
-                        }
+            Ok(Some(date_str)) => match Date::parse(&date_str, DATE_FORMAT) {
+                Ok(patch_date) => {
+                    let today = OffsetDateTime::now_utc().date();
+                    let age_days = (today - patch_date).whole_days() as i32;
+                    if age_days > required_max_age_days {
+                        failures.push(FailureReason::AndroidSecurityPatchTooOld {
+                            required_max_age_days,
+                            actual_age_days: age_days,
+                        });
                     }
-                    Err(_) => failures.push(FailureReason::CheckUnavailable {
-                        check: "android_security_patch_date (unparseable)",
-                    }),
                 }
-            }
+                Err(_) => failures.push(FailureReason::CheckUnavailable {
+                    check: "android_security_patch_date (unparseable)",
+                }),
+            },
             Ok(None) => {} // NotApplicable — skip
             Err(name) => failures.push(FailureReason::CheckUnavailable { check: name }),
         }

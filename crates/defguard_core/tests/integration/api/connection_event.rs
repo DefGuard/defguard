@@ -1,3 +1,4 @@
+use defguard_common::datetime::format_rfc3339;
 use std::net::{IpAddr, Ipv4Addr};
 
 use defguard_common::{
@@ -18,7 +19,6 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
-use time::format_description::well_known::Rfc3339;
 use time::{Duration, PrimitiveDateTime};
 
 use super::common::{
@@ -231,12 +231,11 @@ async fn test_filter_and_sort_connection_events(_: PgPoolOptions, options: PgCon
     assert_eq!(ids(&response), vec![recent.id, old.id]);
 
     // `Z` suffix rather than `+00:00`, which would need escaping in a query string.
-    let from = (fixture.base_time - Duration::minutes(60))
-        .assume_utc()
-        .replace_nanosecond(0)
-        .unwrap()
-        .format(&Rfc3339)
-        .unwrap();
+    let from = format_rfc3339(
+        (fixture.base_time - Duration::minutes(60))
+            .assume_utc()
+            .truncate_to_second(),
+    );
     let response = fetch(&client, &format!("from={from}")).await;
     assert_eq!(ids(&response), vec![recent.id, blocked.id]);
 

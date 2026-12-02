@@ -26,12 +26,7 @@ pub async fn run_periodic_stats_purge(
         debug!("Checking if stats purge should be executed");
         // check time elapsed since last purge
         let time_since_last_purge = time_since_last_purge(&pool).await?;
-        let purge_frequency =
-            time::Duration::try_from(stats_purge_frequency).expect("Failed to parse duration");
-        if match time_since_last_purge {
-            Some(time_since) => time_since >= purge_frequency,
-            None => true,
-        } {
+        if time_since_last_purge.is_none_or(|time_since| time_since >= stats_purge_frequency) {
             // perform purge
             info!("Executing VPN session stats purge");
             match purge_old_sessions(&pool, stats_purge_threshold).await {

@@ -28,7 +28,6 @@ use defguard_proto::{
     },
     proxy::{CoreRequest, CoreResponse, core_request, core_response},
 };
-use sha2::{Digest, Sha256};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use time::Duration;
 use tokio::sync::mpsc::error::TryRecvError;
@@ -227,8 +226,7 @@ async fn test_attestation_requires_an_active_enrollment_session(
     );
     expired.used_at = Some(
         now_utc()
-            - Duration::try_from(Settings::get_current_settings().enrollment_session_timeout())
-                .unwrap()
+            - Settings::get_current_settings().enrollment_session_timeout()
             - Duration::seconds(1),
     );
     expired.save(&context.pool).await.unwrap();
@@ -327,7 +325,7 @@ async fn test_attestation_rejects_missing_and_foreign_devices(
 }
 
 #[sqlx::test]
-async fn test_attestation_registers_identity_after_user_activation(
+async fn test_attestation_without_ek_certificate_after_user_activation(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
@@ -377,20 +375,23 @@ async fn test_attestation_registers_identity_after_user_activation(
     let Some(core_response::Payload::AttestationFinish(finish)) = response.payload else {
         panic!("expected a successful attestation finish response");
     };
-    let result = finish.identity_state.expect("missing registered identity");
-    assert_eq!(result.identity_id, device.id.to_string());
+    let result = finish.identity_state.expect("missing attestation result");
+    assert_eq!(result.identity_id, "");
     assert_eq!(
         result.attestation_status,
-        i32::from(AttestationStatus::Attested)
+        i32::from(AttestationStatus::NotAttested)
     );
-    let saved = DeviceIdentity::find_by_device_id(&context.pool, device.id)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(saved.public_key_der, fixture.public_key_der());
-    assert_eq!(
-        result.key_fingerprint,
-        Sha256::digest(&saved.public_key_der).as_slice()
+    assert!(
+        DeviceIdentity::find_by_device_id(&context.pool, device.id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        DeviceAttestationState::find_for_device(&context.pool, &token.id, device.id)
+            .await
+            .unwrap()
+            .is_none()
     );
     let after = Token::find_by_id(&context.pool, &token.id).await.unwrap();
     assert_eq!(after.used_at, before.used_at);

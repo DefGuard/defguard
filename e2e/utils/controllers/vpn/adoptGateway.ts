@@ -1,6 +1,7 @@
 import { Browser, expect } from '@playwright/test';
 
 import { defaultUserAdmin, routes, testsConfig } from '../../../config';
+import { getRow, getTable, openRowMenu } from '../../table';
 import { waitForBase } from '../../waitForBase';
 import { waitForRoute } from '../../waitForRoute';
 import { loginBasic } from '../login';
@@ -15,11 +16,7 @@ export const adoptGateway = async (
   await waitForBase(page);
   await loginBasic(page, defaultUserAdmin);
   await page.goto(routes.base + routes.locations);
-  await page
-    .locator('.virtual-row')
-    .filter({ hasText: locationName })
-    .locator('.icon-button')
-    .click();
+  await openRowMenu(getRow(getTable(page, 'locations-table'), locationName));
   await page.locator('.menu').getByText('Gateway setup', { exact: true }).click();
 
   await page.getByRole('button', { name: 'Configure gateway' }).click();
@@ -40,7 +37,7 @@ export const adoptGateway = async (
   await page.getByRole('button', { name: 'Go to locations' }).click();
   await waitForRoute(page, routes.locations);
   const gatewaysTab = page.locator('.tab', { hasText: 'Gateways' });
-  const row = page.locator('.virtual-row').filter({ hasText: gatewayName });
+  const row = getRow(getTable(page, 'gateways-table'), gatewayName);
   await expect(async () => {
     await page.reload();
     await gatewaysTab.click();

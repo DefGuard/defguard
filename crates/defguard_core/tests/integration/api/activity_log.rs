@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
+use defguard_common::datetime::now_utc;
 use defguard_common::db::{Id, NoId, models::User, setup_pool};
-use defguard_common::{datetime::now_utc, datetime::trunc_micros};
 use defguard_core::db::models::activity_log::{ActivityLogEvent, ActivityLogModule, EventType};
 use reqwest::StatusCode;
 use serde::Deserialize;
@@ -73,7 +73,7 @@ async fn save_activity_log_event(
     description_suffix: &str,
     timestamp: PrimitiveDateTime,
 ) -> ActivityLogEvent<Id> {
-    let persisted_timestamp = truncate_timestamp_to_microseconds(timestamp);
+    let persisted_timestamp = timestamp.truncate_to_microsecond();
 
     ActivityLogEvent {
         id: NoId,
@@ -91,10 +91,6 @@ async fn save_activity_log_event(
     .save(db)
     .await
     .expect("activity log event should persist")
-}
-
-fn truncate_timestamp_to_microseconds(timestamp: PrimitiveDateTime) -> PrimitiveDateTime {
-    trunc_micros(timestamp)
 }
 
 #[sqlx::test]
@@ -392,7 +388,7 @@ async fn test_activity_log_module_sort_is_alphabetical(
     ] {
         ActivityLogEvent {
             id: NoId,
-            timestamp: truncate_timestamp_to_microseconds(shared_timestamp),
+            timestamp: shared_timestamp.truncate_to_microsecond(),
             user_id: Some(admin.id),
             username: admin.username.clone(),
             location: None,

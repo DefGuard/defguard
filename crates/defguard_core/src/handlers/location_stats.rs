@@ -33,13 +33,13 @@ pub(crate) struct QueryFrom {
 }
 
 impl QueryFrom {
-    /// If `datetime` is Some, parses the date string, otherwise returns `DateTime` one hour ago.
-    fn parse_timestamp(&self) -> Result<OffsetDateTime, StatusCode> {
+    /// Defaults to one hour ago.
+    fn parse_timestamp(&self) -> Result<PrimitiveDateTime, StatusCode> {
         Ok(match &self.from {
-            Some(from) => {
-                OffsetDateTime::parse(from, &Rfc3339).map_err(|_| StatusCode::BAD_REQUEST)?
-            }
-            None => OffsetDateTime::now_utc() - Duration::hours(1),
+            Some(from) => to_primitive_utc(
+                OffsetDateTime::parse(from, &Rfc3339).map_err(|_| StatusCode::BAD_REQUEST)?,
+            ),
+            None => now_utc() - Duration::hours(1),
         })
     }
 }
@@ -92,7 +92,7 @@ pub(crate) async fn locations_overview_stats(
     Query(query_from): Query<QueryFrom>,
 ) -> ApiResult {
     debug!("Preparing networks overview stats");
-    let from = to_primitive_utc(query_from.parse_timestamp()?);
+    let from = query_from.parse_timestamp()?;
     let aggregation = get_aggregation(from)?;
     let all_networks_stats = networks_stats(&appstate.pool, &from, &aggregation).await?;
     debug!("Finished processing networks overview stats");
@@ -142,7 +142,7 @@ pub(crate) async fn location_stats(
             "Requested location ({network_id}) not found"
         )));
     };
-    let from = to_primitive_utc(query_from.parse_timestamp()?);
+    let from = query_from.parse_timestamp()?;
     let aggregation: DateTimeAggregation = get_aggregation(from)?;
     let stats: WireguardNetworkStats = location
         .network_stats(&appstate.pool, &from, &aggregation)
@@ -193,7 +193,7 @@ pub(crate) async fn location_connected_users(
             "Requested location ({location_id}) not found"
         )));
     };
-    let from = to_primitive_utc(query_from.parse_timestamp()?);
+    let from = query_from.parse_timestamp()?;
     let aggregation = get_aggregation(from)?;
 
     let (connected_users, total_items) = location
@@ -254,7 +254,7 @@ pub(crate) async fn location_connected_network_devices(
             "Requested location ({location_id}) not found"
         )));
     };
-    let from = to_primitive_utc(query_from.parse_timestamp()?);
+    let from = query_from.parse_timestamp()?;
     let aggregation = get_aggregation(from)?;
 
     let (connected_network_devices, total_items) = location
@@ -329,7 +329,7 @@ pub(crate) async fn location_connected_user_devices(
             path.location_id
         )));
     };
-    let from = to_primitive_utc(query_from.parse_timestamp()?);
+    let from = query_from.parse_timestamp()?;
     let aggregation = get_aggregation(from)?;
 
     let connected_devices = location

@@ -6,6 +6,7 @@ import { addApiToken } from '../utils/controllers/apiToken';
 import { createUser } from '../utils/controllers/createUser';
 import { loginBasic } from '../utils/controllers/login';
 import { dockerRestart } from '../utils/docker';
+import { expectEmptyState, getRow, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 test.describe('API tokens management', () => {
@@ -29,10 +30,8 @@ test.describe('API tokens management', () => {
     const api_token = await page.getByTestId('copy-field').textContent();
     await page.getByTestId('close').click();
 
-    const row = await page
-      .locator('.table-row-container')
-      .filter({ hasText: token_name });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'profile-api-tokens-table'), token_name);
+    await openRowMenu(row);
     await page.getByTestId('delete').click();
     await page.locator('button[data-variant="critical"]').click();
     await expect(row).not.toBeVisible();
@@ -52,10 +51,8 @@ test.describe('API tokens management', () => {
     const api_token = await page.getByTestId('copy-field').textContent();
     await page.getByTestId('close').click();
 
-    const row = await page
-      .locator('.table-row-container')
-      .filter({ hasText: token_name });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'profile-api-tokens-table'), token_name);
+    await openRowMenu(row);
     await page.getByTestId('delete').click();
     await page.locator('button[data-variant="critical"]').click();
     await expect(row).not.toBeVisible();
@@ -71,8 +68,8 @@ test.describe('API tokens management', () => {
       routes.base + routes.profile + defaultUserAdmin.username + routes.tab.api_tokens,
     );
 
-    const row = page.locator('.table-row-container').filter({ hasText: token_name });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'profile-api-tokens-table'), token_name);
+    await openRowMenu(row);
     await page.getByTestId('edit').click();
     const modal = page.locator('.modal');
     await modal.getByTestId('field-name').fill(newName);
@@ -83,10 +80,10 @@ test.describe('API tokens management', () => {
 
     await page.reload();
     await expect(
-      page.locator('.table-row-container').filter({ hasText: newName }),
+      getRow(getTable(page, 'profile-api-tokens-table'), newName),
     ).toBeVisible();
     await expect(
-      page.locator('.table-row-container').filter({ hasText: token_name }),
+      getRow(getTable(page, 'profile-api-tokens-table'), token_name),
     ).toHaveCount(0);
   });
 
@@ -106,8 +103,8 @@ test.describe('API tokens management', () => {
     const meUrl = testsConfig.CORE_BASE_URL + '/me';
     expect((await request.get(meUrl, { headers: authHeaders })).status()).toBe(200);
 
-    const row = page.locator('.table-row-container').filter({ hasText: token_name });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'profile-api-tokens-table'), token_name);
+    await openRowMenu(row);
     await page.getByTestId('delete').click();
     await page.locator('button[data-variant="critical"]').click();
     await expect(row).not.toBeVisible();
@@ -122,7 +119,7 @@ test.describe('API tokens management', () => {
     await page.goto(
       routes.base + routes.profile + defaultUserAdmin.username + routes.tab.api_tokens,
     );
-    await expect(page.getByText("You don't have any API tokens.")).toBeVisible();
+    await expectEmptyState(getTable(page, 'profile-api-tokens-table'), 'no-data');
     await expect(page.getByTestId('add-token')).toBeVisible();
 
     await page.goto(

@@ -1,6 +1,7 @@
 import { Browser, expect } from 'playwright/test';
 
 import { defaultUserAdmin, routes } from '../../config';
+import { getRow, getTable, openRowMenu } from '../table';
 import { waitForBase } from '../waitForBase';
 import { loginBasic } from './login';
 
@@ -28,8 +29,8 @@ export const addUserToGroups = async (
   await waitForBase(page);
   await loginBasic(page, defaultUserAdmin);
   await page.goto(routes.base + routes.identity.users);
-  const userRow = page.locator('.virtual-row').filter({ hasText: username });
-  await userRow.locator('.icon-button').click();
+  const userRow = getRow(getTable(page, 'users-table'), username);
+  await openRowMenu(userRow);
   await page.getByTestId('edit-groups').click();
   for (const group of groups) {
     await page.locator('.item:has-text("' + group + '") .checkbox').click();

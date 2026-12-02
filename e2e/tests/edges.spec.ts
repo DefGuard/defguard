@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { defaultUserAdmin, routes } from '../config';
 import { loginBasic } from '../utils/controllers/login';
 import { dockerRestart } from '../utils/docker';
+import { getCell, getRow, getRows, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const EDGE_NAME = 'edge-test';
@@ -15,13 +16,14 @@ test.describe('Edge components', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.edges);
 
-    const rows = page.locator('.virtual-row');
+    const table = getTable(page, 'edges-table');
+    const rows = getRows(table);
     await expect(rows).toHaveCount(1);
-    const cells = rows.first().locator('.table-cell');
-    await expect(cells.nth(0)).toHaveText(EDGE_NAME);
-    await expect(cells.nth(1)).toHaveText('edge');
-    await expect(cells.nth(2)).toHaveText('50051');
-    await expect(cells.nth(6)).toContainText('Connected');
+    const row = rows.first();
+    await expect(await getCell(table, row, 'Name')).toHaveText(EDGE_NAME);
+    await expect(await getCell(table, row, 'Address')).toHaveText('edge');
+    await expect(await getCell(table, row, 'gRPC port')).toHaveText('50051');
+    await expect(await getCell(table, row, 'Status')).toContainText('Connected');
     await expect(page.getByTestId('add-edge')).toBeVisible();
   });
 
@@ -31,8 +33,8 @@ test.describe('Edge components', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.edges);
 
-    const row = page.locator('.virtual-row').filter({ hasText: EDGE_NAME });
-    await row.locator('.edit-cell .icon-button').click();
+    const row = getRow(getTable(page, 'edges-table'), EDGE_NAME);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     await page.waitForURL('**/edit');
     await page.getByTestId('field-name').fill(newName);
@@ -40,7 +42,7 @@ test.describe('Edge components', () => {
     await expect(page.getByText('Edge Component updated')).toBeVisible();
 
     await page.goto(routes.base + routes.edges);
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'edges-table'));
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText(newName);
   });
@@ -50,14 +52,14 @@ test.describe('Edge components', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.edges);
 
-    const row = page.locator('.virtual-row').filter({ hasText: EDGE_NAME });
-    await row.locator('.edit-cell .icon-button').click();
+    const row = getRow(getTable(page, 'edges-table'), EDGE_NAME);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Disable', { exact: true }).click();
     await expect(row).toContainText('Disabled');
     await page.reload();
     await expect(row).toContainText('Disabled');
 
-    await row.locator('.edit-cell .icon-button').click();
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Enable', { exact: true }).click();
     await expect(row).not.toContainText('Disabled');
     await expect(async () => {

@@ -5,6 +5,7 @@ import { User } from '../types';
 import { apiCreateUser } from '../utils/api/users';
 import { loginBasic } from '../utils/controllers/login';
 import { dockerRestart } from '../utils/docker';
+import { getRows, getTable, searchTable } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 test.describe('Activity log', () => {
@@ -17,7 +18,7 @@ test.describe('Activity log', () => {
     await loginBasic(page, defaultUserAdmin);
     await apiCreateUser(page, testUser);
 
-    const rows = page.locator('#activity-log-page .virtual-row');
+    const rows = getRows(getTable(page, 'activity-log-table'));
     const loginRow = rows.filter({ hasText: 'User login' }).filter({
       hasText: defaultUserAdmin.username,
     });
@@ -30,10 +31,7 @@ test.describe('Activity log', () => {
     await expect(loginRow.first()).toBeVisible();
     await expect(userAddedRow).toContainText(testUser.username);
 
-    await page
-      .locator('#activity-log-page')
-      .getByPlaceholder('Search')
-      .fill(testUser.username);
+    await searchTable(getTable(page, 'activity-log-table'), testUser.username);
     await expect(rows.filter({ hasText: 'User login' })).toHaveCount(0);
     await expect(userAddedRow).toBeVisible();
   });

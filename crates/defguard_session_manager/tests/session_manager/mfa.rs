@@ -20,7 +20,7 @@ use crate::common::{
     attach_device_to_location, authorize_device_in_location, build_stats_update,
     count_session_stats, count_stats_for_device_location, create_device, create_gateway,
     create_location_with_mfa_mode, create_session, create_session_stats, create_user,
-    set_session_created_at, stale_session_timestamp, truncate_timestamp,
+    set_session_created_at, stale_session_timestamp,
 };
 
 const RECEIVE_TIMEOUT: Duration = Duration::from_secs(1);
@@ -81,7 +81,7 @@ async fn test_mfa_new_session_upgrades_to_connected_on_stats(
     let session = create_session(&pool, location.id, user.id, device.id, None, true, None).await;
 
     let endpoint: SocketAddr = "203.0.113.10:51820".parse().unwrap();
-    let handshake = truncate_timestamp(now_utc());
+    let handshake = now_utc().truncate_to_microsecond();
     harness.send_stats(build_stats_update(
         location.id,
         gateway.id,
@@ -184,7 +184,7 @@ async fn test_duplicate_first_stats_on_mfa_new_session_are_idempotent(
     let session = create_session(&pool, location.id, user.id, device.id, None, true, None).await;
 
     let endpoint: SocketAddr = "203.0.113.10:51820".parse().unwrap();
-    let handshake = truncate_timestamp(now_utc());
+    let handshake = now_utc().truncate_to_microsecond();
     let duplicate_update = || {
         build_stats_update(
             location.id,
@@ -260,7 +260,7 @@ async fn test_repeated_later_stats_on_mfa_session_remain_idempotent(
     let session = create_session(&pool, location.id, user.id, device.id, None, true, None).await;
 
     let endpoint: SocketAddr = "203.0.113.10:51820".parse().unwrap();
-    let first_handshake = truncate_timestamp(now_utc() - time::Duration::seconds(30));
+    let first_handshake = (now_utc() - time::Duration::seconds(30)).truncate_to_microsecond();
     harness.send_stats(build_stats_update(
         location.id,
         gateway.id,
@@ -356,7 +356,7 @@ async fn test_closed_event_channel_keeps_mfa_first_stats_upgrade_idempotent(
     let session = create_session(&pool, location.id, user.id, device.id, None, true, None).await;
 
     let endpoint: SocketAddr = "203.0.113.10:51820".parse().unwrap();
-    let first_handshake = truncate_timestamp(now_utc() - time::Duration::seconds(30));
+    let first_handshake = (now_utc() - time::Duration::seconds(30)).truncate_to_microsecond();
     let second_collected_at = first_handshake + time::Duration::seconds(30);
     let second_handshake = first_handshake + time::Duration::seconds(20);
 

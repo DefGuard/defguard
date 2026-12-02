@@ -6,7 +6,7 @@ use sqlx::{PgExecutor, query, query_as, query_scalar};
 use time::PrimitiveDateTime;
 
 use crate::{
-    datetime::{now_utc, trunc_micros},
+    datetime::now_utc,
     db::{Id, NoId},
 };
 
@@ -92,10 +92,8 @@ impl Gateway {
         port: i32,
         modified_by: S,
     ) -> Self {
-        // FIXME: this is a workaround for reducing timestamp precision.
-        // `time` has nanosecond precision by default, while Postgres only does microseconds.
-        // It avoids issues when comparing to objects fetched from DB.
-        let modified_at = trunc_micros(now_utc());
+        // Postgres keeps microseconds only; match it so values compare equal after a round-trip.
+        let modified_at = now_utc().truncate_to_microsecond();
 
         Self {
             id: NoId,

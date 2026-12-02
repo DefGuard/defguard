@@ -1,6 +1,7 @@
 import { Browser, expect, Locator, Page } from '@playwright/test';
 
 import { defaultUserAdmin, routes } from '../../config';
+import { getRow, getTable, openRowMenu as openTableRowMenu } from '../table';
 import { waitForBase } from '../waitForBase';
 import { waitForRoute } from '../waitForRoute';
 import { loginBasic } from './login';
@@ -124,27 +125,13 @@ export const createPostureCheck = async (
   await fillPostureCheckWizard(page, postureCheck);
   await confirmPostureCheckCreation(page);
   await expect(
-    page.locator('.virtual-row').filter({ hasText: postureCheck.name }),
+    getRow(getTable(page, 'posture-checks-table'), postureCheck.name),
   ).toBeVisible();
   await context.close();
 };
 
-const postureColumns = [
-  'Title',
-  'Windows',
-  'macOS',
-  'Linux',
-  'iOS',
-  'Android',
-  'Desktop client',
-  'Mobile app',
-];
-
-export const postureCell = (row: Locator, column: string) =>
-  row.locator('.table-cell').nth(postureColumns.indexOf(column));
-
 export const openDrawer = async (page: Page, name: string) => {
-  await page.locator('.virtual-row').filter({ hasText: name }).getByText(name).click();
+  await getRow(getTable(page, 'posture-checks-table'), name).getByText(name).click();
   return page.locator('.posture-check-drawer');
 };
 
@@ -157,10 +144,6 @@ export const drawerValues = (page: Page, section: string, label: string) =>
     .locator('.section-row-value');
 
 export const openRowMenu = async (page: Page, name: string, item: string) => {
-  await page
-    .locator('.virtual-row')
-    .filter({ hasText: name })
-    .locator('.icon-button')
-    .click();
+  await openTableRowMenu(getRow(getTable(page, 'posture-checks-table'), name));
   await page.locator('.menu').getByText(item, { exact: true }).click();
 };

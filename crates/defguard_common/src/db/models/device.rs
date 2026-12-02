@@ -20,7 +20,7 @@ use tracing::{debug, error, info};
 
 use crate::{
     KEY_LENGTH,
-    datetime::{now_utc, trunc_micros},
+    datetime::now_utc,
     db::{
         Id, NoId,
         models::{
@@ -696,10 +696,8 @@ impl Device {
         description: Option<String>,
         configured: bool,
     ) -> Self {
-        // FIXME: this is a workaround for reducing timestamp precision.
-        // `time` has nanosecond precision by default, while Postgres only does microseconds.
-        // It avoids issues when comparing to objects fetched from DB.
-        let created = trunc_micros(now_utc());
+        // Postgres keeps microseconds only; match it so values compare equal after a round-trip.
+        let created = now_utc().truncate_to_microsecond();
 
         Self {
             id: NoId,

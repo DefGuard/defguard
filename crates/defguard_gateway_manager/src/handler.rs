@@ -39,8 +39,7 @@ use hyper_rustls::HttpsConnectorBuilder;
 use reqwest::Url;
 use semver::Version;
 use sqlx::PgPool;
-use time::OffsetDateTime;
-use time::PrimitiveDateTime;
+use time::{OffsetDateTime, PrimitiveDateTime};
 use tokio::{
     sync::{
         mpsc::{self, UnboundedReceiver, UnboundedSender},

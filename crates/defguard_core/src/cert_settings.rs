@@ -13,7 +13,7 @@ use defguard_common::{
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use thiserror::Error;
-use time::{OffsetDateTime, PrimitiveDateTime};
+use time::PrimitiveDateTime;
 
 /// Errors arising from certificate settings operations.
 #[derive(Debug, Error)]
@@ -198,8 +198,7 @@ pub async fn apply_internal_url_settings(
             let cert_pem = der_to_pem(&cert_der, PemLabel::Certificate)?;
             let key_pem = der_to_pem(key_pair.serialize_der().as_slice(), PemLabel::PrivateKey)?;
             let info = CertificateInfo::from_der(&cert_der)?;
-            let valid_for_days =
-                (info.not_after.assume_utc() - OffsetDateTime::now_utc()).whole_days();
+            let valid_for_days = (info.not_after - now_utc()).whole_days();
             let expiry = info.not_after;
 
             certs.core_http_cert_source = CoreCertSource::SelfSigned;
@@ -223,8 +222,7 @@ pub async fn apply_internal_url_settings(
             let key_pem_str = config.key_pem.ok_or(CertSettingsError::MissingKeyPem)?;
 
             let info = parse_cert(&cert_pem_str, &key_pem_str).await?;
-            let valid_for_days =
-                (info.not_after.assume_utc() - OffsetDateTime::now_utc()).whole_days();
+            let valid_for_days = (info.not_after - now_utc()).whole_days();
             let expiry = info.not_after;
 
             certs.core_http_cert_source = CoreCertSource::Custom;
@@ -321,8 +319,7 @@ pub async fn apply_external_url_settings(
             let cert_pem = der_to_pem(&cert_der, PemLabel::Certificate)?;
             let key_pem = der_to_pem(key_pair.serialize_der().as_slice(), PemLabel::PrivateKey)?;
             let info = CertificateInfo::from_der(&cert_der)?;
-            let valid_for_days =
-                (info.not_after.assume_utc() - OffsetDateTime::now_utc()).whole_days();
+            let valid_for_days = (info.not_after - now_utc()).whole_days();
             let expiry = info.not_after;
 
             certs.proxy_http_cert_source = ProxyCertSource::SelfSigned;
@@ -347,8 +344,7 @@ pub async fn apply_external_url_settings(
             let key_pem_str = config.key_pem.ok_or(CertSettingsError::MissingKeyPem)?;
 
             let info = parse_cert(&cert_pem_str, &key_pem_str).await?;
-            let valid_for_days =
-                (info.not_after.assume_utc() - OffsetDateTime::now_utc()).whole_days();
+            let valid_for_days = (info.not_after - now_utc()).whole_days();
             let expiry = info.not_after;
 
             certs.proxy_http_cert_source = ProxyCertSource::Custom;
@@ -449,6 +445,7 @@ mod tests {
         CertificateAuthority, Csr, DnType, ExtendedKeyUsagePurpose, PemLabel, der_to_pem,
         generate_key_pair,
     };
+    use defguard_common::datetime::now_utc;
     use defguard_common::db::{
         models::{
             Certificates, CoreCertSource, ProxyCertSource, Settings,
@@ -457,7 +454,6 @@ mod tests {
         setup_pool,
     };
     use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-    use time::OffsetDateTime;
 
     use super::{
         CertSettingsError, extract_hostname, parse_cert, refresh_core_self_signed_cert,
@@ -624,7 +620,7 @@ mod tests {
             "key_pem should be a valid private key"
         );
 
-        let days_valid = (expiry.assume_utc() - OffsetDateTime::now_utc()).whole_days();
+        let days_valid = (expiry - now_utc()).whole_days();
         assert!(
             (98..=100).contains(&days_valid),
             "expected ~100 days validity, got {days_valid}"
@@ -666,7 +662,7 @@ mod tests {
             "key_pem should be a valid private key"
         );
 
-        let days_valid = (expiry.assume_utc() - OffsetDateTime::now_utc()).whole_days();
+        let days_valid = (expiry - now_utc()).whole_days();
         assert!(
             (98..=100).contains(&days_valid),
             "expected ~100 days validity, got {days_valid}"

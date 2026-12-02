@@ -1,0 +1,10 @@
+.columns-order-list {
+  display: flex;
+  flex-flow: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  row-gap: var(--spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

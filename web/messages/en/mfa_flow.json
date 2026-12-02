@@ -1,7 +1,5 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "mfa_flows_empty_title": "You don’t have any workflows yet.",
-  "mfa_flows_empty_subtitle": "Add the first rule by clicking button below.",
   "mfa_flows_button_add": "Add new MFA flow",
   "mfa_flows_table_heading": "All flows",
   "mfa_flows_table_title": "Title",

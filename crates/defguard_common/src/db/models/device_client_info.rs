@@ -90,10 +90,9 @@ impl DeviceClientInfo {
 mod tests {
     use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
-    use time::OffsetDateTime;
+    use time::macros::datetime;
 
     use super::{DeviceClientInfo, OsType};
-    use crate::datetime::to_primitive_utc;
     use crate::db::{
         models::{Device, DeviceType, User},
         setup_pool,
@@ -125,10 +124,8 @@ mod tests {
         .await
         .unwrap();
 
-        let first_report_at =
-            to_primitive_utc(OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap());
-        let later_report_at =
-            to_primitive_utc(OffsetDateTime::from_unix_timestamp(1_800_000_060).unwrap());
+        let first_report_at = datetime!(2027-01-15 08:00:00);
+        let later_report_at = datetime!(2027-01-15 08:01:00);
         let mut report = DeviceClientInfo {
             device_id: device.id,
             client_version: Some("2.3.0".to_owned()),

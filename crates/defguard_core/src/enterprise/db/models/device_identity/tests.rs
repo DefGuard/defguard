@@ -1,16 +1,18 @@
 use std::time::Duration;
 
-use defguard_common::db::{
-    Id, NoId,
-    models::{
-        Device, DeviceType, User, WireguardNetwork,
-        device_identity::DeviceAttestationStatus,
-        vpn_client_mfa_session::{VpnClientMfaSession, VpnMfaFlowKind},
-        vpn_client_session::VpnClientMfaMethod,
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id, NoId,
+        models::{
+            Device, DeviceType, User, WireguardNetwork,
+            device_identity::DeviceAttestationStatus,
+            vpn_client_mfa_session::{VpnClientMfaSession, VpnMfaFlowKind},
+            vpn_client_session::VpnClientMfaMethod,
+        },
+        setup_pool,
     },
-    setup_pool,
 };
-use defguard_common::{datetime::now_utc, datetime::trunc_micros};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -44,7 +46,7 @@ async fn enrollment_attestation(
     .save(pool)
     .await
     .unwrap();
-    let now = trunc_micros(now_utc());
+    let now = now_utc().truncate_to_microsecond();
     let mut token = Token::new(
         user.id,
         None,
@@ -1218,7 +1220,7 @@ async fn test_device_identity_manual_approval_and_transaction_rollback(
 async fn test_reap_expired_device_identity_state(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
     let (session, _) = mfa_session(&pool, "reap-challenges").await;
-    let now = trunc_micros(now_utc());
+    let now = now_utc().truncate_to_microsecond();
     let mut expired_ids = Vec::new();
     let mut active_ids = Vec::new();
     for (purpose, expired, consumed) in [

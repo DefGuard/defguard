@@ -2,10 +2,8 @@ import { useMemo, useState } from 'react';
 import { m } from '../../paraglide/messages';
 import { Page } from '../../shared/components/Page/Page';
 import './style.scss';
-import { SizedBox } from '../../shared/defguard-ui/components/SizedBox/SizedBox';
 import { Tabs } from '../../shared/defguard-ui/components/Tabs/Tabs';
 import type { TabsItem } from '../../shared/defguard-ui/components/Tabs/types';
-import { ThemeSpacing } from '../../shared/defguard-ui/types';
 import { TablePageLayout } from '../../shared/layout/TablePageLayout/TablePageLayout';
 import { GatewaysTab } from './tabs/GatewaysTab';
 import { LocationsTab } from './tabs/LocationsTab';
@@ -45,10 +43,8 @@ export const LocationsPage = () => {
 
   return (
     <Page title={m.cmp_nav_item_locations()} id="locations-page">
-      <SizedBox height={ThemeSpacing.Md} />
-      <Tabs items={tabs} />
-      <SizedBox height={ThemeSpacing.Xl2} />
       <TablePageLayout>
+        <Tabs items={tabs} />
         {activeTab === LocationsPageTab.Locations && <LocationsTab />}
         {activeTab === LocationsPageTab.Gateways && <GatewaysTab />}
       </TablePageLayout>

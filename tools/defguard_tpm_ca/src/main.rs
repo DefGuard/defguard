@@ -92,7 +92,7 @@ fn main() -> anyhow::Result<()> {
     check_extras(&certificates)?;
 
     let candidate = Bundle {
-        generated_at: OffsetDateTime::now_utc().replace_nanosecond(0)?,
+        generated_at: OffsetDateTime::now_utc().truncate_to_second(),
         tpm_ca_certificates: TpmCaCertificatesRelease { tag: tpm_ca.tag },
         microsoft_trusted_tpm: MicrosoftTrustedTpm {
             cab_sha256: microsoft.cab_sha256,

@@ -9,6 +9,7 @@ import {
   createServiceLocation,
 } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart } from '../utils/docker';
+import { getRow, getTable } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 test.describe('Setup VPN (wizard) ', () => {
@@ -66,8 +67,8 @@ test.describe('Setup VPN (wizard) ', () => {
     await createRegularLocation(browser, network);
 
     await page.goto(routes.base + routes.mfa.list);
-    await expect(
-      page.locator('.virtual-row').filter({ hasText: flowTitle }),
-    ).toContainText(network.name);
+    await expect(getRow(getTable(page, 'mfa-flows-table'), flowTitle)).toContainText(
+      network.name,
+    );
   });
 });

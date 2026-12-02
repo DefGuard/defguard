@@ -1,3 +1,4 @@
+use defguard_common::datetime::now_utc;
 use std::sync::{Arc, Mutex};
 
 use axum::{Extension, Json, http::HeaderMap};
@@ -36,7 +37,6 @@ use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
-use time::OffsetDateTime;
 use tokio::sync::oneshot;
 use tracing::{debug, error, info};
 
@@ -377,7 +377,7 @@ pub async fn get_ca(_: AdminRole, Extension(pool): Extension<PgPool>) -> ApiResu
     if let Some(ca_cert_der) = certs.ca_cert_der {
         let ca_pem = der_to_pem(&ca_cert_der, defguard_certs::PemLabel::Certificate)?;
         let info = CertificateInfo::from_der(&ca_cert_der)?;
-        let valid_for_days = (info.not_after.assume_utc() - OffsetDateTime::now_utc()).whole_days();
+        let valid_for_days = (info.not_after - now_utc()).whole_days();
 
         debug!(
             "Certificate authority details prepared: subject_common_name={}, valid_for_days={}",

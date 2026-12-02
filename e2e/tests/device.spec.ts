@@ -9,6 +9,7 @@ import { createDevice } from '../utils/controllers/vpn/createDevice';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart } from '../utils/docker';
 import { getPageClipboard } from '../utils/getPageClipboard';
+import { expectEmptyState, getRow, getRows, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const testKeys = {
@@ -82,7 +83,7 @@ test.describe('Add user device', () => {
       routes.base + routes.profile + testUser.username + routes.tab.devices,
     );
 
-    const rows = page.locator('#profile-devices-table .virtual-row');
+    const rows = getRows(getTable(page, 'profile-devices-table'));
     await expect(rows).toHaveCount(names.length);
     for (const name of names) {
       await expect(rows.filter({ hasText: name })).toBeVisible();
@@ -99,8 +100,8 @@ test.describe('Add user device', () => {
       routes.base + routes.profile + testUser.username + routes.tab.devices,
     );
 
-    const row = page.locator('.virtual-row').filter({ hasText: device_name });
-    await row.locator('.edit-cell .icon-button').click();
+    const row = getRow(getTable(page, 'profile-devices-table'), device_name);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     const modal = page.locator('.modal').filter({ hasText: 'Edit device' });
     await modal.waitFor({ state: 'visible' });
@@ -109,7 +110,7 @@ test.describe('Add user device', () => {
     await modal.waitFor({ state: 'hidden' });
 
     await page.reload();
-    const rows = page.locator('#profile-devices-table .virtual-row');
+    const rows = getRows(getTable(page, 'profile-devices-table'));
     await expect(rows).toHaveCount(1);
     await expect(rows.filter({ hasText: newName })).toBeVisible();
   });
@@ -122,15 +123,15 @@ test.describe('Add user device', () => {
       routes.base + routes.profile + testUser.username + routes.tab.devices,
     );
 
-    const row = page.locator('.virtual-row').filter({ hasText: device_name });
-    await row.locator('.edit-cell .icon-button').click();
+    const row = getRow(getTable(page, 'profile-devices-table'), device_name);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Delete', { exact: true }).click();
     await page.getByTestId('confirm-action-submit').click();
 
-    await expect(page.getByText('No devices', { exact: true })).toBeVisible();
+    await expectEmptyState(getTable(page, 'profile-devices-table'), 'no-data');
     await page.reload();
-    await expect(page.getByText('No devices', { exact: true })).toBeVisible();
-    await expect(page.locator('#profile-devices-table .virtual-row')).toHaveCount(0);
+    await expectEmptyState(getTable(page, 'profile-devices-table'), 'no-data');
+    await expect(getRows(getTable(page, 'profile-devices-table'))).toHaveCount(0);
   });
 
   test('Show user device configuration', async ({ page, browser }) => {
@@ -141,8 +142,8 @@ test.describe('Add user device', () => {
       routes.base + routes.profile + testUser.username + routes.tab.devices,
     );
 
-    const row = page.locator('.virtual-row').filter({ hasText: device_name });
-    await row.locator('.edit-cell .icon-button').click();
+    const row = getRow(getTable(page, 'profile-devices-table'), device_name);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Show configuration', { exact: true }).click();
     const modal = page.locator('#user-device-config-modal');
     await modal.waitFor({ state: 'visible' });
@@ -171,7 +172,7 @@ test.describe('Add user device without locations', () => {
     await page.goto(
       routes.base + routes.profile + testUser.username + routes.tab.devices,
     );
-    await expect(page.getByText('No devices', { exact: true })).toBeVisible();
+    await expectEmptyState(getTable(page, 'profile-devices-table'), 'no-data');
     await expect(page.getByTestId('add-device')).toBeDisabled();
   });
 });
