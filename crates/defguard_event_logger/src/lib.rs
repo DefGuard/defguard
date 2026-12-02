@@ -282,6 +282,30 @@ fn map_to_activity_log_event(message: EventLoggerMessage) -> ActivityLogEvent<No
                     })
                     .ok(),
                 ),
+                ApiEventType::UserDeviceEnabled { owner, device } => (
+                    EventType::DeviceEnabled,
+                    serde_json::to_value(DeviceMetadata {
+                        owner: owner.into(),
+                        device,
+                    })
+                    .ok(),
+                ),
+                ApiEventType::UserDeviceVerificationStarted { owner, device } => (
+                    EventType::DeviceVerificationStarted,
+                    serde_json::to_value(DeviceMetadata {
+                        owner: owner.into(),
+                        device,
+                    })
+                    .ok(),
+                ),
+                ApiEventType::UserDeviceVerificationCancelled { owner, device } => (
+                    EventType::DeviceVerificationCancelled,
+                    serde_json::to_value(DeviceMetadata {
+                        owner: owner.into(),
+                        device,
+                    })
+                    .ok(),
+                ),
                 ApiEventType::UserGroupsModified {
                     user,
                     before,
@@ -421,12 +445,14 @@ fn map_to_activity_log_event(message: EventLoggerMessage) -> ActivityLogEvent<No
                     location,
                     before,
                     after,
+                    preshared_key,
                 } => (
                     EventType::NetworkDeviceModified,
                     serde_json::to_value(NetworkDeviceModifiedMetadata {
                         before,
                         after,
                         location,
+                        preshared_key,
                     })
                     .ok(),
                 ),
@@ -440,6 +466,10 @@ fn map_to_activity_log_event(message: EventLoggerMessage) -> ActivityLogEvent<No
                 ),
                 ApiEventType::NetworkDeviceBlocked { device, location } => (
                     EventType::NetworkDeviceBlocked,
+                    serde_json::to_value(NetworkDeviceMetadata { device, location }).ok(),
+                ),
+                ApiEventType::NetworkDeviceEnabled { device, location } => (
+                    EventType::NetworkDeviceEnabled,
                     serde_json::to_value(NetworkDeviceMetadata { device, location }).ok(),
                 ),
                 ApiEventType::VpnLocationAdded { location } => (

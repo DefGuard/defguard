@@ -409,7 +409,7 @@ async fn test_runtime_mfa_state_marks_mfa_session_without_preshared_key_as_unaut
     };
 
     let network_info =
-        wireguard_network_device.to_device_network_info(&network, Some(&active_session));
+        wireguard_network_device.to_device_network_info(&network, Some(&active_session), None);
 
     assert_eq!(network_info.preshared_key, None);
     assert!(!network_info.is_authorized);
@@ -460,7 +460,7 @@ async fn test_runtime_mfa_state_keeps_session_preshared_key_for_authorized_runti
     };
 
     let network_info =
-        wireguard_network_device.to_device_network_info(&network, Some(&active_session));
+        wireguard_network_device.to_device_network_info(&network, Some(&active_session), None);
 
     assert_eq!(
         network_info.preshared_key,
@@ -1458,4 +1458,156 @@ fn test_device_network_info_debug_redacts_preshared_key_and_skips_serialization(
     let serialized = serde_json::to_string(&network_info).unwrap();
     assert!(!serialized.contains("preshared_key"));
     assert!(!serialized.contains("device-network-secret"));
+}
+
+const INTERNAL_IDENTITY_FIELDS: [&str; 8] = [
+    "backend",
+    "public_key_der",
+    "identity_backend",
+    "identity_public_key_der",
+    "apple_sign_count",
+    "tpm_ek_public",
+    "tpm_ek_certificate_chain_der",
+    "apple_key_id",
+];
+
+fn device_with_attestation_status() -> Device<Id> {
+    let mut device = Device::new(
+        "serialization-device".into(),
+        "wg-public-key".into(),
+        1,
+        DeviceType::User,
+        None,
+        true,
+    )
+    .with_id(42);
+    device.attestation_status = DeviceAttestationStatus::Attested;
+    device.attested_at = Some(device.created);
+    device
+}
+
+#[test]
+fn test_device_identity_internal_fields_are_omitted_from_serialization() {
+    let device = device_with_attestation_status();
+    let info = DeviceInfo {
+        device: device.clone(),
+        network_info: Vec::new(),
+    };
+    for value in [
+        serde_json::to_value(&device).unwrap(),
+        serde_json::to_value(&info).unwrap(),
+    ] {
+        for field in INTERNAL_IDENTITY_FIELDS {
+            assert!(
+                value.get(field).is_none(),
+                "serialized internal field {field}"
+            );
+        }
+        assert_eq!(value["id"], 42);
+        assert_eq!(value["attestation_status"], "attested");
+        assert!(value["attested_at"].is_string());
+    }
+}
+
+#[cfg(feature = "openapi")]
+#[test]
+fn test_device_identity_internal_fields_are_omitted_from_openapi() {
+    let schema = serde_json::to_value(<Device<Id> as utoipa::PartialSchema>::schema()).unwrap();
+    let properties = schema["properties"]
+        .as_object()
+        .expect("device schema properties");
+    for field in INTERNAL_IDENTITY_FIELDS {
+        assert!(
+            !properties.contains_key(field),
+            "OpenAPI exposes internal field {field}"
+        );
+    }
+    assert!(properties.contains_key("attestation_status"));
+    assert!(properties.contains_key("attested_at"));
+}
+
+#[sqlx::test]
+async fn test_static_preshared_key_is_withheld_in_posture_location(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+
+    let user = User::new(
+        "testuser",
+        Some("password"),
+        "Tester",
+        "Test",
+        "test@test.com",
+        None,
+    )
+    .save(&pool)
+    .await
+    .unwrap();
+
+    let device = Device::new(
+        "network-device".into(),
+        "pubkey".into(),
+        user.id,
+        DeviceType::Network,
+        None,
+        true,
+    )
+    .save(&pool)
+    .await
+    .unwrap();
+    let static_preshared_key: SecretStringWrapper = "static-psk".to_owned().into();
+    device
+        .set_preshared_key(&pool, Some(&static_preshared_key))
+        .await
+        .unwrap();
+
+    let network = WireguardNetwork::default()
+        .try_set_address("10.1.1.1/24")
+        .unwrap()
+        .save(&pool)
+        .await
+        .unwrap();
+    assert!(!network.mfa_enabled);
+
+    let wireguard_network_device = WireguardNetworkDevice::new(
+        network.id,
+        device.id,
+        [IpAddr::from_str("10.1.1.2").unwrap()],
+    );
+    wireguard_network_device.insert(&pool).await.unwrap();
+
+    let runtime_info = wireguard_network_device
+        .to_device_network_info_runtime(&pool, &network)
+        .await
+        .unwrap();
+    assert_eq!(runtime_info.preshared_key, Some(static_preshared_key));
+
+    let posture_id: Id =
+        sqlx::query_scalar("INSERT INTO device_posture (name) VALUES ('posture') RETURNING id")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    sqlx::query("INSERT INTO device_posture_location (posture_id, location_id) VALUES ($1, $2)")
+        .bind(posture_id)
+        .bind(network.id)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let runtime_info = wireguard_network_device
+        .to_device_network_info_runtime(&pool, &network)
+        .await
+        .unwrap();
+    assert_eq!(runtime_info.preshared_key, None);
+
+    let device_info = DeviceInfo::from_device(&pool, device).await.unwrap();
+    assert_eq!(device_info.network_info[0].preshared_key, None);
+
+    assert!(
+        Device::preshared_keys_for_network(&pool, network.id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }

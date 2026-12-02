@@ -1,8 +1,10 @@
 use defguard_common::db::{
     Id,
     models::{
+        Device, DeviceState, DeviceVerificationStatus,
         device_client_info::{DeviceClientInfo, OsType},
         group::Group,
+        polling_token::PollingToken,
     },
 };
 use defguard_core::{
@@ -15,6 +17,9 @@ use defguard_core::{
 };
 use defguard_proto::{
     client_types,
+    device_identity::{
+        PossessionChallengeSolution, Signature, SignatureAlgorithm, possession_challenge_solution,
+    },
     proxy::{CoreRequest, DeviceInfo, core_request, core_response},
 };
 use sqlx::{
@@ -24,8 +29,8 @@ use sqlx::{
 
 use super::support::{
     assert_error_response, clear_test_license, complete_proxy_handshake, create_device_for_user,
-    create_network, create_polling_token, create_user, create_user_with_device,
-    make_client_device_info, set_test_license_business,
+    create_network, create_network_device, create_polling_token, create_user,
+    create_user_with_device, make_client_device_info, set_test_license_business,
 };
 use crate::tests::common::HandlerTestContext;
 
@@ -40,6 +45,7 @@ async fn poll_with_device_info(
         payload: Some(core_request::Payload::InstanceInfo(
             client_types::InstanceInfoRequest {
                 token: token.to_owned(),
+                possession_challenge_solution: None,
             },
         )),
     });
@@ -66,6 +72,7 @@ async fn poll_client_traffic_policy(context: &mut HandlerTestContext, token: &st
         payload: Some(core_request::Payload::InstanceInfo(
             client_types::InstanceInfoRequest {
                 token: token.to_owned(),
+                possession_challenge_solution: None,
             },
         )),
     });
@@ -77,6 +84,33 @@ async fn poll_client_traffic_policy(context: &mut HandlerTestContext, token: &st
             .and_then(|config| config.instance)
             .and_then(|instance| instance.client_traffic_policy)
             .expect("InstanceInfo should contain a client traffic policy"),
+        other => panic!(
+            "expected InstanceInfo response, got: {:?}",
+            other.as_ref().map(std::mem::discriminant)
+        ),
+    }
+}
+
+async fn poll_device_status(context: &mut HandlerTestContext, token: &str) -> Option<i32> {
+    context.mock_proxy().send_request(CoreRequest {
+        id: 40,
+        device_info: None,
+        payload: Some(core_request::Payload::InstanceInfo(
+            client_types::InstanceInfoRequest {
+                token: token.to_owned(),
+                possession_challenge_solution: None,
+            },
+        )),
+    });
+
+    let response = context.mock_proxy_mut().recv_outbound().await;
+    match response.payload {
+        Some(core_response::Payload::InstanceInfo(info)) => {
+            info.device_config
+                .and_then(|config| config.instance)
+                .expect("InstanceInfo should contain instance info")
+                .device_status
+        }
         other => panic!(
             "expected InstanceInfo response, got: {:?}",
             other.as_ref().map(std::mem::discriminant)
@@ -196,6 +230,7 @@ async fn test_polling_returns_updated_device_config(_: PgPoolOptions, options: P
         payload: Some(core_request::Payload::InstanceInfo(
             client_types::InstanceInfoRequest {
                 token: token_str.clone(),
+                possession_challenge_solution: None,
             },
         )),
     });
@@ -229,6 +264,76 @@ async fn test_polling_returns_updated_device_config(_: PgPoolOptions, options: P
             other.as_ref().map(std::mem::discriminant)
         ),
     }
+
+    clear_test_license();
+    context.finish().await.expect_server_finished().await;
+}
+
+async fn poll_network_device_preshared_key(
+    context: &mut HandlerTestContext,
+    token: &str,
+) -> Option<String> {
+    context.mock_proxy().send_request(CoreRequest {
+        id: 11,
+        device_info: None,
+        payload: Some(core_request::Payload::InstanceInfo(
+            client_types::InstanceInfoRequest {
+                token: token.to_owned(),
+                possession_challenge_solution: None,
+            },
+        )),
+    });
+    let response = context.mock_proxy_mut().recv_outbound().await;
+    let Some(core_response::Payload::InstanceInfo(info)) = response.payload else {
+        panic!("expected InstanceInfo response");
+    };
+    let mut configs = info
+        .device_config
+        .expect("InstanceInfoResponse should contain a DeviceConfigResponse")
+        .configs;
+    assert_eq!(configs.len(), 1);
+    configs.remove(0).preshared_key
+}
+
+#[sqlx::test]
+async fn test_polling_returns_network_device_preshared_key(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    const PRESHARED_KEY: &str = "oZFW7IISUedr8RLjI1On2ZoEg4RkCppwGu4BILPwj9Q=";
+
+    let mut context = HandlerTestContext::new(options).await;
+    complete_proxy_handshake(&mut context).await;
+    set_test_license_business();
+
+    let network = create_network(&context.pool).await;
+    let user = create_user(&context.pool).await;
+    let device = create_network_device(
+        &context.pool,
+        user.id,
+        &network,
+        "AA0aJzRBTltodYKPnKm2w9Dd6vcEER4rOEVSX2x5hpM=",
+        true,
+        Some(PRESHARED_KEY),
+    )
+    .await;
+    let token = create_polling_token(&context.pool, device.id).await;
+
+    assert_eq!(
+        poll_network_device_preshared_key(&mut context, &token)
+            .await
+            .as_deref(),
+        Some(PRESHARED_KEY)
+    );
+
+    device
+        .set_preshared_key(&context.pool, None)
+        .await
+        .expect("failed to remove preshared key");
+    assert_eq!(
+        poll_network_device_preshared_key(&mut context, &token).await,
+        None
+    );
 
     clear_test_license();
     context.finish().await.expect_server_finished().await;
@@ -347,7 +452,10 @@ async fn test_polling_requires_business_license(_: PgPoolOptions, options: PgCon
         id: 11,
         device_info: None,
         payload: Some(core_request::Payload::InstanceInfo(
-            client_types::InstanceInfoRequest { token: token_str },
+            client_types::InstanceInfoRequest {
+                token: token_str,
+                possession_challenge_solution: None,
+            },
         )),
     });
 
@@ -375,6 +483,7 @@ async fn test_polling_invalid_token_returns_error(_: PgPoolOptions, options: PgC
         payload: Some(core_request::Payload::InstanceInfo(
             client_types::InstanceInfoRequest {
                 token: "this-token-does-not-exist-00000000".to_owned(),
+                possession_challenge_solution: None,
             },
         )),
     });
@@ -412,7 +521,10 @@ async fn test_polling_inactive_user_returns_error(_: PgPoolOptions, options: PgC
         id: 13,
         device_info: None,
         payload: Some(core_request::Payload::InstanceInfo(
-            client_types::InstanceInfoRequest { token: token_str },
+            client_types::InstanceInfoRequest {
+                token: token_str,
+                possession_challenge_solution: None,
+            },
         )),
     });
 
@@ -446,6 +558,7 @@ async fn test_polling_reflects_network_changes(_: PgPoolOptions, options: PgConn
         payload: Some(core_request::Payload::InstanceInfo(
             client_types::InstanceInfoRequest {
                 token: token_str.clone(),
+                possession_challenge_solution: None,
             },
         )),
     });
@@ -471,6 +584,7 @@ async fn test_polling_reflects_network_changes(_: PgPoolOptions, options: PgConn
         payload: Some(core_request::Payload::InstanceInfo(
             client_types::InstanceInfoRequest {
                 token: token_str.clone(),
+                possession_challenge_solution: None,
             },
         )),
     });
@@ -495,6 +609,104 @@ async fn test_polling_reflects_network_changes(_: PgPoolOptions, options: PgConn
         "second poll should reflect the new network; got first={first_cfg_count}, second={second_cfg_count}"
     );
 
+    clear_test_license();
+    context.finish().await.expect_server_finished().await;
+}
+
+#[sqlx::test]
+async fn test_polling_reports_device_status(_: PgPoolOptions, options: PgConnectOptions) {
+    let mut context = HandlerTestContext::new(options).await;
+    complete_proxy_handshake(&mut context).await;
+    set_test_license_business();
+
+    let _network = create_network(&context.pool).await;
+    let (_user, mut device) = create_user_with_device(&context.pool).await;
+    let token = create_polling_token(&context.pool, device.id).await;
+
+    assert_eq!(
+        poll_device_status(&mut context, &token).await,
+        Some(client_types::DeviceStatus::Unverified as i32)
+    );
+
+    device.verification = DeviceVerificationStatus::Pending;
+    device.save(&context.pool).await.unwrap();
+    assert_eq!(
+        poll_device_status(&mut context, &token).await,
+        Some(client_types::DeviceStatus::Unverified as i32)
+    );
+
+    device.verification = DeviceVerificationStatus::Verified;
+    device.save(&context.pool).await.unwrap();
+    assert_eq!(
+        poll_device_status(&mut context, &token).await,
+        Some(client_types::DeviceStatus::Verified as i32)
+    );
+
+    device.state = DeviceState::Blocked;
+    device.save(&context.pool).await.unwrap();
+    assert_eq!(
+        poll_device_status(&mut context, &token).await,
+        Some(client_types::DeviceStatus::Blocked as i32)
+    );
+
+    clear_test_license();
+    context.finish().await.expect_server_finished().await;
+}
+
+#[sqlx::test]
+async fn test_polling_possession_stub_withholds_config_and_client_info(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let mut context = HandlerTestContext::new(options).await;
+    complete_proxy_handshake(&mut context).await;
+    set_test_license_business();
+    create_network(&context.pool).await;
+    let (_, device) = create_user_with_device(&context.pool).await;
+    let token = create_polling_token(&context.pool, device.id).await;
+    let platform = client_types::ClientPlatformInfo {
+        os_family: "linux".into(),
+        os_type: "linux".into(),
+        version: "6.12".into(),
+        ..Default::default()
+    };
+    let device_info = make_client_device_info("2.3.0", &platform);
+    context.mock_proxy().send_request(CoreRequest {
+        id: 1,
+        device_info: Some(device_info.clone()),
+        payload: Some(core_request::Payload::InstanceInfo(
+            client_types::InstanceInfoRequest {
+                token: token.clone(),
+                possession_challenge_solution: Some(PossessionChallengeSolution {
+                    identity_id: "unverified-identity".into(),
+                    challenge_id: "unverified-challenge".into(),
+                    result: Some(possession_challenge_solution::Result::Signature(
+                        Signature {
+                            algorithm: SignatureAlgorithm::EcdsaSha256.into(),
+                            signature: vec![0x30, 0],
+                        },
+                    )),
+                }),
+            },
+        )),
+    });
+    let response = context.mock_proxy_mut().recv_outbound().await;
+    assert_eq!(response.id, 1);
+    assert_eq!(assert_error_response(&response), tonic::Code::Unimplemented);
+    assert!(stored_client_info(&context.pool, device.id).await.is_none());
+    assert_eq!(
+        Device::find_by_id(&context.pool, device.id).await.unwrap(),
+        Some(device.clone()),
+    );
+    assert!(
+        PollingToken::find(&context.pool, &token)
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    poll_with_device_info(&mut context, &token, Some(device_info)).await;
+    assert!(stored_client_info(&context.pool, device.id).await.is_some());
     clear_test_license();
     context.finish().await.expect_server_finished().await;
 }

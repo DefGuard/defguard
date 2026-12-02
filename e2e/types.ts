@@ -70,6 +70,7 @@ export type NetworkForm = {
   dns?: string;
   mfa_enabled?: boolean;
   defaultMfaFlowId?: number;
+  allowedGroups?: string[];
 };
 
 export type DeviceForm = {
@@ -81,6 +82,8 @@ export type NetworkDeviceForm = {
   name: string;
   pubKey?: string;
   description?: string;
+  presharedKey?: string;
+  generatePresharedKey?: boolean;
 };
 
 export type EditNetworkDeviceForm = {

@@ -1,0 +1,29 @@
+[package]
+name = "defguard_tpm_ca"
+version = "0.0.0"
+edition.workspace = true
+license-file.workspace = true
+homepage.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+cab = "0.6"
+clap.workspace = true
+defguard_common.workspace = true
+reqwest = { workspace = true, features = ["blocking"] }
+rustls-pki-types.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha256.workspace = true
+tempfile = "3.27"
+time = { workspace = true, features = ["macros", "parsing", "std"] }
+x509-parser = { workspace = true, features = ["verify"] }
+
+[dev-dependencies]
+rcgen.workspace = true
+
+[lints]
+workspace = true

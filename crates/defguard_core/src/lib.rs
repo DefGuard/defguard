@@ -2,7 +2,7 @@
 use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
     sync::{
-        Arc, LazyLock, Mutex, RwLock,
+        Arc, LazyLock, RwLock,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -19,7 +19,7 @@ use axum::{
     routing::{delete, get, post, put},
 };
 use axum_extra::extract::cookie::Key;
-use axum_server::tls_rustls::RustlsConfig;
+use axum_server::tls_rustls::{RustlsAcceptor, RustlsConfig};
 use defguard_certs::CertificateAuthority;
 use defguard_common::{
     VERSION,
@@ -44,7 +44,7 @@ use defguard_common::{
 };
 use defguard_proto::gateway::Configuration;
 use defguard_version::server::DefguardVersionLayer;
-use defguard_web_ui::{index, svg, web_asset};
+use defguard_web_ui::{index, web_asset};
 use events::{ApiEvent, DirectorySyncEvent, LdapSyncEventType};
 use handlers::{
     activity_log::{get_activity_log_event, get_activity_log_events},
@@ -121,14 +121,19 @@ use crate::{
             },
             api_tokens::{add_api_token, delete_api_token, fetch_api_tokens, rename_api_token},
             check_enterprise_info,
+            connection_event::{get_connection_event_filter_options, list_connection_events},
+            device_attestation::{get_tpm_ca_certificate_pem, list_tpm_ca_certificates},
             device_overview::{
-                bulk_block_devices, bulk_delete_devices, bulk_revoke_device_verification,
-                bulk_verify_devices, list_devices_overview,
+                bulk_block_devices, bulk_delete_devices, bulk_enable_devices,
+                bulk_revoke_device_verification, bulk_verify_devices, list_devices_overview,
             },
             device_posture::{
                 create_device_posture, delete_device_posture, duplicate_device_posture,
                 get_device_attestation_stats, get_device_posture, get_device_posture_versions,
                 list_device_postures, set_locations_for_posture, update_device_posture,
+            },
+            device_verification::{
+                cancel_device_verification, get_device_verification, start_device_verification,
             },
             enterprise_settings::{get_enterprise_settings, patch_enterprise_settings},
             openid_login::{auth_callback, get_auth_info},
@@ -142,7 +147,7 @@ use crate::{
             create_snat_binding, delete_snat_binding, list_snat_bindings, modify_snat_binding,
         },
     },
-    grpc::{GatewayCommand, WorkerState},
+    grpc::GatewayCommand,
     handlers::{
         app_info::get_app_info,
         auth::{
@@ -202,7 +207,10 @@ use crate::{
             list_devices, list_networks, list_user_devices, modify_device, modify_network,
             network_details, user_device_configs,
         },
-        worker::{create_job, create_worker_token, job_status, list_workers, remove_worker},
+    },
+    listener::{
+        HTTP1_HEADER_READ_TIMEOUT, HTTP2_KEEPALIVE_INTERVAL, HTTP2_KEEPALIVE_TIMEOUT,
+        keepalive_acceptor,
     },
     location_management::{
         allowed_peers::get_location_allowed_peers, sync_location_allowed_devices,
@@ -223,6 +231,7 @@ pub mod grpc;
 pub mod handlers;
 pub mod headers;
 pub mod letsencrypt;
+mod listener;
 pub mod location_management;
 pub mod log_file;
 pub mod mail;
@@ -305,7 +314,6 @@ pub fn build_webapp(
     webhook_rx: mpsc::UnboundedReceiver<AppEvent>,
     gateway_tx: mpsc::UnboundedSender<GatewayCommand>,
     web_reload_tx: broadcast::Sender<()>,
-    worker_state: Arc<Mutex<WorkerState>>,
     pool: PgPool,
     key: Key,
     event_tx: mpsc::UnboundedSender<ApiEvent>,
@@ -321,7 +329,6 @@ pub fn build_webapp(
         .route("/{*path}", get(index))
         .route("/fonts/{*path}", get(web_asset))
         .route("/assets/{*path}", get(web_asset))
-        .route("/svg/{*path}", get(svg))
         .fallback_service(get(handle_404));
 
     // Collect all API routes into a single router so the rate-limiter can be scoped to API routes only
@@ -472,6 +479,12 @@ pub fn build_webapp(
             // activity log
             .route("/activity_log", get(get_activity_log_events))
             .route("/activity_log/{id}", get(get_activity_log_event))
+            // connection events (traffic monitoring)
+            .route("/connection_event", get(list_connection_events))
+            .route(
+                "/connection_event/filter_options",
+                get(get_connection_event_filter_options),
+            )
             // Proxy routes
             .route("/proxy", get(proxy_list))
             .route(
@@ -624,6 +637,14 @@ pub fn build_webapp(
     let api_router = api_router.nest(
         "/api/v1",
         Router::new()
+            .route(
+                "/device-attestation/certificates",
+                get(list_tpm_ca_certificates),
+            )
+            .route(
+                "/device-attestation/certificates/{sha256}/pem",
+                get(get_tpm_ca_certificate_pem),
+            )
             .route("/device-posture/versions", get(get_device_posture_versions))
             .route(
                 "/device-posture/attestation-stats",
@@ -659,6 +680,14 @@ pub fn build_webapp(
                 put(modify_device).get(get_device).delete(delete_device),
             )
             .route("/device/{device_id}/config", get(user_device_configs))
+            .route(
+                "/device/{device_id}/verification",
+                post(start_device_verification).delete(cancel_device_verification),
+            )
+            .route(
+                "/device/{device_id}/verification/{session_id}",
+                get(get_device_verification),
+            )
             .route("/device", get(list_devices))
             .route("/device/overview", get(list_devices_overview))
             .route("/device/bulk/verify", post(bulk_verify_devices))
@@ -667,6 +696,7 @@ pub fn build_webapp(
                 post(bulk_revoke_device_verification),
             )
             .route("/device/bulk/block", post(bulk_block_devices))
+            .route("/device/bulk/enable", post(bulk_enable_devices))
             .route("/device/bulk/delete", post(bulk_delete_devices))
             .route("/device/user/{username}", get(list_user_devices))
             .route(
@@ -754,16 +784,6 @@ pub fn build_webapp(
             )
             .route("/outdated", get(outdated_components))
             .route("/license/check", post(license_check)),
-    );
-
-    let api_router = api_router.nest(
-        "/api/v1/worker",
-        Router::new()
-            .route("/job", post(create_job))
-            .route("/token", get(create_worker_token))
-            .route("/", get(list_workers))
-            .route("/{id}", delete(remove_worker).get(job_status))
-            .layer(Extension(worker_state)),
     );
 
     // Setup rate limiter
@@ -904,7 +924,6 @@ pub fn apply_security_layers(router: Router, tls_active: Arc<AtomicBool>) -> Rou
 /// Runs core web server exposing REST API.
 #[instrument(skip_all)]
 pub async fn run_web_server(
-    worker_state: Arc<Mutex<WorkerState>>,
     webhook_tx: mpsc::UnboundedSender<AppEvent>,
     webhook_rx: mpsc::UnboundedReceiver<AppEvent>,
     gateway_tx: mpsc::UnboundedSender<GatewayCommand>,
@@ -928,7 +947,6 @@ pub async fn run_web_server(
         webhook_rx,
         gateway_tx,
         web_reload_tx.clone(),
-        worker_state,
         pool.clone(),
         key,
         event_tx,
@@ -970,14 +988,36 @@ pub async fn run_web_server(
                     RustlsConfig::from_pem(cert_pem.into_bytes(), key_pem.into_bytes())
                         .await
                         .map_err(|err| anyhow!("Failed to load TLS config: {err}"))?;
-                axum_server::bind_rustls(addr, tls_config)
-                    .handle(handle_clone.clone())
+                let mut server = axum_server::bind(addr)
+                    .acceptor(RustlsAcceptor::new(tls_config).acceptor(keepalive_acceptor()))
+                    .handle(handle_clone.clone());
+                server
+                    .http_builder()
+                    .http1()
+                    .header_read_timeout(HTTP1_HEADER_READ_TIMEOUT);
+                server
+                    .http_builder()
+                    .http2()
+                    .keep_alive_interval(HTTP2_KEEPALIVE_INTERVAL)
+                    .keep_alive_timeout(HTTP2_KEEPALIVE_TIMEOUT);
+                server
                     .serve(app)
                     .await
                     .map_err(|err| anyhow!("Web server error: {err}"))
             } else {
-                axum_server::bind(addr)
-                    .handle(handle_clone)
+                let mut server = axum_server::bind(addr)
+                    .acceptor(keepalive_acceptor())
+                    .handle(handle_clone);
+                server
+                    .http_builder()
+                    .http1()
+                    .header_read_timeout(HTTP1_HEADER_READ_TIMEOUT);
+                server
+                    .http_builder()
+                    .http2()
+                    .keep_alive_interval(HTTP2_KEEPALIVE_INTERVAL)
+                    .keep_alive_timeout(HTTP2_KEEPALIVE_TIMEOUT);
+                server
                     .serve(app)
                     .await
                     .map_err(|err| anyhow!("Web server error: {err}"))

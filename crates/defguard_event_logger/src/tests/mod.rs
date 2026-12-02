@@ -11,7 +11,7 @@ use defguard_common::{
             mfa_flow::{LocationMfaFlowAssignmentSnapshot, MfaFlow, MfaFlowSnapshot, MfaFlowStep},
             oauth2client::OAuth2Client,
             proxy::Proxy,
-            settings::set_settings,
+            settings::{SecretFieldChange, set_settings},
             vpn_client_mfa_session::{MfaAttribution, Step, StepsSnapshot},
             vpn_client_session::VpnClientMfaMethod,
             webauthn::{AuthenticatorKind, RegistrationSource},
@@ -273,6 +273,8 @@ fn api_message(event: ApiEventType) -> EventLoggerMessage {
 fn api_event_cases() -> Vec<EventTestCase> {
     let user = User::new("testuser", Some("pass"), "Last", "First", "e@e", None).with_id(1);
     let device = Device {
+        attestation_status: Default::default(),
+        attested_at: None,
         id: 2,
         name: "d2".into(),
         wireguard_pubkey: "pk".into(),
@@ -281,8 +283,6 @@ fn api_event_cases() -> Vec<EventTestCase> {
         device_type: DeviceType::User,
         description: None,
         configured: true,
-        attestation_status: Default::default(),
-        attested_at: None,
         state: Default::default(),
         verification: Default::default(),
     };
@@ -355,6 +355,8 @@ fn api_event_cases() -> Vec<EventTestCase> {
         prefetch_users: false,
         disable_password_management: false,
         directory_sync_user_groups: None,
+        client_certificate: None,
+        client_private_key: None,
     };
     let log_stream = ActivityLogStream {
         id: 1,
@@ -778,6 +780,36 @@ fn api_event_cases() -> Vec<EventTestCase> {
             description_contains: Some("Blocked"),
         },
         EventTestCase {
+            name: "UserDeviceEnabled",
+            message: api_message(ApiEventType::UserDeviceEnabled {
+                owner: user.clone(),
+                device: device.clone(),
+            }),
+            event_type: EventType::DeviceEnabled,
+            module: ActivityLogModule::Defguard,
+            description_contains: Some("Enabled"),
+        },
+        EventTestCase {
+            name: "UserDeviceVerificationStarted",
+            message: api_message(ApiEventType::UserDeviceVerificationStarted {
+                owner: user.clone(),
+                device: device.clone(),
+            }),
+            event_type: EventType::DeviceVerificationStarted,
+            module: ActivityLogModule::Defguard,
+            description_contains: Some("Started verification"),
+        },
+        EventTestCase {
+            name: "UserDeviceVerificationCancelled",
+            message: api_message(ApiEventType::UserDeviceVerificationCancelled {
+                owner: user.clone(),
+                device: device.clone(),
+            }),
+            event_type: EventType::DeviceVerificationCancelled,
+            module: ActivityLogModule::Defguard,
+            description_contains: Some("Cancelled verification"),
+        },
+        EventTestCase {
             name: "NetworkDeviceAdded",
             message: api_message(ApiEventType::NetworkDeviceAdded {
                 device: device.clone(),
@@ -803,6 +835,7 @@ fn api_event_cases() -> Vec<EventTestCase> {
                 before: device.clone(),
                 after: device.clone(),
                 location: location.clone(),
+                preshared_key: SecretFieldChange::new("preshared_key", &None, &None),
             }),
             event_type: EventType::NetworkDeviceModified,
             module: ActivityLogModule::Defguard,
@@ -837,6 +870,16 @@ fn api_event_cases() -> Vec<EventTestCase> {
             event_type: EventType::NetworkDeviceBlocked,
             module: ActivityLogModule::Defguard,
             description_contains: Some("Blocked"),
+        },
+        EventTestCase {
+            name: "NetworkDeviceEnabled",
+            message: api_message(ApiEventType::NetworkDeviceEnabled {
+                device: device.clone(),
+                location: location.clone(),
+            }),
+            event_type: EventType::NetworkDeviceEnabled,
+            module: ActivityLogModule::Defguard,
+            description_contains: Some("Enabled"),
         },
         EventTestCase {
             name: "ActivityLogStreamCreated",

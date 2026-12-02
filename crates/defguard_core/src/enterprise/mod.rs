@@ -1,6 +1,8 @@
 pub mod activity_log_stream;
 pub mod allowed_ips;
+pub(crate) mod client_assertion;
 pub mod db;
+pub mod device_identity;
 pub mod directory_sync;
 pub mod fido2;
 pub mod firewall;
@@ -12,6 +14,7 @@ pub mod limits;
 pub mod oauth2;
 pub mod posture;
 pub mod snat;
+pub mod tpm;
 mod utils;
 
 use defguard_common::db::models::vpn_client_session::VpnClientMfaMethod;

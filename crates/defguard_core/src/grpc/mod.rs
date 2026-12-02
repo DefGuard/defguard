@@ -1,17 +1,8 @@
-use std::{
-    collections::hash_map::HashMap,
-    net::{IpAddr, Ipv4Addr, SocketAddr},
-    sync::{Arc, Mutex},
-    time::{Duration, Instant},
-};
-
 use defguard_common::{
-    auth::claims::ClaimsType,
-    config::server_config,
     db::{
         Id,
         models::{
-            Settings, User, WireguardNetwork,
+            Device, DeviceState, DeviceVerificationStatus, Settings, User, WireguardNetwork,
             mfa_flow::{LocationMfaFlowItem, MfaFlow},
             vpn_client_session::VpnClientMfaMethod,
             wireguard::ServiceLocationMode,
@@ -20,33 +11,25 @@ use defguard_common::{
     types::UrlParseError,
 };
 use reqwest::Url;
-use serde::Serialize;
 use sqlx::{PgExecutor, PgPool};
-use tokio::sync::mpsc::UnboundedSender;
 
-use crate::{
-    db::AppEvent,
-    enterprise::{
-        LicenseFeature,
-        db::models::{
-            enterprise_settings::{
-                ClientTrafficPolicy, EnterpriseSettings, resolve_client_traffic_policy,
-            },
-            group_client_traffic_policy::GroupClientTrafficPolicy,
-            openid_provider::{OpenIdProvider, OpenIdProviderKind},
+use crate::enterprise::{
+    LicenseFeature,
+    db::models::{
+        enterprise_settings::{
+            ClientTrafficPolicy, EnterpriseSettings, resolve_client_traffic_policy,
         },
-        has_enterprise_access, is_business_license_active, is_oidc_mfa_available,
-        license::LicenseTier,
-        licensed_mfa_setup_methods,
+        group_client_traffic_policy::GroupClientTrafficPolicy,
+        openid_provider::{OpenIdProvider, OpenIdProviderKind},
     },
-    grpc::{interceptor::JwtInterceptor, worker::WorkerServer},
+    has_enterprise_access, is_business_license_active, is_oidc_mfa_available,
+    license::LicenseTier,
+    licensed_mfa_setup_methods,
 };
 
 pub mod client_version;
-pub mod interceptor;
 pub mod proxy;
 pub mod utils;
-pub mod worker;
 
 pub mod proto {
     pub mod enterprise {
@@ -56,115 +39,10 @@ pub mod proto {
     }
 }
 
-use defguard_proto::{
-    client_types::{
-        MfaCapabilities, MfaMethod, MfaUserState, OpenIdProviderKind as ProtoOpenIdProviderKind,
-    },
-    worker::worker_service_server::WorkerServiceServer,
+use defguard_proto::client_types::{
+    DeviceStatus, MfaCapabilities, MfaMethod, MfaUserState,
+    OpenIdProviderKind as ProtoOpenIdProviderKind,
 };
-use tonic::transport::{Identity, Server, ServerTlsConfig, server::Router};
-
-// gRPC header for passing auth token from clients
-pub static AUTHORIZATION_HEADER: &str = "authorization";
-
-// gRPC header for passing hostname from clients
-pub static HOSTNAME_HEADER: &str = "hostname";
-const TEN_SECS: Duration = Duration::from_secs(10);
-
-/// Runs gRPC server with core services.
-#[instrument(skip_all)]
-pub async fn run_grpc_server(
-    worker_state: Arc<Mutex<WorkerState>>,
-    pool: PgPool,
-    grpc_cert: Option<String>,
-    grpc_key: Option<String>,
-) -> Result<(), anyhow::Error> {
-    // Build gRPC services
-    let server = if let (Some(cert), Some(key)) = (grpc_cert, grpc_key) {
-        let identity = Identity::from_pem(cert, key);
-        Server::builder().tls_config(ServerTlsConfig::new().identity(identity))?
-    } else {
-        Server::builder()
-    };
-
-    let router = build_grpc_service_router(server, pool, worker_state).await?;
-
-    // Run gRPC server
-    let addr = SocketAddr::new(
-        server_config()
-            .grpc_bind_address
-            .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
-        server_config().grpc_port,
-    );
-    debug!("Starting gRPC services");
-    router.serve(addr).await?;
-    info!("gRPC server started on {addr}");
-    Ok(())
-}
-
-pub async fn build_grpc_service_router(
-    server: Server,
-    pool: PgPool,
-    worker_state: Arc<Mutex<WorkerState>>,
-) -> Result<Router, anyhow::Error> {
-    let worker_service = WorkerServiceServer::with_interceptor(
-        WorkerServer::new(pool.clone(), worker_state),
-        JwtInterceptor::new(ClaimsType::YubiBridge),
-    );
-
-    let (health_reporter, health_service) = tonic_health::server::health_reporter();
-    health_reporter
-        .set_serving::<WorkerServiceServer<WorkerServer>>()
-        .await;
-    health_reporter
-        .set_serving::<WorkerServiceServer<WorkerServer>>()
-        .await;
-
-    let router = server
-        .http2_keepalive_interval(Some(TEN_SECS))
-        .tcp_keepalive(Some(TEN_SECS))
-        .add_service(health_service)
-        .add_service(worker_service);
-
-    Ok(router)
-}
-
-pub struct Job {
-    id: u32,
-    first_name: String,
-    last_name: String,
-    email: String,
-    username: String,
-}
-
-#[derive(Serialize)]
-pub struct JobResponse {
-    pub success: bool,
-    pub serial: String,
-    pub error: String,
-    #[serde(skip)]
-    pub username: String,
-}
-
-pub struct WorkerInfo {
-    last_seen: Instant,
-    ip: IpAddr,
-    jobs: Vec<Job>,
-}
-
-pub struct WorkerState {
-    current_job_id: u32,
-    workers: HashMap<String, WorkerInfo>,
-    job_status: HashMap<u32, JobResponse>,
-    webhook_tx: UnboundedSender<AppEvent>,
-}
-
-#[derive(Deserialize, Serialize)]
-pub struct WorkerDetail {
-    id: String,
-    ip: IpAddr,
-    connected: bool,
-}
 
 #[derive(Debug)]
 pub struct InstanceInfo {
@@ -180,6 +58,7 @@ pub struct InstanceInfo {
     disable_tunnels: bool,
     smtp_configured: bool,
     openid_available: bool,
+    device_status: Option<DeviceStatus>,
     pub configured_methods: Vec<VpnClientMfaMethod>,
 }
 
@@ -199,8 +78,9 @@ impl InstanceInfo {
         settings: &Settings,
         user: &User<Id>,
         openid_provider: Option<OpenIdProvider<Id>>,
-        device_id: Option<Id>,
+        device: Option<&Device<Id>>,
     ) -> Result<Self, InstanceInfoBuildError> {
+        let device_id = device.map(|device| device.id);
         let enterprise_settings = EnterpriseSettings::get(pool).await?;
         let smtp_configured = settings.smtp_configured();
         let oidc_configured = is_oidc_mfa_available(openid_provider.is_some());
@@ -242,8 +122,22 @@ impl InstanceInfo {
             disable_tunnels: enterprise_settings.disable_tunnels,
             smtp_configured,
             openid_available: oidc_configured,
+            device_status: device.map(device_status),
             configured_methods,
         })
+    }
+}
+
+#[must_use]
+fn device_status(device: &Device<Id>) -> DeviceStatus {
+    if device.state == DeviceState::Blocked {
+        return DeviceStatus::Blocked;
+    }
+    match device.verification {
+        DeviceVerificationStatus::Verified => DeviceStatus::Verified,
+        DeviceVerificationStatus::Unverified | DeviceVerificationStatus::Pending => {
+            DeviceStatus::Unverified
+        }
     }
 }
 
@@ -268,6 +162,7 @@ impl From<InstanceInfo> for defguard_proto::client_types::InstanceInfo {
             disable_tunnels: Some(instance.disable_tunnels),
             smtp_configured: Some(instance.smtp_configured),
             openid_available: Some(instance.openid_available),
+            device_status: instance.device_status.map(|status| status as i32),
             mfa_user_state: Some(MfaUserState {
                 configured_methods: instance
                     .configured_methods

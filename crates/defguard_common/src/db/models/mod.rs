@@ -2,10 +2,12 @@ pub mod auth_code;
 pub mod authentication_key;
 pub mod biometric_auth;
 pub mod certificates;
+pub mod connection_event;
 pub mod device;
 pub mod device_client_info;
 pub mod device_identity;
 pub mod device_login;
+pub mod device_verification;
 pub mod error;
 pub mod gateway;
 pub mod group;
@@ -35,9 +37,10 @@ pub use auth_code::AuthCode;
 pub use authentication_key::{AuthenticationKey, AuthenticationKeyType};
 pub use biometric_auth::{BiometricAuth, BiometricChallenge};
 pub use certificates::{Certificates, CoreCertSource, ProxyCertSource};
+pub use connection_event::{ConnectionDirection, ConnectionEvent, ConnectionStatus};
 pub use device::{
     Device, DeviceConfig, DeviceError, DeviceNetworkInfo, DeviceState, DeviceType,
-    DeviceVerification,
+    DeviceVerificationStatus,
 };
 pub use device_login::DeviceLoginEvent;
 pub use error::ModelError;

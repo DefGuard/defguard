@@ -107,6 +107,15 @@ pub fn get_api_event_description(event: &ApiEventType) -> Option<String> {
         ApiEventType::UserDeviceBlocked { owner, device } => {
             Some(format!("Blocked device {device} owned by user {owner}"))
         }
+        ApiEventType::UserDeviceEnabled { owner, device } => {
+            Some(format!("Enabled device {device} owned by user {owner}"))
+        }
+        ApiEventType::UserDeviceVerificationStarted { owner, device } => Some(format!(
+            "Started verification of device {device} owned by user {owner}"
+        )),
+        ApiEventType::UserDeviceVerificationCancelled { owner, device } => Some(format!(
+            "Cancelled verification of device {device} owned by user {owner}"
+        )),
         ApiEventType::NetworkDeviceAdded { device, location } => Some(format!(
             "Added network device {device} to location {location}"
         )),
@@ -114,9 +123,7 @@ pub fn get_api_event_description(event: &ApiEventType) -> Option<String> {
             "Removed network device {device} from location {location}"
         )),
         ApiEventType::NetworkDeviceModified {
-            before: _,
-            after,
-            location,
+            after, location, ..
         } => Some(format!(
             "Modified network device {after} in location {location}"
         )),
@@ -128,6 +135,9 @@ pub fn get_api_event_description(event: &ApiEventType) -> Option<String> {
         )),
         ApiEventType::NetworkDeviceBlocked { device, location } => Some(format!(
             "Blocked network device {device} in location {location}"
+        )),
+        ApiEventType::NetworkDeviceEnabled { device, location } => Some(format!(
+            "Enabled network device {device} in location {location}"
         )),
         ApiEventType::ActivityLogStreamCreated { stream } => Some(format!(
             "Created {} activity log stream {}",

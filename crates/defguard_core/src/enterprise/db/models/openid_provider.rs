@@ -1,5 +1,6 @@
 use std::fmt;
 
+use defguard_certs::{CertificateInfo, parse_pem_certificate};
 use defguard_common::{
     db::{Id, NoId},
     secret::SecretStringWrapper,
@@ -7,6 +8,7 @@ use defguard_common::{
 use defguard_proto::client_types::OpenIdProviderKind as ProtoOpenIdProviderKind;
 use model_derive::Model;
 use sqlx::{PgExecutor, PgPool, Type, query, query_as};
+use time::PrimitiveDateTime;
 
 // The behavior when a user is deleted from the directory
 // Keep: Keep the user, despite being deleted from the external provider's directory
@@ -92,6 +94,7 @@ pub enum OpenIdProviderKind {
     Okta,
     JumpCloud,
     Zitadel,
+    Keycloak,
 }
 
 impl From<&OpenIdProviderKind> for ProtoOpenIdProviderKind {
@@ -103,6 +106,7 @@ impl From<&OpenIdProviderKind> for ProtoOpenIdProviderKind {
             OpenIdProviderKind::Okta => Self::Okta,
             OpenIdProviderKind::JumpCloud => Self::Jumpcloud,
             OpenIdProviderKind::Zitadel => Self::Zitadel,
+            OpenIdProviderKind::Keycloak => Self::Keycloak,
         }
     }
 }
@@ -153,6 +157,23 @@ pub struct OpenIdProvider<I = NoId> {
     #[model(option_ref)]
     // If set, only users who are members of these groups will be imported by the user prefetch
     pub directory_sync_user_groups: Option<Vec<String>>,
+    // A set key selects certificate authentication, and `client_secret` is then empty.
+    #[serde(skip_serializing)]
+    pub client_certificate: Option<String>,
+    #[model(secret)]
+    #[serde(skip_serializing)]
+    pub client_private_key: Option<SecretStringWrapper>,
+}
+
+impl<I> OpenIdProvider<I> {
+    /// Expiry of the stored client certificate, also when it has already expired.
+    #[must_use]
+    pub fn client_certificate_expiry(&self) -> Option<PrimitiveDateTime> {
+        let cert_der = parse_pem_certificate(self.client_certificate.as_deref()?).ok()?;
+        CertificateInfo::from_der(&cert_der)
+            .ok()
+            .map(|info| info.not_after)
+    }
 }
 
 impl OpenIdProvider {
@@ -203,6 +224,8 @@ impl OpenIdProvider {
             prefetch_users,
             disable_password_management,
             directory_sync_user_groups,
+            client_certificate: None,
+            client_private_key: None,
         }
     }
 
@@ -217,8 +240,9 @@ impl OpenIdProvider {
                 okta_private_jwk = $15, okta_dirsync_client_id = $16, \
                 directory_sync_group_match = $17, jumpcloud_api_key = $18, prefetch_users = $19, \
                 disable_password_management = $20, \
-                directory_sync_user_groups = $21 \
-                WHERE id = $22",
+                directory_sync_user_groups = $21, client_certificate = $22, \
+                client_private_key = $23 \
+                WHERE id = $24",
                 self.name,
                 self.base_url,
                 self.kind as OpenIdProviderKind,
@@ -240,6 +264,8 @@ impl OpenIdProvider {
                 self.prefetch_users,
                 self.disable_password_management,
                 self.directory_sync_user_groups.as_deref(),
+                self.client_certificate,
+                self.client_private_key as Option<SecretStringWrapper>,
                 provider.id,
             )
             .execute(pool)
@@ -267,7 +293,8 @@ impl OpenIdProvider<Id> {
             okta_private_jwk \"okta_private_jwk?: _\", okta_dirsync_client_id, directory_sync_group_match, \
             jumpcloud_api_key \"jumpcloud_api_key?: _\", prefetch_users, \
             disable_password_management, \
-            directory_sync_user_groups \
+            directory_sync_user_groups, client_certificate, \
+            client_private_key \"client_private_key?: _\" \
             FROM openidprovider WHERE name = $1",
             name
         )
@@ -289,7 +316,8 @@ impl OpenIdProvider<Id> {
             okta_private_jwk \"okta_private_jwk?: _\", okta_dirsync_client_id, directory_sync_group_match, \
             jumpcloud_api_key \"jumpcloud_api_key?: _\", prefetch_users, \
             disable_password_management, \
-            directory_sync_user_groups \
+            directory_sync_user_groups, client_certificate, \
+            client_private_key \"client_private_key?: _\" \
             FROM openidprovider LIMIT 1"
         )
         .fetch_optional(executor)
