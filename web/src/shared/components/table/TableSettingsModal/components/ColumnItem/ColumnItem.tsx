@@ -74,7 +74,7 @@ export const ColumnItem = ({
           {/* aria-disabled instead of disabled, a disabled button swallows the hover and focus the tooltip needs */}
           <button
             type="button"
-            className="toggle"
+            className={clsx('toggle', { disabled: locked })}
             aria-pressed={column.visible}
             aria-disabled={locked}
             onClick={() => {

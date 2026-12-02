@@ -19,6 +19,7 @@ import {
 } from '../../shared/defguard-ui/components/table/tableFeatures';
 import type { TableExpandedRowHeaders } from '../../shared/defguard-ui/components/table/types';
 import { ThemeVariable } from '../../shared/defguard-ui/types';
+import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { ConnectionDurationCell } from './components/ConnectionDurationCell';
 import { DeviceTrafficChartCell } from './components/DeviceTrafficChartCell/DeviceTrafficChartCell';
 
@@ -162,7 +163,9 @@ export const LocationOverviewUsersTable = () => {
   const lastItem = flatQueryData ? flatQueryData[flatQueryData?.length - 1] : null;
   const pagination = lastItem ? lastItem.pagination : null;
 
-  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const tableState = useTableState({
+    initialSorting: [{ id: 'full_name', desc: false }],
+  });
 
   const columns = useMemo(
     () =>
@@ -278,7 +281,7 @@ export const LocationOverviewUsersTable = () => {
         onNextPage: () => {
           fetchNextPage();
         },
-        hasNextPage: pagination?.next_page !== null,
+        hasNextPage: isPresent(pagination) && pagination.next_page !== null,
       }}
     />
   );

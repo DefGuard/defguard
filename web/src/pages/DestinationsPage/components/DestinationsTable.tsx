@@ -20,6 +20,7 @@ import { tableEditColumnSize } from '../../../shared/defguard-ui/components/tabl
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
 import { createDgColumnHelper } from '../../../shared/defguard-ui/components/table/tableFeatures';
+import { isPresent } from '../../../shared/defguard-ui/utils/isPresent';
 import { openModal } from '../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../shared/hooks/modalControls/modalTypes';
 import { getLicenseInfoQueryOptions } from '../../../shared/query';
@@ -49,7 +50,7 @@ export const DestinationsTable = ({
   tab,
   title,
   enableSearch = false,
-  disableBlockedModal,
+  disableBlockedModal = false,
 }: Props) => {
   const rulesById = useMemo(() => resourceById(rules), [rules]);
   const rulesByDestinationId = useMemo(
@@ -137,7 +138,7 @@ export const DestinationsTable = ({
           header: m.acl_col_used_in_rules(),
           size: 500,
           cell: (info) => {
-            if (!rulesById) return null;
+            if (!isPresent(rulesById)) return null;
             const row = info.row.original;
             const destinationId = row.parent_id ?? row.id;
             const display = rulesByDestinationId[destinationId] ?? [];
@@ -185,7 +186,7 @@ export const DestinationsTable = ({
                       if (licenseInfo === undefined) return;
                       licenseActionCheck(canUseBusinessFeature(licenseInfo), () => {
                         if (row.rules.length > 0) {
-                          const ruleNames = rulesById
+                          const ruleNames = isPresent(rulesById)
                             ? row.rules.map(
                                 (ruleId) =>
                                   rulesById[ruleId]?.name ??

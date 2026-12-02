@@ -39,8 +39,6 @@ test.describe('Test webhooks', () => {
     await expect(webhookRow).toContainText(webhook_url);
     await expect(webhookRow).toContainText(webhook_description);
     await expect(webhookRow).toContainText('Active');
-    // check if webhook is OK
-    // then edit webhook
     await openRowMenu(webhookRow);
     await page.getByTestId('edit').click();
 
@@ -70,14 +68,12 @@ test.describe('Test webhooks', () => {
     await expect(webhookRow).toContainText(webhook_description);
     await expect(webhookRow).toContainText('Active');
 
-    // is everything ok after changing state to Disabled?
     await openRowMenu(webhookRow);
     await page.getByTestId('change-state').click();
     await expect(webhookRow).toContainText(webhook_url);
     await expect(webhookRow).toContainText(webhook_description);
     await expect(webhookRow).toContainText('Disabled');
 
-    // is everything ok after changing state to Enabled?
     await openRowMenu(webhookRow);
     await page.getByTestId('change-state').click();
     await expect(webhookRow).toContainText(webhook_url);

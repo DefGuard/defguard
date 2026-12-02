@@ -66,13 +66,13 @@ const setRuleEnabled = async (id: number, enabled: boolean) => {
 export const RulesTable = ({
   title,
   buttonProps,
-  enableSearch,
   aliases,
   destinations,
   locations,
   data,
   license,
   variant,
+  enableSearch = false,
 }: Props) => {
   const navigate = useNavigate();
 
@@ -118,7 +118,6 @@ export const RulesTable = ({
 
   const renderStatusCell = useCallback(
     (ruleState: AclStatusValue, isEnabled: boolean) => {
-      // handle applied rules first
       if (ruleState === AclStatus.Applied) {
         return (
           <TableCell>
@@ -138,7 +137,6 @@ export const RulesTable = ({
           </TableCell>
         );
       } else {
-        // handle remaining pending states
         return (
           <TableCell>
             <Badge variant={BadgeVariant.Warning} text={ruleState} />
@@ -398,7 +396,7 @@ export const RulesTable = ({
     data,
     columns,
     state: tableState,
-    search: enableSearch === true,
+    search: enableSearch,
     searchFn: searchRule,
     rowSelection: true,
     getRowId: (row) => String(row.id),

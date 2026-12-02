@@ -7,7 +7,6 @@ import { getRow, getTable, openRowMenu } from '../table';
 import { waitForBase } from '../waitForBase';
 import { loginBasic } from './login';
 
-// create user via default admin on separate context
 export const createUser = async (
   browser: Browser,
   user: User,

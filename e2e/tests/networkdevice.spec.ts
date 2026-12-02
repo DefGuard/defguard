@@ -134,10 +134,10 @@ test.describe('Network devices', () => {
 
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.network_devices);
-    const deviceRow = page.locator('.virtual-row').filter({ hasText: 'psk-provided' });
+    const deviceRow = getRow(getTable(page, 'network-devices-table'), 'psk-provided');
     const modal = page.locator('#edit-network-device-modal');
     const openEditModal = async () => {
-      await deviceRow.locator('.icon-button').click();
+      await openRowMenu(deviceRow);
       await page.getByTestId('edit-network-device').click();
       await expect(modal.getByTestId('field-preshared_key')).toBeVisible();
     };

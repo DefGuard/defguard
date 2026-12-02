@@ -1018,7 +1018,7 @@ export const UsersTable = () => {
       bodyProps={{
         renderExpandedRow: renderExpanded,
         expandedHeaders: expandedHeader,
-        hasNextPage: usersData
+        hasNextPage: isPresent(usersData)
           ? usersData.pages[usersData.pages.length - 1]?.pagination.next_page !== null
           : false,
         loadingNextPage: isFetchingNextPage,

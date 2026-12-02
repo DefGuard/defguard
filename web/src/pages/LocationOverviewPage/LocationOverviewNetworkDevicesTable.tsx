@@ -10,6 +10,7 @@ import { useTableState } from '../../shared/components/table/hooks/useTableState
 import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
+import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { ConnectionDurationCell } from './components/ConnectionDurationCell';
 import { DeviceTrafficChartCell } from './components/DeviceTrafficChartCell/DeviceTrafficChartCell';
 
@@ -130,7 +131,7 @@ export const LocationOverviewNetworkDevicesTable = () => {
         onNextPage: () => {
           fetchNextPage();
         },
-        hasNextPage: pagination?.next_page !== null,
+        hasNextPage: isPresent(pagination) && pagination.next_page !== null,
       }}
     />
   );

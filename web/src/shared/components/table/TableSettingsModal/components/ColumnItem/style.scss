@@ -31,6 +31,7 @@
 
   & > .drag-button {
     display: flex;
+    flex-flow: row;
     align-items: center;
     justify-content: center;
     flex: none;
@@ -38,7 +39,7 @@
     height: 20px;
     margin: 0;
     padding: 0;
-    border: 0;
+    border: none;
     background: none;
     cursor: grab;
 
@@ -60,12 +61,12 @@
     min-width: 0;
     margin: 0;
     padding: 0;
-    border: 0;
+    border: none;
     background: none;
     cursor: pointer;
     text-align: left;
 
-    &[aria-disabled='true'] {
+    &.disabled {
       cursor: not-allowed;
     }
 

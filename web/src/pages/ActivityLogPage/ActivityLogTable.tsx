@@ -88,9 +88,10 @@ export const ActivityLogTable = ({
           cell: (info) => {
             const event = info.getValue();
             const label = getActivityLogEventLabel(event);
+            const withDetails = hasLogDetails(event);
             return (
               <TableCell>
-                {hasLogDetails(event) ? (
+                {withDetails && (
                   <button
                     type="button"
                     className="activity-log-details-link"
@@ -100,9 +101,8 @@ export const ActivityLogTable = ({
                   >
                     {label}
                   </button>
-                ) : (
-                  <span>{label}</span>
                 )}
+                {!withDetails && <span>{label}</span>}
               </TableCell>
             );
           },

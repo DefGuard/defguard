@@ -27,10 +27,8 @@ const logDetailsDateFormat = 'DD/MM/YYYY HH:mm';
 
 const columnHelper = createDgColumnHelper<LogDetailsChange>();
 
-/**
- * The changed settings live in the event metadata, which only the details endpoint
- * returns, so this is the one part of the drawer that waits on a request.
- */
+// changed settings live in event metadata, which only the details endpoint returns,
+// so this is the only part of the drawer that suspends
 const LogDetailsChanges = ({ eventId }: { eventId: number }) => {
   const [showUnchanged, setShowUnchanged] = useState(false);
   const { data: event } = useSuspenseQuery(getActivityLogEventQueryOptions(eventId));

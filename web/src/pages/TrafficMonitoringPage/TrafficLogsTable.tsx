@@ -73,7 +73,6 @@ const toSelectionOptions = (
     searchFields: isPresent(context) ? [name, context] : [name],
   })) ?? [];
 
-/** Shows `value`, or the muted `fallback` when it is missing. */
 const TextCell = ({
   value,
   fallback = '—',

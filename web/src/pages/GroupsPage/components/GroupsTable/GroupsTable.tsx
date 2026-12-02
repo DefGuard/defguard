@@ -72,15 +72,15 @@ export const GroupsTable = ({
         columnHelper.accessor('is_admin', {
           size: 108,
           header: m.groups_col_type(),
-          cell: (info) => (
-            <TableCell>
-              {info.getValue() ? (
-                <Badge variant="success" text={m.groups_type_admin()} />
-              ) : (
-                <Badge text={m.groups_type_user()} />
-              )}
-            </TableCell>
-          ),
+          cell: (info) => {
+            const isAdmin = info.getValue();
+            return (
+              <TableCell>
+                {isAdmin && <Badge variant="success" text={m.groups_type_admin()} />}
+                {!isAdmin && <Badge text={m.groups_type_user()} />}
+              </TableCell>
+            );
+          },
         }),
         columnHelper.display({
           id: 'traffic_policy',
@@ -133,7 +133,7 @@ export const GroupsTable = ({
                 onClick: () => {
                   openModal(ModalName.CreateEditGroup, {
                     reservedNames,
-                    users: users,
+                    users,
                     groupInfo: rowData,
                   });
                 },

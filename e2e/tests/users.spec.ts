@@ -80,7 +80,7 @@ test.describe('Test users bulk actions', () => {
     await expect(firstUser).toContainText('Disabled');
     await expect(secondUser).toContainText('Disabled');
 
-    // Row selection persists across bulk actions; re-clicking checkboxes would deselect.
+    // row selection persists across bulk actions, re-clicking checkboxes would deselect
     await page.getByTestId('users-bulk-actions').click();
     await page.getByTestId('users-bulk-enable').click();
     await page

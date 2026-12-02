@@ -53,7 +53,7 @@ export const AliasTable = ({
   license,
   primaryAction,
   enableSearch = false,
-  disableBlockedModal,
+  disableBlockedModal = false,
 }: Props) => {
   const navigate = useNavigate();
 

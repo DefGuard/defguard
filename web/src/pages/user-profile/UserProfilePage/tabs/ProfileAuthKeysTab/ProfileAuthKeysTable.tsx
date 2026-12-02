@@ -35,7 +35,6 @@ type RowData = {
 
 // provisioning a yubikey makes 2 keys but we want to show this keys as one
 const mapData = (data: AuthKey[]): RowData[] => {
-  // single keys first
   const res: RowData[] = data
     .filter((key) => !isPresent(key.yubikey_id))
     .map(
@@ -46,7 +45,6 @@ const mapData = (data: AuthKey[]): RowData[] => {
         key_type: key.key_type,
       }),
     );
-  // group and merge yubi keys
   const yubiKeys = data.filter((key) => isPresent(key.yubikey_id));
   const yubiGrouped = groupBy(yubiKeys, 'yubikey_id');
   const groupedKeys = Object.keys(yubiGrouped);

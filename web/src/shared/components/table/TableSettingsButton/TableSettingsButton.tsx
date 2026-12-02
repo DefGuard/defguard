@@ -29,7 +29,7 @@ export const TableSettingsButton = ({
         disabled={disabled}
         onClick={onClick}
       />
-      {indicator && <span className="indicator" />}
+      {indicator && <span className="indicator"></span>}
     </div>
   );
 };

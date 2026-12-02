@@ -287,7 +287,7 @@ export const LocationsTable = () => {
                       icon: 'network-settings',
                       text: m.location_action_gateway_setup(),
                       onClick: async () => {
-                        // allow 1 gateway per location if below business tier
+                        // more than 1 gateway per location requires the enterprise HA feature
                         const action = () => {
                           useGatewayWizardStore.getState().start({ network_id: row.id });
                           navigate({
