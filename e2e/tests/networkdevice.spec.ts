@@ -10,6 +10,7 @@ import {
   startNetworkDeviceEnrollment,
 } from '../utils/controllers/vpn/createNetworkDevice';
 import { dockerRestart } from '../utils/docker';
+import { expectEmptyState, getRow, getRows, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const testKeys = {
@@ -56,12 +57,12 @@ test.describe('Network devices', () => {
     });
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.network_devices);
-    const deviceRow = page.locator('.virtual-row').filter({ hasText: deviceName });
+    const deviceRow = getRow(getTable(page, 'network-devices-table'), deviceName);
     await expect(deviceRow).toContainText('Awaiting Setup');
     await expect(deviceRow).toContainText(deviceName);
     await expect(deviceRow).toContainText(testNetwork.name);
     await expect(deviceRow).toContainText(defaultUserAdmin.username);
-    await deviceRow.locator('.icon-button').click();
+    await openRowMenu(deviceRow);
     await page.getByTestId('generate-auth-token').click();
     const command = await page.getByTestId('copy-field').locator('p').textContent();
     await page.getByTestId('close').click();
@@ -133,10 +134,10 @@ test.describe('Network devices', () => {
 
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.network_devices);
-    const deviceRow = page.locator('.virtual-row').filter({ hasText: 'psk-provided' });
+    const deviceRow = getRow(getTable(page, 'network-devices-table'), 'psk-provided');
     const modal = page.locator('#edit-network-device-modal');
     const openEditModal = async () => {
-      await deviceRow.locator('.icon-button').click();
+      await openRowMenu(deviceRow);
       await page.getByTestId('edit-network-device').click();
       await expect(modal.getByTestId('field-preshared_key')).toBeVisible();
     };
@@ -199,7 +200,7 @@ test.describe('Network devices', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.network_devices);
 
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'network-devices-table'));
     await expect(rows).toHaveCount(devices.length);
     for (const device of devices) {
       const row = rows.filter({ hasText: device.name });
@@ -218,8 +219,8 @@ test.describe('Network devices', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.network_devices);
 
-    const row = page.locator('.virtual-row').filter({ hasText: device.name });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'network-devices-table'), device.name);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     const modal = page.locator('#edit-network-device-modal');
     await modal.waitFor({ state: 'visible' });
@@ -234,7 +235,7 @@ test.describe('Network devices', () => {
     await modal.waitFor({ state: 'hidden' });
 
     await page.reload();
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'network-devices-table'));
     await expect(rows).toHaveCount(1);
     await expect(rows.filter({ hasText: updated.name })).toContainText(
       updated.description,
@@ -249,14 +250,14 @@ test.describe('Network devices', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.network_devices);
 
-    const row = page.locator('.virtual-row').filter({ hasText: device.name });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'network-devices-table'), device.name);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Delete', { exact: true }).click();
     await page.locator('button[data-variant="critical"]').click();
 
-    await expect(page.getByText("You don't have any network devices.")).toBeVisible();
+    await expectEmptyState(getTable(page, 'network-devices-table'), 'no-data');
     await page.reload();
-    await expect(page.getByText("You don't have any network devices.")).toBeVisible();
-    await expect(page.locator('.virtual-row')).toHaveCount(0);
+    await expectEmptyState(getTable(page, 'network-devices-table'), 'no-data');
+    await expect(getRows(getTable(page, 'network-devices-table'))).toHaveCount(0);
   });
 });

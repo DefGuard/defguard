@@ -1,0 +1,40 @@
+.table-empty-state {
+  display: flex;
+  flex-flow: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 auto;
+  padding-block: var(--spacing-4xl);
+  box-sizing: border-box;
+  user-select: none;
+
+  & > .title {
+    font: var(--t-body-primary-500);
+    color: var(--fg-muted);
+    text-align: center;
+  }
+
+  & > .subtitle {
+    font: var(--t-body-sm-400);
+    color: var(--fg-muted);
+    text-align: center;
+  }
+
+  & > .actions {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-sm) var(--spacing-xl);
+
+    & > .action {
+      margin: 0;
+      padding: 0;
+      border: none;
+      background: none;
+      font: var(--t-body-sm-400);
+      color: var(--fg-action);
+      cursor: pointer;
+    }
+  }
+}

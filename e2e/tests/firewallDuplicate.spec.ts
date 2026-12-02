@@ -12,17 +12,10 @@ import {
   apiModifyAlias,
   apiModifyDestination,
 } from '../utils/api/firewall';
-import {
-  aliasColumns,
-  destinationColumns,
-  openPendingRule,
-  openRuleEdit,
-  ruleCell,
-  tableCell,
-  tableRow,
-} from '../utils/controllers/firewallRules';
+import { openPendingRule, openRuleEdit } from '../utils/controllers/firewallRules';
 import { loginBasic } from '../utils/controllers/login';
 import { dockerRestart } from '../utils/docker';
+import { getCell, getRow, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const fieldChips = (page: Page, field: string) =>
@@ -46,11 +39,7 @@ test.describe('Firewall duplicate', () => {
     await apiCreateAlias(page, ALIAS_NAME);
 
     await page.goto(routes.base + routes.firewall.aliases);
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: ALIAS_NAME })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page), ALIAS_NAME));
     await page.getByTestId('alias-row-duplicate').click();
 
     await page.waitForURL(routes.base + routes.firewall.addAlias + '**');
@@ -62,12 +51,12 @@ test.describe('Firewall duplicate', () => {
     await page.waitForURL(routes.base + routes.firewall.aliases + '**');
 
     await page.reload();
-    const copyRow = tableRow(page, ALIAS_COPY_NAME);
-    await expect(tableCell(copyRow, aliasColumns, 'IPv4/IPv6 CIDR ranges')).toHaveText(
-      '10.10.0.0/24',
-    );
-    await expect(tableCell(copyRow, aliasColumns, 'Ports')).toHaveText('443');
-    await expect(tableCell(copyRow, aliasColumns, 'Protocols')).toHaveText('TCP');
+    const copyRow = getRow(getTable(page), ALIAS_COPY_NAME);
+    await expect(
+      await getCell(getTable(page), copyRow, 'IPv4/IPv6 CIDR ranges'),
+    ).toHaveText('10.10.0.0/24');
+    await expect(await getCell(getTable(page), copyRow, 'Ports')).toHaveText('443');
+    await expect(await getCell(getTable(page), copyRow, 'Protocols')).toHaveText('TCP');
 
     const aliases = await apiGetAliases(page);
     expect(aliases.map((alias) => alias.name).sort()).toEqual([
@@ -92,11 +81,7 @@ test.describe('Firewall duplicate', () => {
     await apiCreateAlias(page, ALIAS_NAME);
 
     await page.goto(routes.base + routes.firewall.aliases);
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: ALIAS_NAME })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page), ALIAS_NAME));
     await page.getByTestId('alias-row-duplicate').click();
     await page.waitForURL(routes.base + routes.firewall.addAlias + '**');
     await expect(page.getByTestId('field-name')).toHaveValue(ALIAS_COPY_NAME);
@@ -121,11 +106,7 @@ test.describe('Firewall duplicate', () => {
 
     await page.goto(routes.base + routes.firewall.aliases);
     await page.getByTestId('aliases-tab-pending').click();
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: ALIAS_EDITED_NAME })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page), ALIAS_EDITED_NAME));
     await expect(page.getByTestId('alias-row-deploy')).toBeVisible();
     await expect(page.getByTestId('alias-row-duplicate')).toHaveCount(0);
   });
@@ -139,11 +120,7 @@ test.describe('Firewall duplicate', () => {
     await apiCreateDestination(page, DESTINATION_NAME);
 
     await page.goto(routes.base + routes.firewall.destinations);
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: DESTINATION_NAME })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page), DESTINATION_NAME));
     await page.getByTestId('destination-row-duplicate').click();
 
     await page.waitForURL(routes.base + routes.firewall.addDestination + '**');
@@ -155,12 +132,12 @@ test.describe('Firewall duplicate', () => {
     await page.waitForURL(routes.base + routes.firewall.destinations + '**');
 
     await page.reload();
-    const copyRow = tableRow(page, DESTINATION_COPY_NAME);
+    const copyRow = getRow(getTable(page), DESTINATION_COPY_NAME);
     await expect(
-      tableCell(copyRow, destinationColumns, 'IPv4/IPv6 CIDR ranges or addresses'),
+      await getCell(getTable(page), copyRow, 'IPv4/IPv6 CIDR ranges or addresses'),
     ).toHaveText('10.20.0.0/24');
-    await expect(tableCell(copyRow, destinationColumns, 'Ports')).toHaveText('443');
-    await expect(tableCell(copyRow, destinationColumns, 'Protocols')).toHaveText('TCP');
+    await expect(await getCell(getTable(page), copyRow, 'Ports')).toHaveText('443');
+    await expect(await getCell(getTable(page), copyRow, 'Protocols')).toHaveText('TCP');
 
     const destinations = await apiGetDestinations(page);
     expect(destinations.map((destination) => destination.name).sort()).toEqual([
@@ -194,11 +171,7 @@ test.describe('Firewall duplicate', () => {
     await apiCreateDestination(page, DESTINATION_NAME);
 
     await page.goto(routes.base + routes.firewall.destinations);
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: DESTINATION_NAME })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page), DESTINATION_NAME));
     await page.getByTestId('destination-row-duplicate').click();
     await page.waitForURL(routes.base + routes.firewall.addDestination + '**');
     await expect(page.getByTestId('field-name')).toHaveValue(DESTINATION_COPY_NAME);
@@ -223,11 +196,7 @@ test.describe('Firewall duplicate', () => {
 
     await page.goto(routes.base + routes.firewall.destinations);
     await page.getByTestId('destinations-tab-pending').click();
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: DESTINATION_EDITED_NAME })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page), DESTINATION_EDITED_NAME));
     await expect(page.getByTestId('destination-row-deploy')).toBeVisible();
     await expect(page.getByTestId('destination-row-duplicate')).toHaveCount(0);
   });
@@ -249,11 +218,7 @@ test.describe('Firewall duplicate', () => {
     await apiApplyRules(page, [id]);
 
     await page.goto(routes.base + routes.firewall.rules);
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: RULE_NAME })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page), RULE_NAME));
     await page.getByTestId('rule-row-duplicate').click();
 
     await page.waitForURL(routes.base + routes.firewall.addRule + '**');
@@ -265,10 +230,10 @@ test.describe('Firewall duplicate', () => {
     await page.waitForURL(routes.base + routes.firewall.rules + '**');
 
     const copyRow = await openPendingRule(page, RULE_COPY_NAME);
-    await expect(ruleCell(copyRow, 'Status')).toHaveText('New');
-    await expect(ruleCell(copyRow, 'Manually configured destination')).toHaveText(
-      '10.30.0.0/24',
-    );
+    await expect(await getCell(getTable(page), copyRow, 'Status')).toHaveText('New');
+    await expect(
+      await getCell(getTable(page), copyRow, 'Manually configured destination'),
+    ).toHaveText('10.30.0.0/24');
     await openRuleEdit(page, RULE_COPY_NAME);
     await expect(page.getByTestId('field-ports')).toHaveValue('80');
     await expect(page.getByTestId('field-protocols-6')).toHaveAttribute(
@@ -301,11 +266,7 @@ test.describe('Firewall duplicate', () => {
     await apiApplyRules(page, [id]);
 
     await page.goto(routes.base + routes.firewall.rules);
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: RULE_NAME })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page), RULE_NAME));
     await page.getByTestId('rule-row-duplicate').click();
     await page.waitForURL(routes.base + routes.firewall.addRule + '**');
     await expect(page.getByTestId('field-name')).toHaveValue(RULE_COPY_NAME);
@@ -328,11 +289,7 @@ test.describe('Firewall duplicate', () => {
 
     await page.goto(routes.base + routes.firewall.rules);
     await page.getByTestId('rules-tab-pending').click();
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: RULE_NAME })
-      .locator('.icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page), RULE_NAME));
     await expect(page.locator('.menu')).toBeVisible();
     await expect(page.getByTestId('rule-row-duplicate')).toHaveCount(0);
   });

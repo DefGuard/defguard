@@ -1,8 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { m } from '../../paraglide/messages';
 import { Page } from '../../shared/components/Page/Page';
-import { SizedBox } from '../../shared/defguard-ui/components/SizedBox/SizedBox';
-import { ThemeSpacing } from '../../shared/defguard-ui/types';
 import { TablePageLayout } from '../../shared/layout/TablePageLayout/TablePageLayout';
 import {
   getEnterpriseSettingsQueryOptions,
@@ -28,7 +26,6 @@ export const GroupsPage = () => {
   return (
     <>
       <Page id="groups-page" title={m.groups_title()}>
-        <SizedBox height={ThemeSpacing.Xl3} />
         <TablePageLayout>
           <GroupsTable
             groups={groups}

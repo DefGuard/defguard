@@ -8,7 +8,9 @@
     padding-top: var(--spacing-md);
   }
 
-  .table {
+  .table-layout {
     grid-column: 1 / 13;
+    padding-top: var(--spacing-3xl);
+    box-sizing: border-box;
   }
 }

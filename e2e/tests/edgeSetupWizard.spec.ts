@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { defaultUserAdmin, routes } from '../config';
 import { loginBasic } from '../utils/controllers/login';
 import { dockerRestart } from '../utils/docker';
+import { getRow, getTable } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const EXISTING_EDGE_NAME = 'edge-test';
@@ -23,9 +24,7 @@ test.describe('Edge setup wizard', () => {
     await waitForBase(page);
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.edges);
-    await expect(
-      page.locator('.virtual-row').filter({ hasText: EXISTING_EDGE_NAME }),
-    ).toBeVisible();
+    await expect(getRow(getTable(page, 'edges-table'), EXISTING_EDGE_NAME)).toBeVisible();
 
     await page.getByTestId('add-edge').click();
     await page.getByRole('button', { name: 'Configure Edge component' }).click();

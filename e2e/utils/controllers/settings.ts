@@ -1,6 +1,7 @@
 import { Browser, expect, Page } from '@playwright/test';
 
 import { defaultUserAdmin, routes } from '../../config';
+import { getRow, getTable } from '../table';
 import { waitForBase } from '../waitForBase';
 import { loginBasic } from './login';
 import { logout } from './logout';
@@ -47,7 +48,7 @@ export const addLogStream = async (browser: Browser, stream: LogStream) => {
   await page.getByTestId('field-url').fill(stream.url);
   await page.getByTestId('add-destination-submit').click();
   await expect(
-    page.locator('.virtual-row').filter({ hasText: stream.name }),
+    getRow(getTable(page, 'activity-log-streams-table'), stream.name),
   ).toBeVisible();
   await context.close();
 };

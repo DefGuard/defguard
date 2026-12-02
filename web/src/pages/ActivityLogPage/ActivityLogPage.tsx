@@ -1,5 +1,4 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import type { ColumnFiltersState, SortingState } from '@tanstack/react-table';
 import { useMemo, useState } from 'react';
 import { m } from '../../paraglide/messages';
 import type {
@@ -9,23 +8,16 @@ import type {
 import api from '../../shared/api/api';
 import type { ActivityLogEvent, ActivityLogSortKey } from '../../shared/api/types';
 import { Page } from '../../shared/components/Page/Page';
-import type { DateRange } from '../../shared/defguard-ui/components/DateInput/types';
-import { SizedBox } from '../../shared/defguard-ui/components/SizedBox/SizedBox';
-import { ThemeSpacing } from '../../shared/defguard-ui/types';
+import { useTableState } from '../../shared/components/table/hooks/useTableState';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { TablePageLayout } from '../../shared/layout/TablePageLayout/TablePageLayout';
 import { getLocationsQueryOptions } from '../../shared/query';
-import { mapColumnFiltersToApiParams } from '../../shared/utils/columnFilters';
 import { ActivityLogTable } from './ActivityLogTable';
 import { LogDetailsDrawer } from './LogDetailsDrawer/LogDetailsDrawer';
 
 export const ActivityLogPage = () => {
-  const [search, setSearch] = useState('');
-  const [dateRange, setDateRange] = useState<DateRange | null>(null);
-  const [sortingState, setSortingState] = useState<SortingState>([
-    { id: 'timestamp', desc: true },
-  ]);
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const tableState = useTableState({ initialSorting: [{ id: 'timestamp', desc: true }] });
+  const { search, dateRange, sorting, columnFilters, filterParams } = tableState;
   const [selectedRow, setSelectedRow] = useState<ActivityLogEvent | null>(null);
 
   const { data: locations } = useQuery(getLocationsQueryOptions);
@@ -39,19 +31,14 @@ export const ActivityLogPage = () => {
     [locations],
   );
 
-  const filterParams = useMemo(
-    () => mapColumnFiltersToApiParams(columnFilters),
-    [columnFilters],
-  );
-
   const eventFilter = filterParams.event as ActivityLogEventTypeValue[] | undefined;
   const moduleFilter = filterParams.module as ActivityLogModuleValue[] | undefined;
   const locationFilter = filterParams.location as string[] | undefined;
 
-  const activeSorting = sortingState[0];
+  const activeSorting = sorting[0];
 
   const { data, fetchNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: ['activity-log', { search, dateRange, sortingState, columnFilters }],
+    queryKey: ['activity-log', { search, dateRange, sorting, columnFilters }],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       api.getActivityLog({
@@ -86,28 +73,19 @@ export const ActivityLogPage = () => {
 
   return (
     <Page id="activity-log-page" title={m.cmp_nav_item_activity_log()}>
-      <SizedBox height={ThemeSpacing.Xl3} />
       <TablePageLayout>
-        {isPresent(flatData) && isPresent(pagination) && (
-          <ActivityLogTable
-            data={flatData}
-            loadingNextPage={isFetchingNextPage}
-            onNextPage={() => {
-              fetchNextPage();
-            }}
-            hasNextPage={pagination.next_page !== null}
-            search={search}
-            onSearchChange={setSearch}
-            sortingState={sortingState}
-            onSortingChange={setSortingState}
-            columnFilters={columnFilters}
-            onColumnFiltersChange={setColumnFilters}
-            locationFilterOptions={locationFilterOptions}
-            dateRange={dateRange}
-            onDateRangeChange={setDateRange}
-            onRowClick={setSelectedRow}
-          />
-        )}
+        <ActivityLogTable
+          data={flatData ?? []}
+          loading={!isPresent(flatData)}
+          loadingNextPage={isFetchingNextPage}
+          onNextPage={() => {
+            fetchNextPage();
+          }}
+          hasNextPage={isPresent(pagination) && pagination.next_page !== null}
+          tableState={tableState}
+          locationFilterOptions={locationFilterOptions}
+          onRowClick={setSelectedRow}
+        />
       </TablePageLayout>
       <LogDetailsDrawer
         selectedRow={selectedRow}

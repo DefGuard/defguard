@@ -11,8 +11,6 @@
   "users_bulk_store_enrollment_token_ldap": "Store enrollment token in LDAP",
   "users_bulk_disable": "Disable",
   "users_bulk_delete": "Delete",
-  "users_empty_title": "No users here yet.",
-  "users_empty_subtitle": "Add users by clicking the button below.",
   "users_col_name": "User name",
   "users_col_login": "Login",
   "users_col_phone": "Phone",

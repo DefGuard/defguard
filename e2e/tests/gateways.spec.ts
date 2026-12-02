@@ -6,6 +6,14 @@ import { loginBasic } from '../utils/controllers/login';
 import { adoptGateway } from '../utils/controllers/vpn/adoptGateway';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart, dockerRestartGateway } from '../utils/docker';
+import {
+  expectEmptyState,
+  getCell,
+  getRow,
+  getRows,
+  getTable,
+  openRowMenu,
+} from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const GATEWAY_NAME = 'test-gateway';
@@ -31,14 +39,17 @@ test.describe('Gateways', () => {
     await page.goto(routes.base + routes.locations);
     await page.locator('.tab', { hasText: 'Gateways' }).click();
 
-    const rows = page.locator('.virtual-row');
+    const table = getTable(page, 'gateways-table');
+    const rows = getRows(table);
     await expect(rows).toHaveCount(1);
-    const cells = rows.first().locator('.table-cell');
-    await expect(cells.nth(0)).toHaveText(GATEWAY_NAME);
-    await expect(cells.nth(1)).toContainText('Connected');
-    await expect(cells.nth(2)).toHaveText('gateway');
-    await expect(cells.nth(3)).toHaveText('50066');
-    await expect(cells.nth(7)).toHaveText(testNetwork.name);
+    const row = rows.first();
+    await expect(await getCell(table, row, 'Name')).toHaveText(GATEWAY_NAME);
+    await expect(await getCell(table, row, 'Status')).toContainText('Connected');
+    await expect(await getCell(table, row, 'Address')).toHaveText('gateway');
+    await expect(await getCell(table, row, 'gRPC port')).toHaveText('50066');
+    await expect(await getCell(table, row, 'Used in location')).toHaveText(
+      testNetwork.name,
+    );
   });
 
   test('Edit gateway name', async ({ page }) => {
@@ -48,8 +59,8 @@ test.describe('Gateways', () => {
     await page.goto(routes.base + routes.locations);
     await page.locator('.tab', { hasText: 'Gateways' }).click();
 
-    const row = page.locator('.virtual-row').filter({ hasText: GATEWAY_NAME });
-    await row.locator('.edit-cell .icon-button').click();
+    const row = getRow(getTable(page, 'gateways-table'), GATEWAY_NAME);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     await page.waitForURL('**/edit');
     await page.getByTestId('field-name').fill(newName);
@@ -58,7 +69,7 @@ test.describe('Gateways', () => {
 
     await page.goto(routes.base + routes.locations);
     await page.locator('.tab', { hasText: 'Gateways' }).click();
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'gateways-table'));
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText(newName);
     await expect(rows.first()).toContainText(testNetwork.name);
@@ -71,15 +82,15 @@ test.describe('Gateways', () => {
     const gatewaysTab = page.locator('.tab', { hasText: 'Gateways' });
     await gatewaysTab.click();
 
-    const row = page.locator('.virtual-row').filter({ hasText: GATEWAY_NAME });
-    await row.locator('.edit-cell .icon-button').click();
+    const row = getRow(getTable(page, 'gateways-table'), GATEWAY_NAME);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Disable', { exact: true }).click();
     await expect(row).toContainText('Disabled');
     await page.reload();
     await gatewaysTab.click();
     await expect(row).toContainText('Disabled');
 
-    await row.locator('.edit-cell .icon-button').click();
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Enable', { exact: true }).click();
     await expect(row).not.toContainText('Disabled');
     await expect(async () => {
@@ -96,17 +107,17 @@ test.describe('Gateways', () => {
     const gatewaysTab = page.locator('.tab', { hasText: 'Gateways' });
     await gatewaysTab.click();
 
-    const row = page.locator('.virtual-row').filter({ hasText: GATEWAY_NAME });
-    await row.locator('.edit-cell .icon-button').click();
+    const row = getRow(getTable(page, 'gateways-table'), GATEWAY_NAME);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Delete', { exact: true }).click();
     const modal = page.locator('#action-modal');
     await expect(modal).toContainText(GATEWAY_NAME);
     await expect(modal).toContainText(testNetwork.name);
     await page.getByTestId('confirm-action-submit').click();
 
-    await expect(page.getByText('No gateways found')).toBeVisible();
+    await expectEmptyState(getTable(page, 'gateways-table'), 'no-data');
     await page.reload();
     await gatewaysTab.click();
-    await expect(page.getByText('No gateways found')).toBeVisible();
+    await expectEmptyState(getTable(page, 'gateways-table'), 'no-data');
   });
 });

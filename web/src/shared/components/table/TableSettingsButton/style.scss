@@ -1,0 +1,20 @@
+.table-settings-button {
+  position: relative;
+  display: inline-flex;
+  flex-flow: row;
+  align-items: center;
+  justify-content: center;
+
+  & > .indicator {
+    position: absolute;
+    top: calc(-1 * var(--spacing-xs));
+    right: calc(-1 * var(--spacing-xs));
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border: var(--border-2) solid var(--bg-white);
+    border-radius: var(--radius-full);
+    background-color: var(--fg-critical);
+    pointer-events: none;
+  }
+}

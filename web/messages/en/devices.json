@@ -21,8 +21,6 @@
   "devices_attestation_unrecognized": "Unrecognized",
   "devices_attestation_attested_manually": "Attested manually",
   "devices_attestation_failed": "Failed",
-  "devices_empty_title": "You don't have any user devices.",
-  "devices_empty_subtitle": "User devices appear here once users add them.",
   "devices_bulk_actions": "Bulk actions",
   "devices_action_verify": "Mark as verified",
   "devices_verify_success": "Device(s) marked as verified",

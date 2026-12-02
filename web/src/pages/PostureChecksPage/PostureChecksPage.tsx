@@ -5,17 +5,15 @@ import {
   useSuspenseQuery,
 } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import type { ColumnFiltersState } from '@tanstack/react-table';
 import { Suspense, useCallback, useMemo, useState } from 'react';
 import { m } from '../../paraglide/messages';
 import api from '../../shared/api/api';
 import { LicenseFeature } from '../../shared/api/types';
 import { Page } from '../../shared/components/Page/Page';
 import { TableSkeleton } from '../../shared/components/skeleton/TableSkeleton/TableSkeleton';
+import { useTableState } from '../../shared/components/table/hooks/useTableState';
+import type { TableColumnFiltersState } from '../../shared/components/table/types';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
-import { SizedBox } from '../../shared/defguard-ui/components/SizedBox/SizedBox';
-import { ThemeSpacing } from '../../shared/defguard-ui/types';
 import { TablePageLayout } from '../../shared/layout/TablePageLayout/TablePageLayout';
 import {
   getDevicePostureVersionMetadataQueryOptions,
@@ -27,14 +25,13 @@ import { PostureCheckDrawer } from './PostureCheckDrawer/PostureCheckDrawer';
 import { PostureChecksTable } from './PostureChecksTable';
 import {
   getPostureCheckColumnFilterOptions,
-  getPostureCheckTableFilterMessages,
   mapApiDevicePostureToRow,
   mapPostureCheckFilterValueToRequestValue,
   type PostureCheckRow,
 } from './postureChecks';
 import { getPostureCheckVersionValues } from './types';
 
-const mapColumnFiltersToRequest = (columnFilters: ColumnFiltersState) => {
+const mapColumnFiltersToRequest = (columnFilters: TableColumnFiltersState) => {
   const result: Record<string, string[]> = {};
 
   for (const filter of columnFilters) {
@@ -64,7 +61,8 @@ const PostureChecksContent = () => {
     ...getDevicePostureVersionMetadataQueryOptions,
     enabled: shouldFetchPostureChecksEnterpriseData(canUseEnterprise),
   });
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const tableState = useTableState();
+  const { columnFilters } = tableState;
   const [selectedRow, setSelectedRow] = useState<PostureCheckRow | null>(null);
   const queryClient = useQueryClient();
   const handleDrawerClose = useCallback(() => {
@@ -93,7 +91,6 @@ const PostureChecksContent = () => {
     () => mapColumnFiltersToRequest(columnFilters),
     [columnFilters],
   );
-  const filterMessages = useMemo(() => getPostureCheckTableFilterMessages(), []);
 
   const { data, fetchNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery({
     queryKey: ['device-posture', requestFilters],
@@ -164,31 +161,18 @@ const PostureChecksContent = () => {
 
   return (
     <>
-      <TablePageLayout>
-        {postureChecks.length > 0 || columnFilters.length > 0 ? (
-          <PostureChecksTable
-            addButtonProps={addButtonProps}
-            columnFilterOptions={columnFilterOptions}
-            columnFilters={columnFilters}
-            filterMessages={filterMessages}
-            hasNextPage={pagination?.next_page !== null}
-            loadingNextPage={isFetchingNextPage}
-            onColumnFiltersChange={setColumnFilters}
-            onNextPage={() => {
-              fetchNextPage();
-            }}
-            onRowClick={handleRowClick}
-            postureChecks={postureChecks}
-          />
-        ) : (
-          <EmptyStateFlexible
-            icon="posture-checks"
-            title={m.posture_checks_empty_title()}
-            subtitle={m.posture_checks_empty_subtitle()}
-            primaryAction={addButtonProps}
-          />
-        )}
-      </TablePageLayout>
+      <PostureChecksTable
+        addButtonProps={addButtonProps}
+        columnFilterOptions={columnFilterOptions}
+        hasNextPage={pagination?.next_page !== null}
+        loadingNextPage={isFetchingNextPage}
+        onNextPage={() => {
+          fetchNextPage();
+        }}
+        onRowClick={handleRowClick}
+        postureChecks={postureChecks}
+        tableState={tableState}
+      />
       <PostureCheckDrawer selectedRow={selectedRow} onClose={handleDrawerClose} />
     </>
   );
@@ -197,10 +181,11 @@ const PostureChecksContent = () => {
 export const PostureChecksPage = () => {
   return (
     <Page id="posture-checks-page" title={m.cmp_nav_item_posture_checks()}>
-      <SizedBox height={ThemeSpacing.Xl3} />
-      <Suspense fallback={<TableSkeleton />}>
-        <PostureChecksContent />
-      </Suspense>
+      <TablePageLayout>
+        <Suspense fallback={<TableSkeleton />}>
+          <PostureChecksContent />
+        </Suspense>
+      </TablePageLayout>
     </Page>
   );
 };

@@ -1,10 +1,5 @@
 import './LogDetailsDrawer.scss';
 import { useSuspenseQuery } from '@tanstack/react-query';
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
 import { Suspense, useMemo, useState } from 'react';
 import { m } from '../../../paraglide/messages';
 import { getActivityLogEventLabel } from '../../../shared/api/activity-log-types';
@@ -14,7 +9,9 @@ import { Divider } from '../../../shared/defguard-ui/components/Divider/Divider'
 import { DrawerModal } from '../../../shared/defguard-ui/components/DrawerModal/DrawerModal';
 import { LoaderSpinner } from '../../../shared/defguard-ui/components/LoaderSpinner/LoaderSpinner';
 import { Toggle } from '../../../shared/defguard-ui/components/Toggle/Toggle';
+import { useDgTable } from '../../../shared/defguard-ui/components/table/hooks/useDgTable';
 import { TableBody } from '../../../shared/defguard-ui/components/table/TableBody/TableBody';
+import { createDgColumnHelper } from '../../../shared/defguard-ui/components/table/tableFeatures';
 import { renderTableCellValue } from '../../../shared/defguard-ui/components/table/utils/renderTableCellValue';
 import { isPresent } from '../../../shared/defguard-ui/utils/isPresent';
 import { getActivityLogEventQueryOptions } from '../../../shared/query';
@@ -28,12 +25,10 @@ import {
 
 const logDetailsDateFormat = 'DD/MM/YYYY HH:mm';
 
-const columnHelper = createColumnHelper<LogDetailsChange>();
+const columnHelper = createDgColumnHelper<LogDetailsChange>();
 
-/**
- * The changed settings live in the event metadata, which only the details endpoint
- * returns, so this is the one part of the drawer that waits on a request.
- */
+// changed settings live in event metadata, which only the details endpoint returns,
+// so this is the only part of the drawer that suspends
 const LogDetailsChanges = ({ eventId }: { eventId: number }) => {
   const [showUnchanged, setShowUnchanged] = useState(false);
   const { data: event } = useSuspenseQuery(getActivityLogEventQueryOptions(eventId));
@@ -45,38 +40,35 @@ const LogDetailsChanges = ({ eventId }: { eventId: number }) => {
   );
 
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('label', {
-        header: m.activity_log_details_col_changed(),
-        size: 180,
-        minSize: 120,
-        meta: { flex: true },
-        cell: renderTableCellValue,
-      }),
-      columnHelper.accessor('from', {
-        header: m.activity_log_details_col_from(),
-        size: 240,
-        minSize: 140,
-        meta: { flex: true },
-        cell: renderTableCellValue,
-      }),
-      columnHelper.accessor('to', {
-        header: m.activity_log_details_col_to(),
-        size: 240,
-        minSize: 140,
-        meta: { flex: true },
-        cell: renderTableCellValue,
-      }),
-    ],
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('label', {
+          header: m.activity_log_details_col_changed(),
+          size: 180,
+          meta: { flex: true },
+          cell: renderTableCellValue,
+        }),
+        columnHelper.accessor('from', {
+          header: m.activity_log_details_col_from(),
+          size: 240,
+          meta: { flex: true },
+          cell: renderTableCellValue,
+        }),
+        columnHelper.accessor('to', {
+          header: m.activity_log_details_col_to(),
+          size: 240,
+          meta: { flex: true },
+          cell: renderTableCellValue,
+        }),
+      ]),
     [],
   );
 
-  const table = useReactTable({
+  const table = useDgTable({
     columns,
     data: visibleChanges,
     enableRowSelection: false,
     columnResizeMode: 'onChange',
-    getCoreRowModel: getCoreRowModel(),
     getRowId: (change) => change.field,
   });
 

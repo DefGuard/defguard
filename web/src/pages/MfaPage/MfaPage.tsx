@@ -5,9 +5,6 @@ import { m } from '../../paraglide/messages';
 import { Page } from '../../shared/components/Page/Page';
 import { TableSkeleton } from '../../shared/components/skeleton/TableSkeleton/TableSkeleton';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
-import { SizedBox } from '../../shared/defguard-ui/components/SizedBox/SizedBox';
-import { ThemeSpacing } from '../../shared/defguard-ui/types';
 import { TablePageLayout } from '../../shared/layout/TablePageLayout/TablePageLayout';
 import { getLicenseInfoQueryOptions, getMfaFlowsQueryOptions } from '../../shared/query';
 import { canUseBusinessFeature, licenseActionCheck } from '../../shared/utils/license';
@@ -34,29 +31,17 @@ const MfaPageContent = () => {
     },
   };
 
-  return (
-    <TablePageLayout>
-      {flows.length > 0 ? (
-        <MfaFlowsTable flows={flows} addButtonProps={addMfaFlowButtonProps} />
-      ) : (
-        <EmptyStateFlexible
-          icon="posture-checks"
-          title={m.mfa_flows_empty_title()}
-          subtitle={m.mfa_flows_empty_subtitle()}
-          primaryAction={addMfaFlowButtonProps}
-        />
-      )}
-    </TablePageLayout>
-  );
+  return <MfaFlowsTable flows={flows} addButtonProps={addMfaFlowButtonProps} />;
 };
 
 export const MfaPage = () => {
   return (
     <Page id="mfa-page" title={m.cmp_nav_item_mfa()}>
-      <SizedBox height={ThemeSpacing.Xl3} />
-      <Suspense fallback={<TableSkeleton />}>
-        <MfaPageContent />
-      </Suspense>
+      <TablePageLayout>
+        <Suspense fallback={<TableSkeleton />}>
+          <MfaPageContent />
+        </Suspense>
+      </TablePageLayout>
       <DeletionBlockedModal />
     </Page>
   );

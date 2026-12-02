@@ -7,6 +7,7 @@ import { createGroup } from '../utils/controllers/groups';
 import { loginBasic } from '../utils/controllers/login';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart } from '../utils/docker';
+import { getRow, getTable, openRowMenu, toggleRowSelection } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 test.describe('Test groups', () => {
@@ -60,12 +61,10 @@ test.describe('Test groups', () => {
     await apiCreateUser(page, testUser);
     await apiCreateUser(page, testUser2);
     await page.goto(routes.base + routes.identity.users);
-    const firstUser = page.locator('.virtual-row').filter({ hasText: testUser.username });
-    await firstUser.locator('.checkbox').click();
-    const secondUser = page
-      .locator('.virtual-row')
-      .filter({ hasText: testUser2.username });
-    await secondUser.locator('.checkbox').click();
+    const firstUser = getRow(getTable(page, 'users-table'), testUser.username);
+    await toggleRowSelection(firstUser);
+    const secondUser = getRow(getTable(page, 'users-table'), testUser2.username);
+    await toggleRowSelection(secondUser);
 
     await page.getByTestId('users-bulk-actions').click();
     await page.getByTestId('users-bulk-assign-to-group').click();
@@ -89,8 +88,8 @@ test.describe('Test groups', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.groups);
 
-    const row = page.locator('.virtual-row').filter({ hasText: group });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'groups-table'), group);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     const modal = page.locator('#ce-group-modal');
     await modal.waitFor({ state: 'visible' });
@@ -100,8 +99,8 @@ test.describe('Test groups', () => {
     await modal.waitFor({ state: 'hidden' });
 
     await page.reload();
-    await expect(page.locator('.virtual-row').filter({ hasText: newName })).toBeVisible();
-    await expect(page.locator('.virtual-row').filter({ hasText: group })).toHaveCount(0);
+    await expect(getRow(getTable(page, 'groups-table'), newName)).toBeVisible();
+    await expect(getRow(getTable(page, 'groups-table'), group)).toHaveCount(0);
   });
 
   test('Set group as admin group', async ({ page, browser }) => {
@@ -111,9 +110,9 @@ test.describe('Test groups', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.groups);
 
-    const row = page.locator('.virtual-row').filter({ hasText: group });
+    const row = getRow(getTable(page, 'groups-table'), group);
     await expect(row).toContainText('User');
-    await row.locator('.icon-button').click();
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     const modal = page.locator('#ce-group-modal');
     await modal.waitFor({ state: 'visible' });
@@ -139,8 +138,8 @@ test.describe('Test groups', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.groups);
 
-    const row = page.locator('.virtual-row').filter({ hasText: group });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'groups-table'), group);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     const modal = page.locator('#ce-group-modal');
     await modal.waitFor({ state: 'visible' });
@@ -154,11 +153,11 @@ test.describe('Test groups', () => {
     await modal.waitFor({ state: 'hidden' });
 
     await page.goto(routes.base + routes.identity.users);
-    const userRow = page.locator('.virtual-row').filter({ hasText: testUser.username });
+    const userRow = getRow(getTable(page, 'users-table'), testUser.username);
     await expect(userRow).toContainText(group);
 
     await page.goto(routes.base + routes.identity.groups);
-    await row.locator('.icon-button').click();
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     await modal.waitFor({ state: 'visible' });
     await modal.getByTestId('next').click();
@@ -181,14 +180,14 @@ test.describe('Test groups', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.groups);
 
-    const row = page.locator('.virtual-row').filter({ hasText: group });
-    await row.locator('.icon-button').click();
+    const row = getRow(getTable(page, 'groups-table'), group);
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Delete', { exact: true }).click();
     await page.getByTestId('confirm-action-submit').click();
     await expect(row).toHaveCount(0);
 
     await page.reload();
-    await expect(page.locator('.virtual-row').filter({ hasText: 'admin' })).toBeVisible();
+    await expect(getRow(getTable(page, 'groups-table'), 'admin')).toBeVisible();
     await expect(row).toHaveCount(0);
   });
 
@@ -209,9 +208,9 @@ test.describe('Test groups', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.identity.groups);
 
-    const row = page.locator('.virtual-row').filter({ hasText: group });
+    const row = getRow(getTable(page, 'groups-table'), group);
     await expect(row).toContainText('restricted location');
-    await row.locator('.icon-button').click();
+    await openRowMenu(row);
     await page.locator('.menu').getByText('Delete', { exact: true }).click();
     const modal = page.locator('#action-modal');
     await expect(modal).toContainText('is the only allowed group in location');

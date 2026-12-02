@@ -1,47 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 
 import { routes } from '../../config';
-
-const ruleColumns = [
-  'Select',
-  'Rule name',
-  'Predefined destinations',
-  'Manually configured destination',
-  'Locations',
-  'Last modified',
-  'Modified by',
-  'Status',
-];
-
-export const aliasColumns = [
-  'Select',
-  'Alias name',
-  'IPv4/IPv6 CIDR ranges',
-  'Ports',
-  'Protocols',
-  'Used in rules',
-];
-
-export const destinationColumns = [
-  'Select',
-  'Destination name',
-  'IPv4/IPv6 CIDR ranges or addresses',
-  'Ports',
-  'Protocols',
-  'Used in rules',
-];
-
-export const tableRow = (page: Page, name: string): Locator =>
-  page.locator('.virtual-row').filter({ hasText: name });
-
-export const tableCell = (row: Locator, columns: string[], column: string): Locator => {
-  const index = columns.indexOf(column);
-  if (index === -1) throw new Error(`Unknown column: ${column}`);
-  return row.locator('.table-cell').nth(index);
-};
-
-export const ruleCell = (row: Locator, column: string): Locator =>
-  tableCell(row, ruleColumns, column);
+import { getRow, getTable, openRowMenu } from '../table';
 
 export const formToggle = (page: Page, label: string): Locator =>
   page.locator('.toggle', { hasText: label });
@@ -98,13 +58,13 @@ export const submitRule = async (page: Page) => {
 export const openPendingRule = async (page: Page, name: string): Promise<Locator> => {
   await page.goto(routes.base + routes.firewall.rules);
   await page.getByTestId('rules-tab-pending').click();
-  const row = tableRow(page, name);
+  const row = getRow(getTable(page), name);
   await expect(row).toBeVisible();
   return row;
 };
 
 export const openRuleEdit = async (page: Page, name: string) => {
-  await tableRow(page, name).locator('.icon-button').click();
+  await openRowMenu(getRow(getTable(page), name));
   await page.locator('.menu').getByText('Edit', { exact: true }).click();
   await page.waitForURL('**' + routes.firewall.editRule + '**');
   await expect(page.getByTestId('field-name')).toHaveValue(name);

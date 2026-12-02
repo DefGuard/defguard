@@ -155,8 +155,6 @@
   "network_device_delete_success": "Network device deleted",
   "network_device_delete_failed": "Failed to delete network device",
   "network_device_add_error": "Failed to load network data for adding device",
-  "network_devices_empty_title": "You don't have any network devices.",
-  "network_devices_empty_subtitle": "To add one, click the button below.",
   "network_devices_table_title": "All network devices",
   "network_devices_col_assigned_ips": "Assigned IPs",
   "network_devices_col_added_by": "Added by",
@@ -172,8 +170,6 @@
   "location_edit_service_location_mfa_warning": "Service locations can't use MFA. To enforce MFA, select the \"Regular location\" type.",
   "location_edit_mfa_service_location_warning": "MFA-protected locations can't be set as service locations. Disable MFA to use service location mode. You can read more about service locations in our documentation.",
   "locations_management_title": "Locations management",
-  "locations_empty_title": "No locations found",
-  "locations_empty_subtitle": "Click the button below to add one.",
   "locations_overview_dashboard": "Dashboard",
   "locations_overview_summary_title": "All locations summary",
   "locations_overview_empty_title": "No data.",
@@ -196,9 +192,5 @@
   "location_overview_col_vpn_ip": "VPN IP",
   "location_overview_col_connected": "Connected",
   "location_overview_col_device": "Device",
-  "location_overview_col_traffic": "Traffic",
-  "location_overview_connected_users_empty_title": "No connected users",
-  "location_overview_connected_users_empty_subtitle": "Wait for a user to connect",
-  "location_overview_connected_network_devices_empty_title": "No connected network devices",
-  "location_overview_connected_network_devices_empty_subtitle": "Wait for a device to connect"
+  "location_overview_col_traffic": "Traffic"
 }

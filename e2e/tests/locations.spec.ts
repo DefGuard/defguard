@@ -6,6 +6,14 @@ import { createGroup } from '../utils/controllers/groups';
 import { loginBasic } from '../utils/controllers/login';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart } from '../utils/docker';
+import {
+  expectEmptyState,
+  getRow,
+  getRows,
+  getTable,
+  getTableSearch,
+  openRowMenu,
+} from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 const alphaLocation: NetworkForm = {
@@ -32,7 +40,7 @@ test.describe('Locations', () => {
     await waitForBase(page);
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.locations);
-    await expect(page.getByText('No locations found')).toBeVisible();
+    await expectEmptyState(getTable(page, 'locations-table'), 'no-data');
     await expect(page.getByTestId('add-location')).toBeVisible();
 
     await createRegularLocation(browser, alphaLocation);
@@ -52,13 +60,13 @@ test.describe('Locations', () => {
     ]) {
       await expect(header.getByText(column, { exact: true })).toBeVisible();
     }
-    const row = page.locator('.virtual-row').filter({ hasText: alphaLocation.name });
+    const row = getRow(getTable(page, 'locations-table'), alphaLocation.name);
     await expect(row).toContainText('None connected');
     await expect(row).toContainText('Regular');
     await expect(row).toContainText('All allowed');
-    await expect(page.getByPlaceholder('Search')).toBeVisible();
+    await expect(getTableSearch(getTable(page, 'locations-table'))).toBeVisible();
 
-    await row.locator('.edit-cell .icon-button').click();
+    await openRowMenu(row);
     const menu = page.locator('.menu');
     for (const action of ['Edit', 'Gateway setup', 'Delete']) {
       await expect(menu.getByText(action, { exact: true })).toBeVisible();
@@ -72,7 +80,7 @@ test.describe('Locations', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.locations);
 
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'locations-table'));
     await expect(rows).toHaveCount(2);
     for (const [index, location] of [alphaLocation, bravoLocation].entries()) {
       await expect(rows.nth(index)).toContainText(location.name);
@@ -95,15 +103,15 @@ test.describe('Locations', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.locations);
 
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'locations-table'));
     await expect(rows).toHaveCount(2);
-    const search = page.getByPlaceholder('Search');
+    const search = getTableSearch(getTable(page, 'locations-table'));
     await search.fill('bravo');
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText(bravoLocation.name);
 
     await search.fill('missing');
-    await expect(page.getByText('Nothing is found.')).toBeVisible();
+    await expectEmptyState(getTable(page, 'locations-table'), 'search');
     await expect(rows).toHaveCount(0);
 
     await search.fill('');
@@ -117,11 +125,7 @@ test.describe('Locations', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.locations);
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: alphaLocation.name })
-      .locator('.edit-cell .icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     await page.waitForURL('**/edit');
     await page.getByTestId('field-name').fill(newName);
@@ -134,7 +138,7 @@ test.describe('Locations', () => {
     await expect(page.locator('#action-modal')).not.toBeVisible();
 
     await page.goto(routes.base + routes.locations);
-    const rows = page.locator('.virtual-row');
+    const rows = getRows(getTable(page, 'locations-table'));
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText(newName);
   });
@@ -146,11 +150,7 @@ test.describe('Locations', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.locations);
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: alphaLocation.name })
-      .locator('.edit-cell .icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     await page.waitForURL('**/edit');
     const editUrl = page.url();
@@ -186,11 +186,7 @@ test.describe('Locations', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.locations);
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: alphaLocation.name })
-      .locator('.edit-cell .icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
     await page.locator('.menu').getByText('Edit', { exact: true }).click();
     await page.waitForURL('**/edit');
     const editUrl = page.url();
@@ -230,7 +226,7 @@ test.describe('Locations', () => {
     await expect(page.getByTestId('field-mtu')).toHaveValue('1380');
 
     await page.goto(routes.base + routes.locations);
-    const row = page.locator('.virtual-row').filter({ hasText: alphaLocation.name });
+    const row = getRow(getTable(page, 'locations-table'), alphaLocation.name);
     await expect(row).toContainText('1380');
     await expect(row).toContainText(group);
     await expect(row).not.toContainText('All allowed');
@@ -247,11 +243,11 @@ test.describe('Locations', () => {
       await createRegularLocation(browser, alphaLocation);
       await loginBasic(page, defaultUserAdmin);
       await page.goto(routes.base + routes.locations);
-      const row = page.locator('.virtual-row').filter({ hasText: alphaLocation.name });
+      const row = getRow(getTable(page, 'locations-table'), alphaLocation.name);
       const firewallIcon = row.locator('.cell-with-check-icons .icon').first();
       await expect(firewallIcon).toHaveAttribute('data-kind', 'disabled');
 
-      await row.locator('.edit-cell .icon-button').click();
+      await openRowMenu(row);
       await page.locator('.menu').getByText('Edit', { exact: true }).click();
       await page.waitForURL('**/edit');
       const editUrl = page.url();
@@ -289,11 +285,7 @@ test.describe('Locations', () => {
       await createRegularLocation(browser, alphaLocation);
       await loginBasic(page, defaultUserAdmin);
       await page.goto(routes.base + routes.locations);
-      await page
-        .locator('.virtual-row')
-        .filter({ hasText: alphaLocation.name })
-        .locator('.edit-cell .icon-button')
-        .click();
+      await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
       await page.locator('.menu').getByText('Edit', { exact: true }).click();
       await page.waitForURL('**/edit');
       await page.getByTestId('field-firewall-deny').click();
@@ -336,11 +328,7 @@ test.describe('Locations', () => {
       await loginBasic(page, defaultUserAdmin);
       await page.goto(routes.base + routes.locations);
 
-      await page
-        .locator('.virtual-row')
-        .filter({ hasText: alphaLocation.name })
-        .locator('.edit-cell .icon-button')
-        .click();
+      await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
       await page.locator('.menu').getByText('Edit', { exact: true }).click();
       await page.waitForURL('**/edit');
       const editUrl = page.url();
@@ -406,18 +394,14 @@ test.describe('Locations', () => {
     await loginBasic(page, defaultUserAdmin);
     await page.goto(routes.base + routes.locations);
 
-    await page
-      .locator('.virtual-row')
-      .filter({ hasText: alphaLocation.name })
-      .locator('.edit-cell .icon-button')
-      .click();
+    await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
     await page.locator('.menu').getByText('Delete', { exact: true }).click();
     await expect(page.locator('#action-modal')).toContainText(alphaLocation.name);
     await page.getByTestId('confirm-action-submit').click();
 
-    await expect(page.getByText('No locations found')).toBeVisible();
+    await expectEmptyState(getTable(page, 'locations-table'), 'no-data');
     await page.reload();
-    await expect(page.getByText('No locations found')).toBeVisible();
-    await expect(page.locator('.virtual-row')).toHaveCount(0);
+    await expectEmptyState(getTable(page, 'locations-table'), 'no-data');
+    await expect(getRows(getTable(page, 'locations-table'))).toHaveCount(0);
   });
 });
