@@ -19,7 +19,7 @@ use axum::{
     routing::{delete, get, post, put},
 };
 use axum_extra::extract::cookie::Key;
-use axum_server::tls_rustls::RustlsConfig;
+use axum_server::tls_rustls::{RustlsAcceptor, RustlsConfig};
 use defguard_certs::CertificateAuthority;
 use defguard_common::{
     VERSION,
@@ -44,7 +44,7 @@ use defguard_common::{
 };
 use defguard_proto::gateway::Configuration;
 use defguard_version::server::DefguardVersionLayer;
-use defguard_web_ui::{index, svg, web_asset};
+use defguard_web_ui::{index, web_asset};
 use events::{ApiEvent, DirectorySyncEvent, LdapSyncEventType};
 use handlers::{
     activity_log::{get_activity_log_event, get_activity_log_events},
@@ -132,6 +132,9 @@ use crate::{
                 get_device_attestation_stats, get_device_posture, get_device_posture_versions,
                 list_device_postures, set_locations_for_posture, update_device_posture,
             },
+            device_verification::{
+                cancel_device_verification, get_device_verification, start_device_verification,
+            },
             enterprise_settings::{get_enterprise_settings, patch_enterprise_settings},
             openid_login::{auth_callback, get_auth_info},
             openid_providers::{
@@ -205,6 +208,10 @@ use crate::{
             network_details, user_device_configs,
         },
     },
+    listener::{
+        HTTP1_HEADER_READ_TIMEOUT, HTTP2_KEEPALIVE_INTERVAL, HTTP2_KEEPALIVE_TIMEOUT,
+        keepalive_acceptor,
+    },
     location_management::{
         allowed_peers::get_location_allowed_peers, sync_location_allowed_devices,
     },
@@ -224,6 +231,7 @@ pub mod grpc;
 pub mod handlers;
 pub mod headers;
 pub mod letsencrypt;
+mod listener;
 pub mod location_management;
 pub mod log_file;
 pub mod mail;
@@ -321,7 +329,6 @@ pub fn build_webapp(
         .route("/{*path}", get(index))
         .route("/fonts/{*path}", get(web_asset))
         .route("/assets/{*path}", get(web_asset))
-        .route("/svg/{*path}", get(svg))
         .fallback_service(get(handle_404));
 
     // Collect all API routes into a single router so the rate-limiter can be scoped to API routes only
@@ -673,6 +680,14 @@ pub fn build_webapp(
                 put(modify_device).get(get_device).delete(delete_device),
             )
             .route("/device/{device_id}/config", get(user_device_configs))
+            .route(
+                "/device/{device_id}/verification",
+                post(start_device_verification).delete(cancel_device_verification),
+            )
+            .route(
+                "/device/{device_id}/verification/{session_id}",
+                get(get_device_verification),
+            )
             .route("/device", get(list_devices))
             .route("/device/overview", get(list_devices_overview))
             .route("/device/bulk/verify", post(bulk_verify_devices))
@@ -973,14 +988,36 @@ pub async fn run_web_server(
                     RustlsConfig::from_pem(cert_pem.into_bytes(), key_pem.into_bytes())
                         .await
                         .map_err(|err| anyhow!("Failed to load TLS config: {err}"))?;
-                axum_server::bind_rustls(addr, tls_config)
-                    .handle(handle_clone.clone())
+                let mut server = axum_server::bind(addr)
+                    .acceptor(RustlsAcceptor::new(tls_config).acceptor(keepalive_acceptor()))
+                    .handle(handle_clone.clone());
+                server
+                    .http_builder()
+                    .http1()
+                    .header_read_timeout(HTTP1_HEADER_READ_TIMEOUT);
+                server
+                    .http_builder()
+                    .http2()
+                    .keep_alive_interval(HTTP2_KEEPALIVE_INTERVAL)
+                    .keep_alive_timeout(HTTP2_KEEPALIVE_TIMEOUT);
+                server
                     .serve(app)
                     .await
                     .map_err(|err| anyhow!("Web server error: {err}"))
             } else {
-                axum_server::bind(addr)
-                    .handle(handle_clone)
+                let mut server = axum_server::bind(addr)
+                    .acceptor(keepalive_acceptor())
+                    .handle(handle_clone);
+                server
+                    .http_builder()
+                    .http1()
+                    .header_read_timeout(HTTP1_HEADER_READ_TIMEOUT);
+                server
+                    .http_builder()
+                    .http2()
+                    .keep_alive_interval(HTTP2_KEEPALIVE_INTERVAL)
+                    .keep_alive_timeout(HTTP2_KEEPALIVE_TIMEOUT);
+                server
                     .serve(app)
                     .await
                     .map_err(|err| anyhow!("Web server error: {err}"))

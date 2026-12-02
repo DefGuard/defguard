@@ -782,6 +782,7 @@ export interface NetworkDevice {
   configured: boolean;
   // when configured is false this will be empty
   wireguard_pubkey?: string;
+  preshared_key_set: boolean;
   location: {
     id: number;
     name: string;
@@ -828,6 +829,8 @@ export type EditNetworkDeviceRequest = {
   assigned_ips: string[];
   description?: string;
   name: string;
+  // omitted keeps the stored key, null removes it
+  preshared_key?: string | null;
 };
 
 export interface AddNetworkDeviceRequest {
@@ -836,6 +839,7 @@ export interface AddNetworkDeviceRequest {
   assigned_ips: string[];
   wireguard_pubkey?: string | null;
   description?: string | null;
+  preshared_key?: string | null;
 }
 
 export interface NetworkLocation {
@@ -1401,6 +1405,11 @@ export interface OpenIdProvider {
   client_id: string;
   client_secret?: SecretValue;
   client_secret_set?: boolean;
+  // PEM text. The API never returns these two.
+  client_certificate?: string | null;
+  client_private_key?: string | null;
+  client_certificate_set?: boolean;
+  client_certificate_expiry?: string | null;
   display_name: string;
   google_service_account_key?: SecretValue;
   google_service_account_key_set?: boolean;
@@ -1866,6 +1875,16 @@ export const DeviceAttestationStatus = {
 
 export type DeviceAttestationStatusValue =
   (typeof DeviceAttestationStatus)[keyof typeof DeviceAttestationStatus];
+
+export interface DeviceVerificationSession {
+  session_id: number;
+  device_id: number;
+  code: string;
+  code_expires_in: number;
+  code_period: number;
+  created_at: string;
+  expires_at: string;
+}
 
 export interface DeviceOverview {
   id: number;

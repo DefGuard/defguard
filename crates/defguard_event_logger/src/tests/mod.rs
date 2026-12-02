@@ -11,7 +11,7 @@ use defguard_common::db::{
         mfa_flow::{LocationMfaFlowAssignmentSnapshot, MfaFlow, MfaFlowSnapshot, MfaFlowStep},
         oauth2client::OAuth2Client,
         proxy::Proxy,
-        settings::set_settings,
+        settings::{SecretFieldChange, set_settings},
         vpn_client_mfa_session::{MfaAttribution, Step, StepsSnapshot},
         vpn_client_session::VpnClientMfaMethod,
         webauthn::{AuthenticatorKind, RegistrationSource},
@@ -353,6 +353,8 @@ fn api_event_cases() -> Vec<EventTestCase> {
         prefetch_users: false,
         disable_password_management: false,
         directory_sync_user_groups: None,
+        client_certificate: None,
+        client_private_key: None,
     };
     let log_stream = ActivityLogStream {
         id: 1,
@@ -786,6 +788,26 @@ fn api_event_cases() -> Vec<EventTestCase> {
             description_contains: Some("Enabled"),
         },
         EventTestCase {
+            name: "UserDeviceVerificationStarted",
+            message: api_message(ApiEventType::UserDeviceVerificationStarted {
+                owner: user.clone(),
+                device: device.clone(),
+            }),
+            event_type: EventType::DeviceVerificationStarted,
+            module: ActivityLogModule::Defguard,
+            description_contains: Some("Started verification"),
+        },
+        EventTestCase {
+            name: "UserDeviceVerificationCancelled",
+            message: api_message(ApiEventType::UserDeviceVerificationCancelled {
+                owner: user.clone(),
+                device: device.clone(),
+            }),
+            event_type: EventType::DeviceVerificationCancelled,
+            module: ActivityLogModule::Defguard,
+            description_contains: Some("Cancelled verification"),
+        },
+        EventTestCase {
             name: "NetworkDeviceAdded",
             message: api_message(ApiEventType::NetworkDeviceAdded {
                 device: device.clone(),
@@ -811,6 +833,7 @@ fn api_event_cases() -> Vec<EventTestCase> {
                 before: device.clone(),
                 after: device.clone(),
                 location: location.clone(),
+                preshared_key: SecretFieldChange::new("preshared_key", &None, &None),
             }),
             event_type: EventType::NetworkDeviceModified,
             module: ActivityLogModule::Defguard,

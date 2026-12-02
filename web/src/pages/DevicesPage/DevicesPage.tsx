@@ -5,6 +5,7 @@ import { UserDeviceConfigModal } from '../../shared/components/modals/UserDevice
 import { Page } from '../../shared/components/Page/Page';
 import { TablePageLayout } from '../../shared/layout/TablePageLayout/TablePageLayout';
 import { DevicesOverviewTable } from './components/DevicesOverviewTable/DevicesOverviewTable';
+import { DeviceVerificationModal } from './modals/DeviceVerificationModal/DeviceVerificationModal';
 
 export const DevicesPage = () => {
   return (
@@ -17,6 +18,7 @@ export const DevicesPage = () => {
       <EditUserDeviceModal />
       <UserDeviceConfigModal />
       <AssignUserDeviceIPModal />
+      <DeviceVerificationModal />
     </>
   );
 };

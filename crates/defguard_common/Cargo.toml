@@ -1,6 +1,6 @@
 [package]
 name = "defguard_common"
-version = "2.2.0"
+version = "2.2.1"
 edition.workspace = true
 license-file.workspace = true
 homepage.workspace = true
@@ -42,7 +42,7 @@ utoipa = { workspace = true, optional = true }
 uuid.workspace = true
 webauthn-rs.workspace = true
 x25519-dalek.workspace = true
-url = "2.5"
+url = "2.5.9"
 
 [features]
 default = ["openapi"]

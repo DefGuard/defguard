@@ -10,6 +10,7 @@ use defguard_common::db::{
         mfa_flow::{LocationMfaFlowAssignmentSnapshot, MfaFlowSnapshot},
         oauth2client::OAuth2Client,
         proxy::Proxy,
+        settings::SecretFieldChange,
         vpn_client_mfa_session::MfaAttribution,
     },
 };
@@ -195,6 +196,14 @@ pub enum ApiEventType {
         owner: User<Id>,
         device: Device<Id>,
     },
+    UserDeviceVerificationStarted {
+        owner: User<Id>,
+        device: Device<Id>,
+    },
+    UserDeviceVerificationCancelled {
+        owner: User<Id>,
+        device: Device<Id>,
+    },
     NetworkDeviceAdded {
         device: Device<Id>,
         location: WireguardNetwork<Id>,
@@ -207,6 +216,7 @@ pub enum ApiEventType {
         before: Device<Id>,
         after: Device<Id>,
         location: WireguardNetwork<Id>,
+        preshared_key: SecretFieldChange,
     },
     NetworkDeviceVerified {
         device: Device<Id>,
