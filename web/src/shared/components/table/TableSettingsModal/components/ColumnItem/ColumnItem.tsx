@@ -8,6 +8,7 @@ import { Icon } from '../../../../../defguard-ui/components/Icon/Icon';
 import { TooltipContent } from '../../../../../defguard-ui/providers/tooltip/TooltipContent';
 import { TooltipProvider } from '../../../../../defguard-ui/providers/tooltip/TooltipContext';
 import { TooltipTrigger } from '../../../../../defguard-ui/providers/tooltip/TooltipTrigger';
+import { ThemeVariable } from '../../../../../defguard-ui/types';
 import { isPresent } from '../../../../../defguard-ui/utils/isPresent';
 import {
   type TableSettingsColumn,
@@ -67,7 +68,7 @@ export const ColumnItem = ({
         aria-label={m.cmp_table_settings_reorder({ name: column.label })}
         onPointerDown={(event) => dragControls.start(event)}
       >
-        <Icon icon="dnd" size={20} />
+        <Icon icon="dnd" size={20} staticColor={ThemeVariable.FgDisabledLight} />
       </button>
       <TooltipProvider disabled={!locked || dragging}>
         <TooltipTrigger>
