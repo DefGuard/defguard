@@ -718,20 +718,27 @@ impl Device {
 impl Device<Id> {
     /// Updates only the user-editable fields and returns the resulting device record.
     /// A full-row save could overwrite attestation state committed since the device was read.
+    /// Returns `None` for a key change on an attested device, as its identity is bound to that
+    /// key and only enrollment can attest again. A key change resets verification, which vouched
+    /// for the peer using the old key.
     pub async fn update_details<'e, E: PgExecutor<'e>>(
         executor: E,
         id: Id,
         details: ModifyDevice,
-    ) -> sqlx::Result<Self> {
+    ) -> sqlx::Result<Option<Self>> {
         query_as(
-            "UPDATE device SET name = $1, wireguard_pubkey = $2, description = $3 \
-             WHERE id = $4 RETURNING *",
+            "UPDATE device SET name = $1, wireguard_pubkey = $2, description = $3, \
+             verification = CASE WHEN wireguard_pubkey = $2 THEN verification \
+             ELSE 'unverified' END \
+             WHERE id = $4 AND (wireguard_pubkey = $2 \
+             OR attestation_status NOT IN ('attested', 'attested_manually')) \
+             RETURNING *",
         )
         .bind(details.name)
         .bind(details.wireguard_pubkey)
         .bind(details.description)
         .bind(id)
-        .fetch_one(executor)
+        .fetch_optional(executor)
         .await
     }
 
