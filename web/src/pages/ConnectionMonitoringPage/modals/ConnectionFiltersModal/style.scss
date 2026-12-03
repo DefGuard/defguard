@@ -1,0 +1,25 @@
+.connection-filters-modal {
+  & > .modal-content {
+    & > .filters {
+      display: flex;
+      flex-flow: column;
+      align-items: stretch;
+      justify-content: flex-start;
+      row-gap: var(--spacing-md);
+
+      & > .filter-row {
+        display: grid;
+        grid-template-columns: 106px minmax(0, 1fr);
+        grid-template-rows: 1fr;
+        column-gap: var(--spacing-4xl);
+        align-items: center;
+
+        & > .label {
+          font: var(--t-body-sm-500);
+          color: var(--fg-default);
+          text-align: right;
+        }
+      }
+    }
+  }
+}

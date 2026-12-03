@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { MultiSelect } from '../src/shared/defguard-ui/components/MultiSelect/MultiSelect';
+import { ChipInput } from '../src/shared/defguard-ui/components/ChipInput/ChipInput';
 
 vi.mock('@chenglou/pretext', () => ({
   prepareWithSegments: () => ({}),
@@ -8,23 +8,23 @@ vi.mock('@chenglou/pretext', () => ({
 }));
 
 const typeDraft = (text: string, selectionStart: number, selectionEnd: number) => {
-  const input = screen.getByTestId<HTMLInputElement>('multi-select');
+  const input = screen.getByTestId<HTMLInputElement>('chip-input');
   fireEvent.change(input, { target: { value: text } });
   input.setSelectionRange(selectionStart, selectionEnd);
   return input;
 };
 
 const paste = (text: string) =>
-  fireEvent.paste(screen.getByTestId('multi-select'), {
+  fireEvent.paste(screen.getByTestId('chip-input'), {
     clipboardData: { getData: () => text },
   });
 
 const rejectInvalidAddress = (values: string[]) => !values.includes('10.0.0.256');
 
-describe('MultiSelect paste', () => {
+describe('ChipInput paste', () => {
   it('splits a comma-separated list into separate chips', () => {
     const onChange = vi.fn();
-    render(<MultiSelect testId="multi-select" value={['1.1.1.1']} onChange={onChange} />);
+    render(<ChipInput testId="chip-input" value={['1.1.1.1']} onChange={onChange} />);
 
     const notPrevented = paste('10.0.0.0/8, 192.168.1.1,,2000::/3');
 
@@ -39,7 +39,7 @@ describe('MultiSelect paste', () => {
 
   it('leaves a single value to the default paste behavior', () => {
     const onChange = vi.fn();
-    render(<MultiSelect testId="multi-select" value={[]} onChange={onChange} />);
+    render(<ChipInput testId="chip-input" value={[]} onChange={onChange} />);
 
     const notPrevented = paste('10.0.0.0/8');
 
@@ -49,7 +49,7 @@ describe('MultiSelect paste', () => {
 
   it('replaces a fully selected draft with the pasted chips', () => {
     const onChange = vi.fn();
-    render(<MultiSelect testId="multi-select" value={[]} onChange={onChange} />);
+    render(<ChipInput testId="chip-input" value={[]} onChange={onChange} />);
 
     const input = typeDraft('10.0.0.1', 0, 8);
     paste('10.0.0.2,10.0.0.3');
@@ -62,7 +62,7 @@ describe('MultiSelect paste', () => {
 
   it('keeps the unselected part of a partially selected draft', () => {
     const onChange = vi.fn();
-    render(<MultiSelect testId="multi-select" value={[]} onChange={onChange} />);
+    render(<ChipInput testId="chip-input" value={[]} onChange={onChange} />);
 
     const input = typeDraft('10.0.0.1,10.0.0.9', 9, 17);
     paste('10.0.0.2,10.0.0.3');
@@ -77,8 +77,8 @@ describe('MultiSelect paste', () => {
     const onChange = vi.fn();
     const validateValue = vi.fn(() => false);
     render(
-      <MultiSelect
-        testId="multi-select"
+      <ChipInput
+        testId="chip-input"
         value={[]}
         onChange={onChange}
         validateValue={validateValue}
@@ -94,7 +94,7 @@ describe('MultiSelect paste', () => {
   it('keeps a rejected pasted list editable and splits it into chips once corrected', () => {
     const onChange = vi.fn();
     render(
-      <MultiSelect
+      <ChipInput
         value={[]}
         onChange={onChange}
         validateValue={rejectInvalidAddress}
@@ -119,7 +119,7 @@ describe('MultiSelect paste', () => {
   it('commits a valid pasted list as separate chips', () => {
     const onChange = vi.fn();
     render(
-      <MultiSelect value={[]} onChange={onChange} validateValue={rejectInvalidAddress} />,
+      <ChipInput value={[]} onChange={onChange} validateValue={rejectInvalidAddress} />,
     );
     const input = screen.getByRole('textbox') as HTMLInputElement;
 
