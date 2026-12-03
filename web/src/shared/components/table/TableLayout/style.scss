@@ -4,4 +4,8 @@
   align-items: stretch;
   justify-content: flex-start;
   min-width: 0;
+
+  & > .table-layout-top > .right > .reset-filters {
+    --btn-font: var(--t-body-sm-400);
+  }
 }
