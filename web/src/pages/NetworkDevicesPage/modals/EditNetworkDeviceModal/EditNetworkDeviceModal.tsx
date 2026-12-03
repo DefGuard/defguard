@@ -23,7 +23,7 @@ import { Fold } from '../../../../shared/defguard-ui/components/Fold/Fold';
 import { IconKind } from '../../../../shared/defguard-ui/components/Icon';
 import { InfoBanner } from '../../../../shared/defguard-ui/components/InfoBanner/InfoBanner';
 import { Select } from '../../../../shared/defguard-ui/components/Select/Select';
-import type { SelectSingleValue } from '../../../../shared/defguard-ui/components/Select/types';
+import type { SelectValue } from '../../../../shared/defguard-ui/components/Select/types';
 import { SizedBox } from '../../../../shared/defguard-ui/components/SizedBox/SizedBox';
 import { ThemeSpacing } from '../../../../shared/defguard-ui/types';
 import { useAppForm } from '../../../../shared/form';
@@ -102,7 +102,7 @@ const ModalContent = ({ device, reservedNames }: ModalData) => {
       invalidate: [['device', 'network'], ['network']],
     },
   });
-  const locationOption: SelectSingleValue<number> = {
+  const locationOption: SelectValue<number> = {
     key: device.location.id,
     label: device.location.name,
     value: device.location.id,

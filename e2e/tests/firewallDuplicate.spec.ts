@@ -20,7 +20,7 @@ import { waitForBase } from '../utils/waitForBase';
 
 const fieldChips = (page: Page, field: string) =>
   page
-    .locator('.multi-select')
+    .locator('.chip-input')
     .filter({ has: page.getByTestId(`field-${field}`) })
     .locator('.chip');
 

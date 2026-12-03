@@ -36,5 +36,9 @@
       color: var(--fg-action);
       cursor: pointer;
     }
+
+    &.outlined {
+      gap: var(--spacing-md);
+    }
   }
 }

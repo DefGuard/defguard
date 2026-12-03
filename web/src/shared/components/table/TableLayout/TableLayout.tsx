@@ -71,15 +71,21 @@ export const TableLayout = <TData extends RowData>({
     [],
   );
 
+  const filtersActive =
+    hasActiveColumnFilters(state.columnFilters) || isPresent(state.dateRange);
+
   const emptyVariant = useMemo((): TableEmptyStateVariantValue => {
     const searchActive = isPresent(layout.search) && state.search.trim().length > 0;
-    const filtersActive =
-      hasActiveColumnFilters(state.columnFilters) || isPresent(state.dateRange);
     if (searchActive && filtersActive) return TableEmptyStateVariant.SearchFilters;
     if (searchActive) return TableEmptyStateVariant.Search;
     if (filtersActive) return TableEmptyStateVariant.Filters;
     return TableEmptyStateVariant.NoData;
-  }, [layout.search, state.search, state.columnFilters, state.dateRange]);
+  }, [layout.search, state.search, filtersActive]);
+
+  const resetFilters = () => {
+    state.setColumnFilters([]);
+    state.setDateRange(null);
+  };
 
   if (loading) return <TableSkeleton />;
 
@@ -87,6 +93,15 @@ export const TableLayout = <TData extends RowData>({
     <div className="table-layout" data-testid={testId}>
       <TableLayoutTop title={title}>
         {actions}
+        {filtersActive && (
+          <Button
+            className="reset-filters"
+            variant="empty"
+            text={m.cmp_table_empty_reset_filters()}
+            testId="table-reset-filters"
+            onClick={resetFilters}
+          />
+        )}
         {isPresent(layout.search) && (
           <Search
             placeholder={layout.search.placeholder}
@@ -122,10 +137,7 @@ export const TableLayout = <TData extends RowData>({
           onResetSearch={() => {
             state.setSearch('');
           }}
-          onResetFilters={() => {
-            state.setColumnFilters([]);
-            state.setDateRange(null);
-          }}
+          onResetFilters={resetFilters}
         />
       )}
       {layout.settings && (

@@ -9,7 +9,7 @@ import { Modal } from '../../../../shared/defguard-ui/components/Modal/Modal';
 import { SectionSelect } from '../../../../shared/defguard-ui/components/SectionSelect/SectionSelect';
 import type {
   SelectOption,
-  SelectSingleValue,
+  SelectValue,
 } from '../../../../shared/defguard-ui/components/Select/types';
 import { isPresent } from '../../../../shared/defguard-ui/utils/isPresent';
 import {
@@ -316,7 +316,7 @@ const FormStep = ({
     mutationFn: api.network_device.addCliDevice,
     meta: mutationMeta,
   });
-  const [selected, setSelected] = useState<SelectSingleValue<number>>(locationOptions[0]);
+  const [selected, setSelected] = useState<SelectValue<number>>(locationOptions[0]);
   const [availableIps, setAvailableIps] =
     useState<AvailableLocationIP[]>(initialAvailableIps);
 
@@ -463,7 +463,7 @@ const FormStep = ({
   const isSubmitting = useStore(form.store, (s) => s.isSubmitting);
 
   const handleLocationChange = useCallback(
-    async (option: SelectSingleValue<number>) => {
+    async (option: SelectValue<number>) => {
       setSelected(option);
       const { data: newIpSuggestions } = await api.network_device.getAvailableIp(
         option.value,

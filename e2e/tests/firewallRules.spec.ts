@@ -169,7 +169,7 @@ test.describe('Firewall rules', () => {
     await openRuleEdit(page, 'manual rule');
     await expect(
       page
-        .locator('.multi-select')
+        .locator('.chip-input')
         .filter({ has: page.getByTestId('field-addresses') })
         .locator('.chip'),
     ).toHaveText(['10.5.0.0/24', '10.6.0.1']);
@@ -570,7 +570,7 @@ test.describe('Firewall rules', () => {
       await expect(page.locator('.aliases-selected .chip')).toHaveText(['web ports']);
       await expect(
         page
-          .locator('.multi-select')
+          .locator('.chip-input')
           .filter({ has: page.getByTestId('field-addresses') })
           .locator('.chip'),
       ).toHaveText(['10.5.0.0/24']);

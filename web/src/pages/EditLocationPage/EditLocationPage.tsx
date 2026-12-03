@@ -724,7 +724,7 @@ const EditLocationForm = ({
           <SizedBox height={ThemeSpacing.Xl2} />
           <form.AppField name="allowed_ips">
             {(field) => (
-              <field.FormMultiSelect
+              <field.FormChipInput
                 label={m.add_location_internal_vpn_label_allowed_ips()}
                 helper={m.add_location_internal_vpn_helper_allowed_ips()}
               />

@@ -1,6 +1,8 @@
 import './style.scss';
 import { useMemo } from 'react';
 import { m } from '../../../../paraglide/messages';
+import { Button } from '../../../defguard-ui/components/Button/Button';
+import { IconKind } from '../../../defguard-ui/components/Icon/icon-types';
 import { SizedBox } from '../../../defguard-ui/components/SizedBox/SizedBox';
 import { ThemeSpacing } from '../../../defguard-ui/types';
 import { isPresent } from '../../../defguard-ui/utils/isPresent';
@@ -25,6 +27,7 @@ export const TableEmptyState = ({ variant, onResetSearch, onResetFilters }: Prop
           subtitle: m.cmp_table_empty_no_data_subtitle(),
           showResetSearch: false,
           showResetFilters: false,
+          outlinedActions: false,
         };
       case 'search':
         return {
@@ -33,6 +36,7 @@ export const TableEmptyState = ({ variant, onResetSearch, onResetFilters }: Prop
           subtitle: m.cmp_table_empty_search_subtitle(),
           showResetSearch: true,
           showResetFilters: false,
+          outlinedActions: false,
         };
       case 'filters':
         return {
@@ -41,6 +45,7 @@ export const TableEmptyState = ({ variant, onResetSearch, onResetFilters }: Prop
           subtitle: m.cmp_table_empty_filters_subtitle(),
           showResetSearch: false,
           showResetFilters: true,
+          outlinedActions: false,
         };
       case 'search-filters':
         return {
@@ -49,6 +54,7 @@ export const TableEmptyState = ({ variant, onResetSearch, onResetFilters }: Prop
           subtitle: m.cmp_table_empty_search_filters_subtitle(),
           showResetSearch: true,
           showResetFilters: true,
+          outlinedActions: true,
         };
     }
   }, [variant]);
@@ -56,6 +62,7 @@ export const TableEmptyState = ({ variant, onResetSearch, onResetFilters }: Prop
   const { Icon } = content;
   const hasResetSearch = content.showResetSearch && isPresent(onResetSearch);
   const hasResetFilters = content.showResetFilters && isPresent(onResetFilters);
+  const hasActions = hasResetSearch || hasResetFilters;
 
   return (
     <div
@@ -68,7 +75,32 @@ export const TableEmptyState = ({ variant, onResetSearch, onResetFilters }: Prop
       <p className="title">{content.title}</p>
       <SizedBox height={ThemeSpacing.Xs} />
       <p className="subtitle">{content.subtitle}</p>
-      {(hasResetSearch || hasResetFilters) && (
+      {hasActions && content.outlinedActions && (
+        <>
+          <SizedBox height={ThemeSpacing.Lg} />
+          <div className="actions outlined">
+            {hasResetSearch && (
+              <Button
+                variant="outlined"
+                iconLeft={IconKind.Search}
+                text={m.cmp_table_empty_reset_search()}
+                testId="table-empty-state-reset-search"
+                onClick={onResetSearch}
+              />
+            )}
+            {hasResetFilters && (
+              <Button
+                variant="outlined"
+                iconLeft={IconKind.Filtration}
+                text={m.cmp_table_empty_reset_filters()}
+                testId="table-empty-state-reset-filters"
+                onClick={onResetFilters}
+              />
+            )}
+          </div>
+        </>
+      )}
+      {hasActions && !content.outlinedActions && (
         <>
           <SizedBox height={ThemeSpacing.Xl} />
           <div className="actions">
