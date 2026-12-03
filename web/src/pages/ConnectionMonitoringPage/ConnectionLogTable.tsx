@@ -29,7 +29,7 @@ import {
   statusLabel,
   toSelectionOptions,
 } from './filterOptions';
-import { TrafficFiltersModal } from './modals/TrafficFiltersModal/TrafficFiltersModal';
+import { ConnectionFiltersModal } from './modals/ConnectionFiltersModal/ConnectionFiltersModal';
 
 type RowData = ConnectionEvent;
 
@@ -49,7 +49,7 @@ const TextCell = ({
   const text = value ?? fallback;
   return (
     <TableCell>
-      <span className={clsx({ 'traffic-muted': !isPresent(value) })} title={text}>
+      <span className={clsx({ 'connection-muted': !isPresent(value) })} title={text}>
         {text}
       </span>
     </TableCell>
@@ -79,7 +79,7 @@ interface Props {
 }
 
 /** Column IDs of filterable columns match the API filter parameter names. */
-export const TrafficLogsTable = ({
+export const ConnectionLogTable = ({
   data,
   loading,
   loadingNextPage,
@@ -94,7 +94,7 @@ export const TrafficLogsTable = ({
     () =>
       columnHelper.columns([
         columnHelper.accessor('timestamp', {
-          header: m.traffic_col_timestamp(),
+          header: m.connections_col_timestamp(),
           enableSorting: true,
           size: 170,
           cell: (info) => (
@@ -103,7 +103,7 @@ export const TrafficLogsTable = ({
         }),
         columnHelper.accessor('status', {
           id: 'status',
-          header: m.traffic_col_status(),
+          header: m.connections_col_status(),
           enableColumnFilter: true,
           minSize: 120,
           meta: { filterOptions: statusFilterOptions },
@@ -123,28 +123,28 @@ export const TrafficLogsTable = ({
           },
         }),
         columnHelper.accessor('source_ip', {
-          header: m.traffic_col_source(),
+          header: m.connections_col_source(),
           cell: (info) => <TextCell value={formatIpForDisplay(info.getValue())} />,
         }),
         columnHelper.accessor('device_name', {
           id: 'device',
-          header: m.traffic_col_device(),
+          header: m.connections_col_device(),
           enableColumnFilter: true,
           meta: { filterOptions: toSelectionOptions(filterOptions?.devices) },
           cell: (info) => (
-            <TextCell value={info.getValue()} fallback={m.traffic_unknown_device()} />
+            <TextCell value={info.getValue()} fallback={m.connections_unknown_device()} />
           ),
         }),
         columnHelper.accessor('direction', {
           id: 'direction',
-          header: m.traffic_col_direction(),
+          header: m.connections_col_direction(),
           enableColumnFilter: true,
           meta: { filterOptions: directionFilterOptions },
           cell: (info) => {
             const direction = info.getValue();
             return (
               <TableCell>
-                <div className="traffic-direction">
+                <div className="connection-direction">
                   <Icon
                     icon="arrow-big"
                     size={16}
@@ -160,34 +160,36 @@ export const TrafficLogsTable = ({
         }),
         columnHelper.accessor('gateway_name', {
           id: 'gateway',
-          header: m.traffic_col_gateway(),
+          header: m.connections_col_gateway(),
           enableColumnFilter: true,
           meta: { filterOptions: toSelectionOptions(filterOptions?.gateways) },
           cell: (info) => (
             <TextCell
               value={info.getValue()}
-              fallback={m.traffic_deleted_gateway({ id: info.row.original.gateway_id })}
+              fallback={m.connections_deleted_gateway({
+                id: info.row.original.gateway_id,
+              })}
             />
           ),
         }),
         columnHelper.accessor('protocol', {
           id: 'protocol',
-          header: m.traffic_col_protocol(),
+          header: m.connections_col_protocol(),
           enableColumnFilter: true,
           meta: { filterOptions: protocolFilterOptions },
           cell: (info) => <TextCell value={displayProtocol(info.getValue())} />,
         }),
         columnHelper.accessor('destination_port', {
-          header: m.traffic_col_port(),
+          header: m.connections_col_port(),
           cell: (info) => <TextCell value={info.getValue()?.toString()} />,
         }),
         columnHelper.accessor('destination_ip', {
-          header: m.traffic_col_destination(),
+          header: m.connections_col_destination(),
           cell: (info) => <TextCell value={formatIpForDisplay(info.getValue())} />,
         }),
         columnHelper.accessor('rule_name', {
           id: 'rule',
-          header: m.traffic_col_rule(),
+          header: m.connections_col_rule(),
           enableColumnFilter: true,
           meta: { filterOptions: toSelectionOptions(filterOptions?.rules) },
           cell: (info) => {
@@ -197,8 +199,8 @@ export const TrafficLogsTable = ({
                 value={info.getValue()}
                 fallback={
                   isPresent(ruleId)
-                    ? m.traffic_deleted_rule({ id: ruleId })
-                    : m.traffic_no_rule()
+                    ? m.connections_deleted_rule({ id: ruleId })
+                    : m.connections_no_rule()
                 }
               />
             );
@@ -206,23 +208,23 @@ export const TrafficLogsTable = ({
         }),
         columnHelper.accessor('location_name', {
           id: 'location',
-          header: m.traffic_col_location(),
+          header: m.connections_col_location(),
           enableColumnFilter: true,
           meta: { filterOptions: toSelectionOptions(filterOptions?.locations) },
           cell: (info) => <TextCell value={info.getValue()} />,
         }),
         columnHelper.accessor('download_bytes', {
-          header: m.traffic_col_incoming(),
+          header: m.connections_col_incoming(),
           enableSorting: true,
           cell: (info) => <TransferCell bytes={info.getValue()} variant="download" />,
         }),
         columnHelper.accessor('upload_bytes', {
-          header: m.traffic_col_outgoing(),
+          header: m.connections_col_outgoing(),
           enableSorting: true,
           cell: (info) => <TransferCell bytes={info.getValue()} variant="upload" />,
         }),
         columnHelper.accessor('count', {
-          header: m.traffic_col_count(),
+          header: m.connections_col_count(),
           enableSorting: true,
           cell: (info) => <TextCell value={info.getValue().toLocaleString()} />,
         }),
@@ -259,23 +261,23 @@ export const TrafficLogsTable = ({
     <>
       <TableLayout
         layout={layout}
-        title={m.traffic_table_title()}
+        title={m.connections_table_title()}
         loading={loading}
-        testId="traffic-table"
+        testId="connections-table"
         bodyProps={{ hasNextPage, loadingNextPage, onNextPage }}
         trailingActions={
           <Button
             variant="primary"
             iconLeft="settings"
-            text={m.traffic_filters_title()}
-            testId="traffic-filters-open"
+            text={m.connections_filters_title()}
+            testId="connections-filters-open"
             onClick={() => {
               setFiltersOpen(true);
             }}
           />
         }
       />
-      <TrafficFiltersModal
+      <ConnectionFiltersModal
         isOpen={filtersOpen}
         value={tableState.filterParams}
         filterOptions={filterOptions}

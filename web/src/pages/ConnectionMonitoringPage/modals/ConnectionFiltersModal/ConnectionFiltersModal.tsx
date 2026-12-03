@@ -42,13 +42,13 @@ const toSelectOptions = (
 ): SelectOption<FilterValue>[] =>
   options.map(({ id, label }) => ({ key: id, label, value: id }));
 
-export const TrafficFiltersModal = ({ isOpen, onClose, ...contentProps }: Props) => {
+export const ConnectionFiltersModal = ({ isOpen, onClose, ...contentProps }: Props) => {
   return (
     <Modal
-      id="traffic-filters-modal"
-      contentClassName="traffic-filters-modal"
+      id="connection-filters-modal"
+      contentClassName="connection-filters-modal"
       size="primary"
-      title={m.traffic_filters_title()}
+      title={m.connections_filters_title()}
       isOpen={isOpen}
       onClose={onClose}
     >
@@ -69,7 +69,7 @@ const FilterSelect = ({ options, value, testId, onChange }: FilterSelectProps) =
     <MultiSelect
       options={toSelectOptions(options)}
       value={value}
-      placeholder={m.traffic_filters_all()}
+      placeholder={m.connections_filters_all()}
       noResultsText={m.search_empty_common_title()}
       allSelectedText={m.cmp_multi_select_all_selected()}
       disabled={options.length === 0}
@@ -104,43 +104,43 @@ const ModalContent = ({
     (): FilterField[] => [
       {
         id: 'status',
-        label: m.traffic_col_status(),
+        label: m.connections_col_status(),
         kind: 'chips',
         options: statusFilterOptions,
       },
       {
         id: 'device',
-        label: m.traffic_col_device(),
+        label: m.connections_col_device(),
         kind: 'select',
         options: toSelectionOptions(filterOptions?.devices),
       },
       {
         id: 'direction',
-        label: m.traffic_col_direction(),
+        label: m.connections_col_direction(),
         kind: 'chips',
         options: directionFilterOptions,
       },
       {
         id: 'gateway',
-        label: m.traffic_col_gateway(),
+        label: m.connections_col_gateway(),
         kind: 'select',
         options: toSelectionOptions(filterOptions?.gateways),
       },
       {
         id: 'protocol',
-        label: m.traffic_col_protocol(),
+        label: m.connections_col_protocol(),
         kind: 'select',
         options: protocolFilterOptions,
       },
       {
         id: 'location',
-        label: m.traffic_col_location(),
+        label: m.connections_col_location(),
         kind: 'select',
         options: toSelectionOptions(filterOptions?.locations),
       },
       {
         id: 'rule',
-        label: m.traffic_col_rule(),
+        label: m.connections_col_rule(),
         kind: 'select',
         options: toSelectionOptions(filterOptions?.rules),
       },
@@ -157,7 +157,7 @@ const ModalContent = ({
       <div className="filters">
         {fields.map((field) => {
           const fieldValue = draft[field.id] ?? [];
-          const testId = `traffic-filter-${field.id}`;
+          const testId = `connections-filter-${field.id}`;
           return (
             <div className="filter-row" key={field.id}>
               <p className="label">{field.label}</p>
@@ -165,7 +165,7 @@ const ModalContent = ({
                 <ChipToggleGroup
                   options={field.options}
                   value={fieldValue}
-                  allLabel={m.traffic_filters_all()}
+                  allLabel={m.connections_filters_all()}
                   testId={testId}
                   onChange={(values) => {
                     setField(field.id, values);
@@ -191,13 +191,13 @@ const ModalContent = ({
           <Button
             variant="secondary"
             text={m.controls_cancel()}
-            testId="traffic-filters-cancel"
+            testId="connections-filters-cancel"
             onClick={onClose}
           />
           <Button
             variant="primary"
-            text={m.traffic_filters_apply()}
-            testId="traffic-filters-apply"
+            text={m.connections_filters_apply()}
+            testId="connections-filters-apply"
             onClick={() => {
               onApply(draft);
               onClose();

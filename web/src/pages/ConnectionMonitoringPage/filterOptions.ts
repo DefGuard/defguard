@@ -15,13 +15,13 @@ export const protocolNames: Record<number, string> = { ...AclProtocolName, 58: '
 
 export const statusLabel = (status: ConnectionStatusValue) =>
   status === ConnectionStatus.Blocked
-    ? m.traffic_status_blocked()
-    : m.traffic_status_allowed();
+    ? m.connections_status_blocked()
+    : m.connections_status_allowed();
 
 export const directionLabel = (direction: ConnectionDirectionValue) =>
   direction === ConnectionDirection.Inbound
-    ? m.traffic_direction_inbound()
-    : m.traffic_direction_outbound();
+    ? m.connections_direction_inbound()
+    : m.connections_direction_outbound();
 
 export const statusFilterOptions: SelectionOption<ConnectionStatusValue>[] =
   Object.values(ConnectionStatus).map((status) => ({

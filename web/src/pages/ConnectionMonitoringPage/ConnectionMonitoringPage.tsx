@@ -14,9 +14,9 @@ import {
   getLicenseInfoQueryOptions,
 } from '../../shared/query';
 import { canUseEnterpriseFeature, licenseActionCheck } from '../../shared/utils/license';
-import { TrafficLogsTable } from './TrafficLogsTable';
+import { ConnectionLogTable } from './ConnectionLogTable';
 
-const TrafficLogs = () => {
+const ConnectionLog = () => {
   const tableState = useTableState({ initialSorting: [{ id: 'timestamp', desc: true }] });
   const { search, dateRange, sorting, columnFilters, filterParams } = tableState;
 
@@ -43,7 +43,7 @@ const TrafficLogs = () => {
       }),
     placeholderData: keepPreviousData,
     getNextPageParam: (lastPage) => lastPage?.pagination.next_page,
-    // Poll like Gateway status, so new traffic shows up without reloading.
+    // Poll like Gateway status, so new connections show up without reloading.
     refetchInterval: 30_000,
     refetchOnReconnect: true,
   });
@@ -54,7 +54,7 @@ const TrafficLogs = () => {
   );
 
   return (
-    <TrafficLogsTable
+    <ConnectionLogTable
       data={flatData ?? []}
       loading={!isPresent(flatData)}
       loadingNextPage={isFetchingNextPage}
@@ -68,7 +68,7 @@ const TrafficLogs = () => {
   );
 };
 
-export const TrafficMonitoringPage = () => {
+export const ConnectionMonitoringPage = () => {
   const { data: licenseInfo } = useQuery(getLicenseInfoQueryOptions);
   const licenseCheck = useMemo(
     () => (licenseInfo === undefined ? null : canUseEnterpriseFeature(licenseInfo)),
@@ -76,17 +76,17 @@ export const TrafficMonitoringPage = () => {
   );
 
   return (
-    <Page id="traffic-monitoring-page" title={m.traffic_page_title()}>
+    <Page id="connection-monitoring-page" title={m.connections_page_title()}>
       <TablePageLayout>
         {licenseCheck === null && <TableSkeleton />}
-        {licenseCheck?.result === true && <TrafficLogs />}
+        {licenseCheck?.result === true && <ConnectionLog />}
         {licenseCheck?.result === false && (
           <EmptyStateFlexible
             icon="log"
-            title={m.traffic_unavailable_title()}
-            subtitle={m.traffic_unavailable_subtitle()}
+            title={m.connections_unavailable_title()}
+            subtitle={m.connections_unavailable_subtitle()}
             primaryAction={{
-              text: m.traffic_unavailable_action(),
+              text: m.connections_unavailable_action(),
               onClick: () => {
                 licenseActionCheck(licenseCheck, () => {});
               },
