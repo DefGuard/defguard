@@ -1,77 +1,43 @@
 import './style.scss';
 import clsx from 'clsx';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { m } from '../../paraglide/messages';
 import {
-  AclProtocolName,
   ConnectionDirection,
-  type ConnectionDirectionValue,
   type ConnectionEvent,
-  type ConnectionEventFilterOption,
   type ConnectionEventFilterOptions,
   ConnectionStatus,
-  type ConnectionStatusValue,
 } from '../../shared/api/types';
-import type { SelectionOption } from '../../shared/components/SelectionSection/type';
 import { TransferText } from '../../shared/components/TransferText/TransferText';
 import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
 import type { TableLayoutState } from '../../shared/components/table/hooks/useTableState';
 import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
 import { Badge } from '../../shared/defguard-ui/components/Badge/Badge';
+import { Button } from '../../shared/defguard-ui/components/Button/Button';
 import { Icon } from '../../shared/defguard-ui/components/Icon';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { displayDate } from '../../shared/utils/displayDate';
 import { formatIpForDisplay } from '../../shared/utils/formatIpForDisplay';
+import {
+  directionFilterOptions,
+  directionLabel,
+  protocolFilterOptions,
+  protocolNames,
+  statusFilterOptions,
+  statusLabel,
+  toSelectionOptions,
+} from './filterOptions';
+import { TrafficFiltersModal } from './modals/TrafficFiltersModal/TrafficFiltersModal';
 
 type RowData = ConnectionEvent;
 
 const columnHelper = createDgColumnHelper<RowData>();
 const timestampFormat = 'YYYY-MM-DD HH:mm:ss';
 
-// Protocols ACL rules can match, plus ICMPv6 which Gateways may report.
-const protocolNames: Record<number, string> = { ...AclProtocolName, 58: 'ICMPv6' };
-
 const displayProtocol = (protocol: number) =>
   protocolNames[protocol] ?? protocol.toString();
-
-const statusLabel = (status: ConnectionStatusValue) =>
-  status === ConnectionStatus.Blocked
-    ? m.traffic_status_blocked()
-    : m.traffic_status_allowed();
-
-const directionLabel = (direction: ConnectionDirectionValue) =>
-  direction === ConnectionDirection.Inbound
-    ? m.traffic_direction_inbound()
-    : m.traffic_direction_outbound();
-
-const statusFilterOptions: SelectionOption<ConnectionStatusValue>[] = Object.values(
-  ConnectionStatus,
-).map((status) => ({
-  id: status,
-  label: statusLabel(status),
-}));
-
-const directionFilterOptions: SelectionOption<ConnectionDirectionValue>[] = Object.values(
-  ConnectionDirection,
-).map((direction) => ({
-  id: direction,
-  label: directionLabel(direction),
-}));
-
-const protocolFilterOptions: SelectionOption<number>[] = Object.entries(
-  protocolNames,
-).map(([id, label]) => ({ id: Number(id), label }));
-
-const toSelectionOptions = (
-  options: ConnectionEventFilterOption[] | undefined,
-): SelectionOption<number>[] =>
-  options?.map(({ id, name, context }) => ({
-    id,
-    label: isPresent(context) ? `${name} (${context})` : name,
-    searchFields: isPresent(context) ? [name, context] : [name],
-  })) ?? [];
 
 const TextCell = ({
   value,
@@ -122,6 +88,8 @@ export const TrafficLogsTable = ({
   tableState,
   filterOptions,
 }: Props) => {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
   const columns = useMemo(
     () =>
       columnHelper.columns([
@@ -284,15 +252,38 @@ export const TrafficLogsTable = ({
     serverSide: true,
     search: true,
     dateRange: true,
+    keepHiddenColumnFilters: true,
   });
 
   return (
-    <TableLayout
-      layout={layout}
-      title={m.traffic_table_title()}
-      loading={loading}
-      testId="traffic-table"
-      bodyProps={{ hasNextPage, loadingNextPage, onNextPage }}
-    />
+    <>
+      <TableLayout
+        layout={layout}
+        title={m.traffic_table_title()}
+        loading={loading}
+        testId="traffic-table"
+        bodyProps={{ hasNextPage, loadingNextPage, onNextPage }}
+        trailingActions={
+          <Button
+            variant="primary"
+            iconLeft="settings"
+            text={m.traffic_filters_title()}
+            testId="traffic-filters-open"
+            onClick={() => {
+              setFiltersOpen(true);
+            }}
+          />
+        }
+      />
+      <TrafficFiltersModal
+        isOpen={filtersOpen}
+        value={tableState.filterParams}
+        filterOptions={filterOptions}
+        onApply={tableState.setFilterParams}
+        onClose={() => {
+          setFiltersOpen(false);
+        }}
+      />
+    </>
   );
 };

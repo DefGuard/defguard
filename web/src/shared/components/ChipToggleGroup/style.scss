@@ -1,0 +1,7 @@
+.chip-toggle-group {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--spacing-sm);
+}

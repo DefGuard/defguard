@@ -21,6 +21,7 @@ type Options<TData extends RowData> = {
   searchFn?: TableSearchFn<TData>;
   dateRange?: boolean;
   disableSettings?: boolean;
+  keepHiddenColumnFilters?: boolean;
   rowSelection?: boolean;
   getRowId?: (row: TData) => string;
   getRowCanExpand?: (row: DgRow<TData>) => boolean;
@@ -32,6 +33,7 @@ export type TableLayoutController<TData extends RowData> = {
   search: { placeholder: string } | null;
   dateRange: boolean;
   settings: boolean;
+  keepHiddenColumnFilters: boolean;
   getSelectedRows: () => TData[];
   resetSelection: () => void;
 };
@@ -53,6 +55,7 @@ export const useTableLayout = <TData extends RowData>({
   searchFn,
   dateRange = false,
   disableSettings = false,
+  keepHiddenColumnFilters = false,
   rowSelection = false,
 }: Options<TData>): TableLayoutController<TData> => {
   const internalState = useTableState();
@@ -64,6 +67,7 @@ export const useTableLayout = <TData extends RowData>({
       clearButton: m.controls_reset(),
       applyButton: m.controls_submit(),
       emptyState: m.search_empty_common_title(),
+      noOptions: m.cmp_selection_section_no_options_title(),
     }),
     [],
   );
@@ -127,6 +131,7 @@ export const useTableLayout = <TData extends RowData>({
     search: searchConfig,
     dateRange,
     settings: !disableSettings,
+    keepHiddenColumnFilters,
     getSelectedRows,
     resetSelection,
   };

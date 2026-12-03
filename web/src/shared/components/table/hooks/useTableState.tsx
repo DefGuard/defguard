@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { DateRange } from '../../../defguard-ui/components/DateInput/types';
 import {
   type ColumnFilterParams,
   mapColumnFiltersToApiParams,
 } from '../../../utils/columnFilters';
+import { mapApiParamsToColumnFilters } from '../../../utils/mapApiParamsToColumnFilters';
 import type {
   TableColumnFiltersState,
   TableColumnOrderState,
@@ -36,6 +37,7 @@ export type TableLayoutState = {
   columnVisibility: TableColumnVisibilityState;
   setColumnVisibility: TableStateUpdater<TableColumnVisibilityState>;
   filterParams: ColumnFilterParams;
+  setFilterParams: (params: ColumnFilterParams) => void;
 };
 
 export const useTableState = ({
@@ -60,6 +62,10 @@ export const useTableState = ({
     [columnFilters],
   );
 
+  const setFilterParams = useCallback((params: ColumnFilterParams) => {
+    setColumnFilters(mapApiParamsToColumnFilters(params));
+  }, []);
+
   return {
     search,
     setSearch,
@@ -76,5 +82,6 @@ export const useTableState = ({
     columnVisibility,
     setColumnVisibility,
     filterParams,
+    setFilterParams,
   };
 };

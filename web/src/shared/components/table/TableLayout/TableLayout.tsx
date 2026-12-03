@@ -28,6 +28,7 @@ type Props<TData extends RowData> = {
   title: string;
   actions?: ReactNode;
   primaryAction?: ButtonProps;
+  trailingActions?: ReactNode;
   loading?: boolean;
   testId?: string;
   bodyProps?: Omit<ComponentProps<typeof TableBody<TData>>, 'table'>;
@@ -44,6 +45,7 @@ export const TableLayout = <TData extends RowData>({
   title,
   actions,
   primaryAction,
+  trailingActions,
   bodyProps,
   testId,
   loading = false,
@@ -119,6 +121,7 @@ export const TableLayout = <TData extends RowData>({
           />
         )}
         {isPresent(primaryAction) && <Button {...primaryAction} />}
+        {trailingActions}
         {layout.settings && (
           <TableSettingsButton
             testId="table-settings"
@@ -154,6 +157,7 @@ export const TableLayout = <TData extends RowData>({
               ...current,
               ...Object.fromEntries(columns.map(({ id, visible }) => [id, visible])),
             }));
+            if (layout.keepHiddenColumnFilters) return;
             // a filter on a hidden column has no header left to show or clear it
             const hiddenIds = new Set(
               columns.filter(({ visible }) => !visible).map(({ id }) => id),

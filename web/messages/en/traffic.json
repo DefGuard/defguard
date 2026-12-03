@@ -26,5 +26,8 @@
   "traffic_unknown_device": "Unknown device",
   "traffic_unavailable_title": "Traffic Monitoring Unavailable",
   "traffic_unavailable_subtitle": "Upgrade to the Enterprise plan to monitor traffic reported by your Gateways.",
-  "traffic_unavailable_action": "Upgrade to Enterprise"
+  "traffic_unavailable_action": "Upgrade to Enterprise",
+  "traffic_filters_title": "Filter traffic",
+  "traffic_filters_all": "All",
+  "traffic_filters_apply": "Apply filters"
 }
