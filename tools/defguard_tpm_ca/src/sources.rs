@@ -9,13 +9,13 @@ use std::{
 
 use anyhow::{Context, bail, ensure};
 use base64::{Engine, prelude::BASE64_STANDARD};
-use chrono::NaiveDate;
 use reqwest::{
     blocking::{Client, Response},
     header::{ACCEPT, AUTHORIZATION},
 };
 use rustls_pki_types::{CertificateDer, pem::PemObject};
 use serde::Deserialize;
+use time::{Date, macros::format_description};
 
 use crate::bundle::{Kind, SourceCertificate, Vendors};
 
@@ -141,7 +141,7 @@ pub struct MicrosoftTrustedTpm {
 
 // the repo also publishes tpmtb CLI releases tagged vX.Y.Z, bundles are tagged by date
 fn is_bundle_tag(tag: &str) -> bool {
-    tag.len() == 10 && NaiveDate::parse_from_str(tag, "%Y-%m-%d").is_ok()
+    tag.len() == 10 && Date::parse(tag, format_description!("[year]-[month]-[day]")).is_ok()
 }
 
 fn capture(command: &mut Command, what: &str) -> anyhow::Result<(bool, String)> {

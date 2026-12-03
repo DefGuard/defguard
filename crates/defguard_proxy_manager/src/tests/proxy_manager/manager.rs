@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use chrono::Utc;
 use defguard_common::{
+    datetime::now_utc,
     db::models::{
         device_verification::{DeviceVerification, DeviceVerificationOutcome},
         settings::{Settings, update_current_settings},
@@ -686,7 +686,7 @@ async fn test_broadcast_device_verification_resolved_reaches_proxy(
 
     let mut verification = DeviceVerification::new(7, None).with_id(42);
     verification.outcome = Some(DeviceVerificationOutcome::Verified);
-    verification.resolved_at = Some(Utc::now().naive_utc());
+    verification.resolved_at = Some(now_utc());
     context
         .proxy_control_tx
         .send(ProxyControlMessage::BroadcastDeviceVerificationResolved(

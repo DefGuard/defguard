@@ -3,7 +3,6 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use chrono::NaiveDateTime;
 use defguard_common::{
     db::{
         Id,
@@ -16,6 +15,7 @@ use defguard_common::{
 };
 use rsa::{RsaPrivateKey, pkcs8::DecodePrivateKey};
 use serde_json::json;
+use time::PrimitiveDateTime;
 
 use super::LicenseInfo;
 #[cfg(feature = "openapi")]
@@ -71,7 +71,8 @@ struct OpenIdProviderResponse {
     provider: OpenIdProvider<Id>,
     client_secret_set: bool,
     client_certificate_set: bool,
-    client_certificate_expiry: Option<NaiveDateTime>,
+    #[serde(default, with = "defguard_common::datetime::serde_naive::option")]
+    client_certificate_expiry: Option<PrimitiveDateTime>,
     google_service_account_key_set: bool,
     okta_private_jwk_set: bool,
     jumpcloud_api_key_set: bool,

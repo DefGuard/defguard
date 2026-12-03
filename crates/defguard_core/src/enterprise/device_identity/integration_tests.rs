@@ -1,8 +1,10 @@
-use chrono::{SubsecRound, TimeDelta, Utc};
-use defguard_common::db::{
-    Id,
-    models::{Device, DeviceType, User, device_identity::DeviceAttestationStatus},
-    setup_pool,
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id,
+        models::{Device, DeviceType, User, device_identity::DeviceAttestationStatus},
+        setup_pool,
+    },
 };
 use defguard_proto::device_identity::{
     AttestationChallenge, AttestationChallengeSolution, AttestationIdentity, AttestationStatus,
@@ -13,6 +15,7 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
+use time::Duration;
 use tonic::{Code, Status};
 
 use super::{
@@ -53,7 +56,7 @@ pub(super) async fn session(pool: &PgPool, label: &str) -> (Token, Device<Id>) {
         3600,
         Some(ENROLLMENT_TOKEN_TYPE.into()),
     );
-    token.used_at = Some(Utc::now().naive_utc().trunc_subsecs(6));
+    token.used_at = Some(now_utc().truncate_to_microsecond());
     token.save(pool).await.unwrap();
     let device = Device::new(
         label.into(),
@@ -201,7 +204,10 @@ async fn test_start_finish_registers_first_identity_and_consumes_challenge(
         let state = pending(&pool, &token, &device).await;
         assert_eq!(state.challenge_id, challenge.session_id);
         assert_eq!(state.payload.data, challenge.data);
-        assert_eq!(state.expires_at.and_utc().timestamp(), challenge.expires_at);
+        assert_eq!(
+            state.expires_at.assume_utc().unix_timestamp(),
+            challenge.expires_at
+        );
         assert_eq!(state.wireguard_key, device.wireguard_pubkey);
         assert_not_attested(&pool, &device).await;
         let solution = fixture.solve(&challenge);
@@ -230,7 +236,7 @@ async fn test_start_finish_registers_first_identity_and_consumes_challenge(
         let after = Device::find_by_id(&pool, device.id).await.unwrap().unwrap();
         assert_eq!(after.attestation_status, DeviceAttestationStatus::Attested);
         assert_eq!(
-            after.attested_at.unwrap().and_utc().timestamp(),
+            after.attested_at.unwrap().assume_utc().unix_timestamp(),
             result.attested_at.unwrap()
         );
         assert_eq!(after.wireguard_pubkey, device.wireguard_pubkey);
@@ -559,7 +565,7 @@ async fn test_finalization_rechecks_authorization_from_enrollment_snapshot(
             }
             "session_changed" | "expired_session" => {
                 sqlx::query("UPDATE token SET used_at = $1 WHERE id = $2")
-                    .bind(token.used_at.unwrap() - TimeDelta::days(1))
+                    .bind(token.used_at.unwrap() - Duration::days(1))
                     .bind(&token.id)
                     .execute(&pool)
                     .await
@@ -712,8 +718,8 @@ async fn test_expired_challenge_cannot_be_finished(_: PgPoolOptions, options: Pg
     let challenge = start(&pool, &token, &device, &fixture).await;
     let solution = fixture.solve(&challenge);
     let mut state = pending(&pool, &token, &device).await;
-    state.expires_at = Utc::now().naive_utc() - TimeDelta::seconds(1);
-    state.created_at = state.expires_at - TimeDelta::seconds(1);
+    state.expires_at = now_utc() - Duration::seconds(1);
+    state.created_at = state.expires_at - Duration::seconds(1);
     state.save(&pool).await.unwrap();
     assert_eq!(
         verify_attestation(&pool, &token, &device, &solution)

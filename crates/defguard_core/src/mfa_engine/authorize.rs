@@ -1,5 +1,5 @@
-use chrono::Utc;
 use defguard_common::{
+    datetime::now_utc,
     db::{
         Id,
         models::{
@@ -155,7 +155,7 @@ pub async fn disconnect_session(
             AuthorizeError::Db(err)
         })?;
 
-    let disconnect_timestamp = Utc::now().naive_utc();
+    let disconnect_timestamp = now_utc();
     session.disconnected_at = Some(disconnect_timestamp);
     session.state = VpnClientSessionState::Disconnected;
     session.save(&mut *conn).await.map_err(|err| {

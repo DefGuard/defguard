@@ -1,5 +1,5 @@
-use chrono::Utc;
 use defguard_common::{
+    datetime::now_utc,
     db::models::group::{Group, Permission},
     types::user_info::UserInfo,
 };
@@ -71,7 +71,7 @@ async fn test_normal_user_cannot_use_token_auth(_: PgPoolOptions, options: PgCon
     let token_string = "test-token-string";
     let token = ApiToken::new(
         state.test_user.id,
-        Utc::now().naive_utc(),
+        now_utc(),
         "dummy token".into(),
         token_string,
     );

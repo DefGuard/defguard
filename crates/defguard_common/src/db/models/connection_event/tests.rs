@@ -1,16 +1,19 @@
-use chrono::{TimeDelta, Utc};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
+use time::Duration;
 
 use super::*;
-use crate::db::{
-    models::{Device, DeviceType, User, WireguardNetwork, device::WireguardNetworkDevice},
-    setup_pool,
+use crate::{
+    datetime::now_utc,
+    db::{
+        models::{Device, DeviceType, User, WireguardNetwork, device::WireguardNetworkDevice},
+        setup_pool,
+    },
 };
 
-fn build_event(location_id: Id, timestamp: NaiveDateTime) -> ConnectionEvent {
+fn build_event(location_id: Id, timestamp: PrimitiveDateTime) -> ConnectionEvent {
     ConnectionEvent {
         id: NoId,
         location_id,
@@ -36,8 +39,8 @@ async fn test_save_and_delete_older_than(_: PgPoolOptions, options: PgConnectOpt
     let pool = setup_pool(options).await;
     let location = WireguardNetwork::default().save(&pool).await.unwrap();
 
-    let now = Utc::now().naive_utc();
-    build_event(location.id, now - TimeDelta::days(10))
+    let now = now_utc();
+    build_event(location.id, now - Duration::days(10))
         .save(&pool)
         .await
         .unwrap();
@@ -46,7 +49,7 @@ async fn test_save_and_delete_older_than(_: PgPoolOptions, options: PgConnectOpt
     let count = ConnectionEvent::count(&pool).await.unwrap();
     assert_eq!(count, 2);
 
-    let removed = ConnectionEvent::delete_older_than(&pool, now - TimeDelta::days(1))
+    let removed = ConnectionEvent::delete_older_than(&pool, now - Duration::days(1))
         .await
         .unwrap();
     assert_eq!(removed, 1);
@@ -92,7 +95,7 @@ async fn test_save_all_with_device(_: PgPoolOptions, options: PgConnectOptions) 
     .unwrap();
     let laptop = add_device(&pool, location.id, user.id, "laptop", "10.0.0.2").await;
     let phone = add_device(&pool, location.id, user.id, "phone", "10.0.0.3").await;
-    let now = Utc::now().naive_utc();
+    let now = now_utc();
     // `count` tells the stored events apart.
     let event = |count, direction, source_ip: &str, destination_ip: &str| ConnectionEvent {
         count,

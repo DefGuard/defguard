@@ -1,9 +1,9 @@
-use chrono::NaiveDateTime;
 use defguard_common::db::{
     Id,
     models::{Device, Settings, device_identity::DeviceAttestationStatus},
 };
 use sqlx::{PgConnection, PgPool};
+use time::PrimitiveDateTime;
 use tonic::Status;
 
 use super::{challenge_data::session_deadline, database_error};
@@ -46,7 +46,7 @@ pub(super) async fn record_attestation_failure(
 
 struct Authorization {
     user_id: Id,
-    used_at: Option<NaiveDateTime>,
+    used_at: Option<PrimitiveDateTime>,
     token_type: Option<String>,
     is_active: bool,
 }
@@ -57,7 +57,7 @@ pub(super) async fn lock_attestation_session(
     connection: &mut PgConnection,
     enrollment: &Token,
     device: &Device<Id>,
-) -> Result<NaiveDateTime, Status> {
+) -> Result<PrimitiveDateTime, Status> {
     // Lock the token and user while checking that the original session still belongs
     // to an active user. The token ID alone would not detect a changed session.
     let authorization = sqlx::query_as!(

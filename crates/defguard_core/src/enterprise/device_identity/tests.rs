@@ -1,10 +1,13 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
-use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
-use defguard_common::db::models::{Device, DeviceType, Settings, settings::set_settings};
+use defguard_common::{
+    datetime::now_utc,
+    db::models::{Device, DeviceType, Settings, settings::set_settings},
+};
 use serde_cbor::Value;
 use sqlx::postgres::PgPoolOptions;
+use time::{PrimitiveDateTime, macros::datetime};
 use tonic::Code;
 
 use super::{AttestationData, qualifying_data};
@@ -13,17 +16,15 @@ use crate::db::models::enrollment::{ENROLLMENT_TOKEN_TYPE, Token};
 const SESSION_TIMEOUT: Duration = Duration::from_secs(1800);
 const WIREGUARD_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
-fn now() -> NaiveDateTime {
-    DateTime::from_timestamp(1_800_000_000, 750_000_000)
-        .unwrap()
-        .naive_utc()
+fn now() -> PrimitiveDateTime {
+    datetime!(2027-01-15 08:00:00.75)
 }
 
 fn enrollment() -> Token {
     let mut token = Token::new(7, None, None, 3600, Some(ENROLLMENT_TOKEN_TYPE.into()));
     token.id = "enrollment-token-for-payload".into();
-    token.used_at = Some(now() - TimeDelta::minutes(5));
-    token.expires_at = now() + TimeDelta::hours(1);
+    token.used_at = Some(now() - time::Duration::minutes(5));
+    token.expires_at = now() + time::Duration::hours(1);
     token
 }
 
@@ -90,7 +91,10 @@ fn test_attestation_data_binds_the_operation_session_and_device() {
             .any(|bytes| bytes == token.id.as_bytes())
     );
     assert_eq!(bytes_field(&data, "nonce").len(), 32);
-    assert_eq!(data.expires_at().and_utc().timestamp(), 1_800_001_500);
+    assert_eq!(
+        data.expires_at().assume_utc().unix_timestamp(),
+        1_800_001_500
+    );
     let issued_bytes = data.as_bytes().to_vec();
     assert_eq!(data.into_bytes(), issued_bytes);
 }
@@ -109,11 +113,14 @@ fn test_attestation_data_has_a_fresh_challenge_and_nonce_for_each_attempt() {
 #[test]
 fn test_attestation_data_uses_the_session_deadline_not_invitation_expiry() {
     let mut token = enrollment();
-    token.expires_at = now() - TimeDelta::seconds(1);
+    token.expires_at = now() - time::Duration::seconds(1);
     let data = AttestationData::new(&token, &device(), SESSION_TIMEOUT, now()).unwrap();
-    assert_eq!(data.expires_at().and_utc().timestamp(), 1_800_001_500);
-    assert!(data.expires_at() <= token.used_at.unwrap() + TimeDelta::minutes(30));
-    let last_valid_instant = data.expires_at() - TimeDelta::nanoseconds(1);
+    assert_eq!(
+        data.expires_at().assume_utc().unix_timestamp(),
+        1_800_001_500
+    );
+    assert!(data.expires_at() <= token.used_at.unwrap() + time::Duration::minutes(30));
+    let last_valid_instant = data.expires_at() - time::Duration::nanoseconds(1);
     assert!(AttestationData::new(&token, &device(), SESSION_TIMEOUT, last_valid_instant).is_ok());
     assert_eq!(
         AttestationData::new(&token, &device(), SESSION_TIMEOUT, data.expires_at())
@@ -135,7 +142,7 @@ fn test_attestation_data_requires_a_started_unexpired_session() {
             .code(),
         Code::Unauthenticated
     );
-    token.used_at = Some(now() - TimeDelta::hours(1));
+    token.used_at = Some(now() - time::Duration::hours(1));
     assert_eq!(
         AttestationData::new(&token, &device(), SESSION_TIMEOUT, now())
             .err()
@@ -221,7 +228,7 @@ async fn test_start_rejects_missing_or_invalid_identity_without_persistence() {
         ),
     ] {
         let mut token = enrollment();
-        token.used_at = Some(Utc::now().naive_utc());
+        token.used_at = Some(now_utc());
         let result = super::generate_attestation_challenge(
             &pool,
             &token,

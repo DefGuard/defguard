@@ -1,14 +1,17 @@
-use chrono::{NaiveDateTime, Utc};
-use defguard_common::db::{
-    Id, NoId,
-    models::{
-        Device, DeviceType, device_identity::DeviceAttestationStatus,
-        vpn_client_mfa_session::VpnClientMfaSession,
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id, NoId,
+        models::{
+            Device, DeviceType, device_identity::DeviceAttestationStatus,
+            vpn_client_mfa_session::VpnClientMfaSession,
+        },
     },
 };
 use model_derive::Model;
 use serde::{Deserialize, Serialize};
 use sqlx::{Connection, FromRow, PgConnection, PgExecutor, PgPool, Type};
+use time::PrimitiveDateTime;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Type)]
 #[sqlx(type_name = "device_identity_backend", rename_all = "snake_case")]
@@ -68,7 +71,7 @@ impl DeviceIdentity {
         &self,
         connection: &mut PgConnection,
         status: DeviceAttestationStatus,
-        attested_at: NaiveDateTime,
+        attested_at: PrimitiveDateTime,
     ) -> Result<Device<Id>, DeviceIdentityError> {
         self.validate(status)?;
         // Within an existing transaction, this creates a savepoint. The caller can
@@ -180,9 +183,9 @@ pub struct DeviceAttestationState {
     pub device_id: Id,
     /// The device's WireGuard public key at issuance. A key change invalidates the challenge.
     pub wireguard_key: String,
-    pub created_at: NaiveDateTime,
+    pub created_at: PrimitiveDateTime,
     /// The enrollment session deadline supplied by the caller.
-    pub expires_at: NaiveDateTime,
+    pub expires_at: PrimitiveDateTime,
     #[sqlx(try_from = "Vec<u8>")]
     pub payload: DeviceAttestationPayload,
 }
@@ -313,11 +316,11 @@ pub struct DeviceIdentityChallenge<I = NoId> {
     pub mfa_session_token_hash: Option<String>,
     /// The exact bytes that the proof binds to. They include the nonce, key fingerprint, and operation binding.
     pub data: Vec<u8>,
-    pub created_at: NaiveDateTime,
+    pub created_at: PrimitiveDateTime,
     /// The UTC deadline. For MFA, consumption also requires the original session to remain active.
-    pub expires_at: NaiveDateTime,
+    pub expires_at: PrimitiveDateTime,
     /// `None` means the challenge has never been consumed. Expiry is checked separately.
-    pub consumed_at: Option<NaiveDateTime>,
+    pub consumed_at: Option<PrimitiveDateTime>,
 }
 
 impl DeviceIdentityChallenge<NoId> {
@@ -331,7 +334,7 @@ impl DeviceIdentityChallenge<NoId> {
             mfa_session_id: Some(session.id),
             mfa_session_token_hash: Some(session.token_hash.clone()),
             data,
-            created_at: Utc::now().naive_utc(),
+            created_at: now_utc(),
             expires_at: session.expires_at,
             consumed_at: None,
         }

@@ -1,6 +1,7 @@
-use chrono::TimeZone;
+use defguard_common::datetime::format_rfc3339;
 use rcgen::{CertificateParams, DnType, KeyPair};
 use serde_json::{Value, json};
+use time::macros::datetime;
 
 use super::*;
 use crate::handlers::pagination::PaginationParams;
@@ -78,8 +79,8 @@ fn sample_bundle() -> TpmTrustBundle {
     .expect("sample bundle parses")
 }
 
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 11, 16, 0, 0, 0).unwrap()
+fn now() -> OffsetDateTime {
+    datetime!(2026-11-16 0:00:00 UTC)
 }
 
 fn query_page<'a>(
@@ -284,8 +285,8 @@ fn test_sorting_is_stable_across_pages() {
         PaginationParams::new(1, 1),
     );
     assert_eq!(
-        latest[0].info.not_after.to_rfc3339(),
-        "2049-01-01T00:00:00+00:00"
+        format_rfc3339(latest[0].info.not_after),
+        "2049-01-01T00:00:00Z"
     );
 }
 
@@ -308,9 +309,9 @@ fn test_find_ignores_case() {
 #[test]
 fn test_stale_after_ninety_days() {
     let bundle = sample_bundle();
-    let limit = bundle.generated_at + TimeDelta::days(90);
+    let limit = bundle.generated_at + Duration::days(90);
     assert!(!bundle.is_stale(limit));
-    assert!(bundle.is_stale(limit + TimeDelta::seconds(1)));
+    assert!(bundle.is_stale(limit + Duration::seconds(1)));
 
     let summary = bundle.summary(limit);
     assert_eq!(summary.roots, 2);

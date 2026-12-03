@@ -16,6 +16,7 @@ use axum::{
     extract::{FromRef, FromRequestParts},
     http::{StatusCode, request::Parts},
 };
+use defguard_common::datetime::format_rfc3339;
 use serde::Serialize;
 
 use super::{
@@ -206,7 +207,7 @@ pub async fn check_enterprise_info(_admin: AdminRole, _session: SessionInfo) -> 
         };
 
         serde_json::json!({
-            "valid_until": license.valid_until,
+            "valid_until": license.valid_until.map(format_rfc3339),
             "subscription": license.subscription,
             "expired": license.is_max_overdue(),
             "limits_exceeded": counts.is_over_license_limits(license),

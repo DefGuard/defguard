@@ -425,7 +425,7 @@ fn test_code_matches_rfc6238_vector() {
 #[test]
 fn test_state_at() {
     let mut verification = DeviceVerification::new(1, None).with_id(1);
-    let before_expiry = verification.expires_at - TimeDelta::seconds(1);
+    let before_expiry = verification.expires_at - time::Duration::seconds(1);
 
     assert_eq!(
         verification.state_at(before_expiry),

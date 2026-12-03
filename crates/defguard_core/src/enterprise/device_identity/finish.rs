@@ -1,7 +1,9 @@
-use chrono::Utc;
-use defguard_common::db::{
-    Id,
-    models::{Device, device_identity::DeviceAttestationStatus},
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id,
+        models::{Device, device_identity::DeviceAttestationStatus},
+    },
 };
 use defguard_proto::device_identity::{
     AttestationChallengeSolution, AttestationStatus, IdentityState, attestation_challenge_solution,
@@ -65,7 +67,7 @@ pub(super) async fn finish_attestation(
             "attestation challenge does not match device or session",
         ));
     }
-    if Utc::now().naive_utc() >= state.expires_at {
+    if now_utc() >= state.expires_at {
         return Err(Status::deadline_exceeded(
             "attestation challenge has expired",
         ));
@@ -142,7 +144,9 @@ pub(super) async fn finish_attestation(
         attestation_status: AttestationStatus::Attested.into(),
         error: None,
         key_fingerprint: fingerprint,
-        attested_at: device.attested_at.map(|time| time.and_utc().timestamp()),
+        attested_at: device
+            .attested_at
+            .map(|time| time.assume_utc().unix_timestamp()),
         last_possession_verified_at: None,
     })
 }

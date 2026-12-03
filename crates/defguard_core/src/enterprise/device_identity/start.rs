@@ -1,7 +1,9 @@
-use chrono::Utc;
-use defguard_common::db::{
-    Id,
-    models::{Device, Settings},
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id,
+        models::{Device, Settings},
+    },
 };
 use defguard_proto::device_identity::{
     AttestationChallenge, AttestationIdentity, attestation_challenge, attestation_identity,
@@ -32,7 +34,7 @@ pub async fn generate_attestation_challenge(
         .as_ref()
         .ok_or_else(|| Status::invalid_argument("missing attestation backend"))?;
     // The signed evidence binds this attempt, enrollment session, and device by digest.
-    let now = Utc::now().naive_utc();
+    let now = now_utc();
     let data = AttestationData::new(
         enrollment,
         device,
@@ -64,7 +66,7 @@ pub async fn generate_attestation_challenge(
         session_id: data.challenge_id().into(),
         data: data.as_bytes().to_vec(),
         challenge: Some(challenge),
-        expires_at: data.expires_at().and_utc().timestamp(),
+        expires_at: data.expires_at().assume_utc().unix_timestamp(),
     };
     let state = DeviceAttestationState {
         challenge_id: data.challenge_id().into(),

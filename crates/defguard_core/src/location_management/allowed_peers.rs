@@ -114,7 +114,8 @@ pub async fn get_location_allowed_peers(
 mod test {
     use std::{net::IpAddr, str::FromStr};
 
-    use chrono::Utc;
+    use defguard_common::datetime::now_utc;
+
     use defguard_common::{
         db::{
             models::{
@@ -528,7 +529,7 @@ mod test {
             network.id,
             user.id,
             connected_device.id,
-            Some(Utc::now().naive_utc()),
+            Some(now_utc()),
             false,
         );
         connected_session.preshared_key = Some("connected-session-psk".to_owned().into());
@@ -628,13 +629,8 @@ mod test {
                 .await
                 .unwrap();
 
-                let mut session = VpnClientSession::new(
-                    network.id,
-                    user.id,
-                    device.id,
-                    Some(Utc::now().naive_utc()),
-                    false,
-                );
+                let mut session =
+                    VpnClientSession::new(network.id, user.id, device.id, Some(now_utc()), false);
                 session.preshared_key = Some(format!("psk-{}", device.id).into());
                 session.save(&mut *conn).await.unwrap();
             }
