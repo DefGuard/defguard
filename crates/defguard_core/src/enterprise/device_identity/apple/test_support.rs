@@ -1,0 +1,112 @@
+//! App Attest fixtures with a test certificate chain.
+
+use std::{collections::BTreeMap, sync::LazyLock};
+
+use base64::{Engine, prelude::BASE64_STANDARD};
+use rcgen::{
+    BasicConstraints, CertificateParams, CertifiedIssuer, CustomExtension, DnType, IsCa, KeyPair,
+    PublicKeyData,
+};
+use serde_cbor::Value;
+use sha2::{Digest, Sha256};
+
+use super::{APP_ID, NONCE_OID, NONCE_PREFIX, PRODUCTION_AAGUID, Trust};
+
+struct Authority {
+    root_pem: Vec<u8>,
+    intermediate: CertifiedIssuer<'static, KeyPair>,
+}
+
+static AUTHORITY: LazyLock<Authority> = LazyLock::new(|| {
+    let root = CertifiedIssuer::self_signed(ca_params("Test Attestation Root"), key()).unwrap();
+    let intermediate =
+        CertifiedIssuer::signed_by(ca_params("Test Attestation CA"), key(), &root).unwrap();
+    Authority {
+        root_pem: root.pem().into_bytes(),
+        intermediate,
+    }
+});
+
+/// Uses the fixture root and the production App ID.
+pub fn trust() -> Trust {
+    Trust {
+        root_pem: &AUTHORITY.root_pem,
+        app_id: APP_ID,
+    }
+}
+
+fn key() -> KeyPair {
+    KeyPair::generate().unwrap()
+}
+
+fn ca_params(name: &str) -> CertificateParams {
+    let mut params = CertificateParams::default();
+    params.distinguished_name.push(DnType::CommonName, name);
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    params
+}
+
+pub struct Evidence {
+    pub key_id: String,
+    pub public_key_der: Vec<u8>,
+    key: KeyPair,
+}
+
+impl Evidence {
+    pub fn new() -> Self {
+        let key = key();
+        Self {
+            key_id: BASE64_STANDARD.encode(Sha256::digest(key.public_key_raw())),
+            public_key_der: key.subject_public_key_info(),
+            key,
+        }
+    }
+
+    /// Applies `edit` before hashing the authenticator data into the nonce.
+    pub fn attest(&self, data: &[u8], edit: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
+        let key_id = BASE64_STANDARD.decode(&self.key_id).unwrap();
+        let int = |value: i128| Value::Integer(value);
+        let text = |value: &str| Value::Text(value.into());
+        let cose = Value::Map(BTreeMap::from([(int(1), int(2)), (int(3), int(-7))]));
+        let extensions = Value::Map(BTreeMap::from([(
+            text("apple_validation_category_01"),
+            Value::Bytes(vec![8, 0, 0, 0]),
+        )]));
+        let mut auth_data = [
+            &Sha256::digest(APP_ID)[..],
+            &[0xc0, 0, 0, 0, 0],
+            PRODUCTION_AAGUID,
+            &[0, 32],
+            &key_id,
+            &serde_cbor::to_vec(&cose).unwrap(),
+            &serde_cbor::to_vec(&extensions).unwrap(),
+        ]
+        .concat();
+        edit(&mut auth_data);
+        let nonce = Sha256::digest([auth_data.as_slice(), &Sha256::digest(data)[..]].concat());
+        let oid: Vec<u64> = NONCE_OID
+            .split('.')
+            .map(|arc| arc.parse().unwrap())
+            .collect();
+        let mut leaf = CertificateParams::default();
+        leaf.custom_extensions = vec![CustomExtension::from_oid_content(
+            &oid,
+            [&NONCE_PREFIX[..], &nonce].concat(),
+        )];
+        let leaf = leaf.signed_by(&self.key, &AUTHORITY.intermediate).unwrap();
+        let chain = [leaf.der(), AUTHORITY.intermediate.der()];
+        let statement = BTreeMap::from([
+            (
+                text("x5c"),
+                Value::Array(chain.map(|der| Value::Bytes(der.to_vec())).into()),
+            ),
+            (text("receipt"), Value::Bytes(vec![1])),
+        ]);
+        serde_cbor::to_vec(&Value::Map(BTreeMap::from([
+            (text("fmt"), text("apple-appattest")),
+            (text("attStmt"), Value::Map(statement)),
+            (text("authData"), Value::Bytes(auth_data)),
+        ])))
+        .unwrap()
+    }
+}

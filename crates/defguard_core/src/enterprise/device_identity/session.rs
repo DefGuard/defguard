@@ -1,16 +1,48 @@
 use chrono::NaiveDateTime;
 use defguard_common::db::{
     Id,
-    models::{Device, Settings},
+    models::{Device, Settings, device_identity::DeviceAttestationStatus},
 };
-use sqlx::PgConnection;
+use sqlx::{PgConnection, PgPool};
 use tonic::Status;
 
 use super::{challenge_data::session_deadline, database_error};
 use crate::{
     db::models::enrollment::{ENROLLMENT_TOKEN_TYPE, Token},
-    enterprise::db::models::device_identity::DeviceIdentity,
+    enterprise::db::models::device_identity::{DeviceAttestationState, DeviceIdentity},
 };
+
+/// Rechecks authorization because verification ran outside the transaction.
+/// Consumes the challenge and changes `NotAttested` to `AttestationFailed` atomically.
+pub(super) async fn record_attestation_failure(
+    pool: &PgPool,
+    enrollment: &Token,
+    device: &Device<Id>,
+    state: &DeviceAttestationState,
+) -> Result<(), Status> {
+    let mut transaction = pool.begin().await.map_err(database_error)?;
+    lock_attestation_session(&mut transaction, enrollment, device).await?;
+    if !state
+        .consume(&mut *transaction)
+        .await
+        .map_err(database_error)?
+    {
+        return Err(Status::failed_precondition(
+            "attestation challenge expired, changed or was already consumed",
+        ));
+    }
+    sqlx::query!(
+        "UPDATE device SET attestation_status = $1, attested_at = NULL \
+         WHERE id = $2 AND attestation_status = $3",
+        DeviceAttestationStatus::AttestationFailed as DeviceAttestationStatus,
+        device.id,
+        DeviceAttestationStatus::NotAttested as DeviceAttestationStatus,
+    )
+    .execute(&mut *transaction)
+    .await
+    .map_err(database_error)?;
+    transaction.commit().await.map_err(database_error)
+}
 
 struct Authorization {
     user_id: Id,
