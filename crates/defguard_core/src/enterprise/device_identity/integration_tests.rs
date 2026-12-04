@@ -19,9 +19,13 @@ use time::Duration;
 use tonic::{Code, Status};
 
 use super::{
-    finish_attestation, generate_attestation_challenge,
-    tpm::ek_trust::EkTrust,
-    tpm::test_support::{Fixture, signing_public},
+    apple,
+    finish::finish_attestation,
+    generate_attestation_challenge,
+    tpm::{
+        ek_trust::EkTrust,
+        test_support::{Fixture, signing_public},
+    },
 };
 use crate::{
     db::models::enrollment::{ENROLLMENT_TOKEN_TYPE, Token},
@@ -30,7 +34,7 @@ use crate::{
     },
 };
 
-async fn session(pool: &PgPool, label: &str) -> (Token, Device<Id>) {
+pub(super) async fn session(pool: &PgPool, label: &str) -> (Token, Device<Id>) {
     defguard_common::db::models::settings::initialize_current_settings(pool)
         .await
         .unwrap();
@@ -68,7 +72,7 @@ async fn session(pool: &PgPool, label: &str) -> (Token, Device<Id>) {
     (token, device)
 }
 
-async fn start(
+pub(super) async fn start(
     pool: &PgPool,
     token: &Token,
     device: &Device<Id>,
@@ -87,7 +91,15 @@ async fn verify_attestation(
     device: &Device<Id>,
     solution: &AttestationChallengeSolution,
 ) -> Result<IdentityState, Status> {
-    finish_attestation(pool, token, device, solution, |_| Ok(EkTrust::Trusted)).await
+    finish_attestation(
+        pool,
+        token,
+        device,
+        solution,
+        |_| Ok(EkTrust::Trusted),
+        apple::Trust::PRODUCTION,
+    )
+    .await
 }
 
 #[sqlx::test]
@@ -99,9 +111,15 @@ async fn test_unrecognized_ek_does_not_register_identity(
     let (token, device) = session(&pool, "ceremony-unrecognized").await;
     let fixture = Fixture::new(false);
     let challenge = start(&pool, &token, &device, &fixture).await;
-    let result = finish_attestation(&pool, &token, &device, &fixture.solve(&challenge), |_| {
-        Ok(EkTrust::Unrecognized)
-    })
+    let solution = fixture.solve(&challenge);
+    let result = finish_attestation(
+        &pool,
+        &token,
+        &device,
+        &solution,
+        |_| Ok(EkTrust::Unrecognized),
+        apple::Trust::PRODUCTION,
+    )
     .await
     .unwrap();
     assert_eq!(
@@ -131,14 +149,18 @@ async fn test_unrecognized_ek_does_not_register_identity(
     assert_ne!(fresh.session_id, challenge.session_id);
 }
 
-async fn pending(pool: &PgPool, token: &Token, device: &Device<Id>) -> DeviceAttestationState {
+pub(super) async fn pending(
+    pool: &PgPool,
+    token: &Token,
+    device: &Device<Id>,
+) -> DeviceAttestationState {
     DeviceAttestationState::find_for_device(pool, &token.id, device.id)
         .await
         .unwrap()
         .unwrap()
 }
 
-async fn assert_not_attested(pool: &PgPool, device: &Device<Id>) {
+pub(super) async fn assert_not_attested(pool: &PgPool, device: &Device<Id>) {
     assert!(
         DeviceIdentity::find_by_device_id(pool, device.id)
             .await
@@ -151,7 +173,7 @@ async fn assert_not_attested(pool: &PgPool, device: &Device<Id>) {
     );
 }
 
-async fn assert_attestation_failed(pool: &PgPool, device: &Device<Id>) {
+pub(super) async fn assert_attestation_failed(pool: &PgPool, device: &Device<Id>) {
     assert!(
         DeviceIdentity::find_by_device_id(pool, device.id)
             .await
