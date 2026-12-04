@@ -29,5 +29,8 @@
   "connections_unavailable_action": "Upgrade to Enterprise",
   "connections_filters_title": "Filter connections",
   "connections_filters_all": "All",
-  "connections_filters_apply": "Apply filters"
+  "connections_filters_users": "Users",
+  "connections_filters_devices": "Devices",
+  "connections_filters_apply": "Apply filters",
+  "connections_filters_reset_all": "Reset all"
 }

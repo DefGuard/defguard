@@ -6,6 +6,7 @@ import { ChipToggleGroup } from '../../../../shared/components/ChipToggleGroup/C
 import { Controls } from '../../../../shared/components/Controls/Controls';
 import type { SelectionOption } from '../../../../shared/components/SelectionSection/type';
 import { Button } from '../../../../shared/defguard-ui/components/Button/Button';
+import { Input } from '../../../../shared/defguard-ui/components/Input/Input';
 import { Modal } from '../../../../shared/defguard-ui/components/Modal/Modal';
 import { MultiSelect } from '../../../../shared/defguard-ui/components/MultiSelect/MultiSelect';
 import type { SelectOption } from '../../../../shared/defguard-ui/components/Select/types';
@@ -19,15 +20,30 @@ import {
   statusFilterOptions,
   toSelectionOptions,
 } from '../../filterOptions';
+import {
+  isValidAddressList,
+  isValidPortList,
+  normalizeTextFilters,
+  textFieldValue,
+} from '../../textFilters';
 
 type FilterValue = string | number;
 
-type FilterField = {
+type OptionsFilterField = {
   id: string;
   label: string;
   kind: 'chips' | 'select';
   options: SelectionOption<FilterValue>[];
 };
+
+type TextFilterField = {
+  id: string;
+  label: string;
+  kind: 'text';
+  isValid: (value: string) => boolean;
+};
+
+type FilterField = OptionsFilterField | TextFilterField;
 
 type Props = {
   isOpen: boolean;
@@ -99,6 +115,7 @@ const ModalContent = ({
   onClose,
 }: Omit<Props, 'isOpen'>) => {
   const [draft, setDraft] = useState<ColumnFilterParams>(() => value);
+  const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
 
   const fields = useMemo(
     (): FilterField[] => [
@@ -109,10 +126,22 @@ const ModalContent = ({
         options: statusFilterOptions,
       },
       {
+        id: 'user',
+        label: m.connections_filters_users(),
+        kind: 'select',
+        options: toSelectionOptions(filterOptions?.users),
+      },
+      {
         id: 'device',
-        label: m.connections_col_device(),
+        label: m.connections_filters_devices(),
         kind: 'select',
         options: toSelectionOptions(filterOptions?.devices),
+      },
+      {
+        id: 'source',
+        label: m.connections_col_source(),
+        kind: 'text',
+        isValid: isValidAddressList,
       },
       {
         id: 'direction',
@@ -133,6 +162,18 @@ const ModalContent = ({
         options: protocolFilterOptions,
       },
       {
+        id: 'port',
+        label: m.connections_col_port(),
+        kind: 'text',
+        isValid: isValidPortList,
+      },
+      {
+        id: 'destination',
+        label: m.connections_col_destination(),
+        kind: 'text',
+        isValid: isValidAddressList,
+      },
+      {
         id: 'location',
         label: m.connections_col_location(),
         kind: 'select',
@@ -150,6 +191,28 @@ const ModalContent = ({
 
   const setField = (id: string, values: FilterValue[]) => {
     setDraft((current) => ({ ...current, [id]: values }));
+  };
+
+  const handleApply = () => {
+    const textFields = fields.filter(
+      (field): field is TextFilterField => field.kind === 'text',
+    );
+    const normalized = normalizeTextFilters(
+      draft,
+      textFields.map(({ id }) => id),
+    );
+    const invalid = new Set(
+      textFields
+        .filter((field) => {
+          const fieldValue = textFieldValue(normalized, field.id);
+          return fieldValue.length > 0 && !field.isValid(fieldValue);
+        })
+        .map(({ id }) => id),
+    );
+    setInvalidFields(invalid);
+    if (invalid.size > 0) return;
+    onApply(normalized);
+    onClose();
   };
 
   return (
@@ -172,6 +235,21 @@ const ModalContent = ({
                   }}
                 />
               )}
+              {field.kind === 'text' && (
+                <Input
+                  value={textFieldValue(draft, field.id)}
+                  error={invalidFields.has(field.id) ? m.form_error_invalid() : null}
+                  testId={testId}
+                  onChange={(inputValue) => {
+                    setField(field.id, [String(inputValue ?? '')]);
+                    if (invalidFields.has(field.id)) {
+                      const clone = new Set(invalidFields);
+                      clone.delete(field.id);
+                      setInvalidFields(clone);
+                    }
+                  }}
+                />
+              )}
               {field.kind === 'select' && (
                 <FilterSelect
                   options={field.options}
@@ -187,6 +265,15 @@ const ModalContent = ({
         })}
       </div>
       <Controls>
+        <Button
+          variant="outlined"
+          text={m.connections_filters_reset_all()}
+          testId="connections-filters-reset"
+          onClick={() => {
+            onApply({});
+            onClose();
+          }}
+        />
         <div className="right">
           <Button
             variant="secondary"
@@ -198,10 +285,7 @@ const ModalContent = ({
             variant="primary"
             text={m.connections_filters_apply()}
             testId="connections-filters-apply"
-            onClick={() => {
-              onApply(draft);
-              onClose();
-            }}
+            onClick={handleApply}
           />
         </div>
       </Controls>

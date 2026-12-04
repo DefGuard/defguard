@@ -18,6 +18,9 @@ use crate::handlers::ApiErrorResponse;
 use crate::{
     appstate::AppState,
     auth::AdminRole,
+    enterprise::db::models::acl::{
+        AclError, ParsedDestination, PortRange, parse_destination_addresses, parse_ports,
+    },
     handlers::{
         ApiResponse, ApiResult,
         pagination::{PaginatedApiResponse, PaginatedApiResult, PaginationParams, SortOrder},
@@ -50,6 +53,14 @@ pub struct FilterParams {
     pub rule: Vec<Id>,
     #[serde(default)]
     pub device: Vec<Id>,
+    #[serde(default)]
+    pub user: Vec<Id>,
+    /// Source addresses in ACL destination syntax.
+    pub source: Option<String>,
+    /// Destination addresses in ACL destination syntax.
+    pub destination: Option<String>,
+    /// Destination ports in ACL port syntax.
+    pub port: Option<String>,
     pub search: Option<String>,
 }
 
@@ -60,6 +71,23 @@ impl FilterParams {
             .map(str::trim)
             .filter(|s| !s.is_empty())
     }
+
+    fn parse(&self) -> Result<ParsedFilters, AclError> {
+        Ok(ParsedFilters {
+            source: parse_destination_addresses(self.source.as_deref().unwrap_or_default())?,
+            destination: parse_destination_addresses(
+                self.destination.as_deref().unwrap_or_default(),
+            )?,
+            ports: parse_ports(self.port.as_deref().unwrap_or_default())?,
+        })
+    }
+}
+
+/// Address and port filters parsed from [`FilterParams`].
+struct ParsedFilters {
+    source: ParsedDestination,
+    destination: ParsedDestination,
+    ports: Vec<PortRange>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -146,13 +174,15 @@ pub struct ConnectionEventFilterOptions {
     pub gateways: Vec<FilterOption>,
     pub rules: Vec<FilterOption>,
     pub devices: Vec<FilterOption>,
+    pub users: Vec<FilterOption>,
 }
 
 /// List connection events
 ///
 /// Traffic flows reported by Gateways. Supports filtering by time range, status, direction,
-/// protocol, location, Gateway, ACL rule and device, plus a free-text search over IP addresses
-/// and names of the related objects.
+/// protocol, location, Gateway, ACL rule, device, device owner, source and destination addresses
+/// and destination port, plus a free-text search over IP addresses and names of the related
+/// objects.
 /// Requires an Enterprise license.
 #[cfg_attr(feature = "openapi", utoipa::path(
     get,
@@ -170,6 +200,10 @@ pub struct ConnectionEventFilterOptions {
         ("gateway" = Option<i64>, Query, description = "Filter by Gateway ID. Repeatable."),
         ("rule" = Option<i64>, Query, description = "Filter by ACL rule ID. Repeatable."),
         ("device" = Option<i64>, Query, description = "Filter by device ID. Repeatable."),
+        ("user" = Option<i64>, Query, description = "Filter by ID of the user owning the device. Repeatable."),
+        ("source" = Option<String>, Query, description = "Filter by source address: comma-separated IP addresses, CIDR networks and address ranges, e.g. `10.0.0.0/24, 10.1.1.1-10.1.1.20`."),
+        ("destination" = Option<String>, Query, description = "Filter by destination address, in the same format as `source`."),
+        ("port" = Option<String>, Query, description = "Filter by destination port: comma-separated ports and port ranges, e.g. `22, 443, 8000-9000`."),
         ("search" = Option<String>, Query, description = "Free-text search across IP addresses, and names of the location, Gateway, ACL rule and device."),
         ("sort_by" = Option<String>, Query, description = "Sort key: `timestamp`, `upload_bytes`, `download_bytes`, or `count`. Defaults to `timestamp`."),
         ("sort_order" = Option<String>, Query, description = "Sort direction: `asc` or `desc`. Defaults to `desc`."),
@@ -178,6 +212,7 @@ pub struct ConnectionEventFilterOptions {
         (status = 200, description = "Paginated list of connection events.", body = PaginatedApiResponse<ApiConnectionEvent>),
         (status = 401, description = "Session is missing or invalid.", body = ApiErrorResponse, example = json!({"msg": "Session is required"})),
         (status = 403, description = "Admin role or Enterprise license required.", body = ApiErrorResponse, example = json!({"msg": "Enterprise features are disabled"})),
+        (status = 422, description = "Invalid address or port filter.", body = ApiErrorResponse, example = json!({"msg": "Unprocessable entity"})),
         (status = 500, description = "Unable to list connection events.", body = ApiErrorResponse, example = json!({"msg": "Internal server error"})),
     ),
     security(
@@ -194,6 +229,7 @@ pub async fn list_connection_events(
     Query(sorting): Query<SortParams>,
 ) -> PaginatedApiResult<ApiConnectionEvent> {
     debug!("Fetching connection events with filters {filters:?} and pagination {pagination}");
+    let parsed = filters.parse()?;
 
     // Page first, then join names, so rows skipped by OFFSET are never joined.
     let mut query_builder = QueryBuilder::<Postgres>::new(
@@ -204,7 +240,7 @@ pub async fn list_connection_events(
         ce.upload_bytes, ce.download_bytes, ce.count \
         FROM (SELECT ce.*",
     );
-    push_filtered_source(&mut query_builder, &filters);
+    push_filtered_source(&mut query_builder, &filters, &parsed);
     push_sorting(&mut query_builder, &sorting);
     query_builder
         .push(" LIMIT ")
@@ -216,7 +252,7 @@ pub async fn list_connection_events(
     push_sorting(&mut query_builder, &sorting);
 
     let mut count_query_builder = QueryBuilder::new("SELECT COUNT(*)");
-    push_filtered_source(&mut count_query_builder, &filters);
+    push_filtered_source(&mut count_query_builder, &filters, &parsed);
 
     let (events, total_items) = tokio::try_join!(
         query_builder
@@ -236,7 +272,7 @@ pub async fn list_connection_events(
 
 /// Get connection event filter options
 ///
-/// Returns locations, Gateways, ACL rules and devices that connection events can be filtered by.
+/// Returns locations, Gateways, ACL rules, devices and users that connection events can be filtered by.
 /// Requires an Enterprise license.
 #[cfg_attr(feature = "openapi", utoipa::path(
     get,
@@ -259,7 +295,7 @@ pub async fn get_connection_event_filter_options(
     State(appstate): State<AppState>,
 ) -> ApiResult {
     let pool = &appstate.pool;
-    let (locations, gateways, rules, devices) = tokio::try_join!(
+    let (locations, gateways, rules, devices, users) = tokio::try_join!(
         query_as::<_, FilterOption>(
             "SELECT id, name, NULL context FROM wireguard_network ORDER BY name",
         )
@@ -279,6 +315,12 @@ pub async fn get_connection_event_filter_options(
             JOIN \"user\" u ON u.id = d.user_id ORDER BY d.name, u.username",
         )
         .fetch_all(pool),
+        query_as::<_, FilterOption>(
+            "SELECT id, username name, \
+            NULLIF(TRIM(CONCAT_WS(' ', first_name, last_name)), '') context \
+            FROM \"user\" ORDER BY username",
+        )
+        .fetch_all(pool),
     )?;
 
     Ok(ApiResponse::json(
@@ -287,13 +329,18 @@ pub async fn get_connection_event_filter_options(
             gateways,
             rules,
             devices,
+            users,
         },
         StatusCode::OK,
     ))
 }
 
 /// Pushes `FROM ... WHERE ...` selecting connection events (aliased `ce`) matching `filters`.
-fn push_filtered_source(query_builder: &mut QueryBuilder<Postgres>, filters: &FilterParams) {
+fn push_filtered_source(
+    query_builder: &mut QueryBuilder<Postgres>,
+    filters: &FilterParams,
+    parsed: &ParsedFilters,
+) {
     let search_term = filters.search_term();
 
     query_builder.push(" FROM connection_event ce");
@@ -320,6 +367,15 @@ fn push_filtered_source(query_builder: &mut QueryBuilder<Postgres>, filters: &Fi
     push_any(query_builder, "ce.gateway_id", &filters.gateway);
     push_any(query_builder, "ce.rule_id", &filters.rule);
     push_any(query_builder, "ce.device_id", &filters.device);
+    if !filters.user.is_empty() {
+        query_builder
+            .push(" AND ce.device_id IN (SELECT id FROM device WHERE user_id = ANY(")
+            .push_bind(&filters.user)
+            .push("))");
+    }
+    push_address_match(query_builder, "ce.source_ip", &parsed.source);
+    push_address_match(query_builder, "ce.destination_ip", &parsed.destination);
+    push_port_match(query_builder, &parsed.ports);
     if let Some(search_term) = search_term {
         query_builder
             .push(
@@ -343,6 +399,53 @@ where
             .push_bind(values)
             .push(")");
     }
+}
+
+/// Restricts `column` to addresses within any of the networks or ranges of `destination`, unless
+/// it has none.
+fn push_address_match(
+    query_builder: &mut QueryBuilder<Postgres>,
+    column: &str,
+    destination: &ParsedDestination,
+) {
+    if destination.addrs.is_empty() && destination.ranges.is_empty() {
+        return;
+    }
+    query_builder.push(" AND (FALSE");
+    if !destination.addrs.is_empty() {
+        query_builder
+            .push(" OR ")
+            .push(column)
+            .push(" <<= ANY(")
+            .push_bind(destination.addrs.clone())
+            .push(")");
+    }
+    for (start, end) in &destination.ranges {
+        query_builder
+            .push(" OR ")
+            .push(column)
+            .push(" BETWEEN ")
+            .push_bind(*start)
+            .push(" AND ")
+            .push_bind(*end);
+    }
+    query_builder.push(")");
+}
+
+/// Restricts the destination port to `ports`, unless it is empty.
+fn push_port_match(query_builder: &mut QueryBuilder<Postgres>, ports: &[PortRange]) {
+    if ports.is_empty() {
+        return;
+    }
+    query_builder.push(" AND (FALSE");
+    for range in ports {
+        query_builder
+            .push(" OR ce.destination_port BETWEEN ")
+            .push_bind(i32::from(*range.0.start()))
+            .push(" AND ")
+            .push_bind(i32::from(*range.0.end()));
+    }
+    query_builder.push(")");
 }
 
 fn push_sorting(query_builder: &mut QueryBuilder<Postgres>, sorting: &SortParams) {
