@@ -194,7 +194,8 @@ function isValidIpOrCidr(input: string): boolean {
 }
 
 const parseAclDestinationToken = (input: string): ParsedAclDestinationToken | null => {
-  if (input === '') {
+  // ipaddr.js accepts IPv6 zone ids, which the API rejects
+  if (input === '' || input.includes('%')) {
     return null;
   }
 
