@@ -378,6 +378,8 @@ async fn test_address_port_and_user_filters(_: PgPoolOptions, options: PgConnect
     for query in [
         "source=nonsense",
         "destination=10.0.0.9-10.0.0.1",
+        "source=fe80::1%25eth0",
+        "source=fe80::1%25eth0-fe80::9",
         "port=99999",
     ] {
         let response = client

@@ -12,6 +12,8 @@ describe('connection text filters', () => {
     expect(isValidAddressList('2001:db8::/32')).toBe(true);
     expect(isValidAddressList('nonsense')).toBe(false);
     expect(isValidAddressList('10.0.0.9-10.0.0.1')).toBe(false);
+    expect(isValidAddressList('fe80::1%eth0')).toBe(false);
+    expect(isValidAddressList('fe80::1%eth0-fe80::9')).toBe(false);
   });
 
   it('accepts ports and port ranges in ACL syntax', () => {
