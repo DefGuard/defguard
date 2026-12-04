@@ -585,6 +585,14 @@ describe('aclDestinationValidator', () => {
       expect(isValid('invalid')).toBe(false);
       expect(isValid('192.168.1')).toBe(false);
     });
+
+    it('should reject IPv6 zone ids', () => {
+      expect(isValid('fe80::1%eth0')).toBe(false);
+      expect(isValid('fe80::1%1')).toBe(false);
+      expect(isValid('fe80::1%eth0/64')).toBe(false);
+      expect(isValid('fe80::1-fe80::9%eth0')).toBe(false);
+      expect(isValid('fe80::1%eth0-fe80::9')).toBe(false);
+    });
   });
 
   describe('CIDR notation', () => {
