@@ -23,6 +23,12 @@ const NONCE_OID: &str = "1.2.840.113635.100.8.2";
 /// DER prefix for a SEQUENCE containing a [1] EXPLICIT 32-byte OCTET STRING.
 /// The fixed lengths let the verifier compare the extension byte for byte.
 const NONCE_PREFIX: [u8; 6] = [0x30, 0x24, 0xa1, 0x22, 0x04, 0x20];
+const ACL_BLOB_OID: &str = "1.2.840.113635.100.8.6";
+/// DER prefix for a SEQUENCE containing a [3] EXPLICIT 66-byte OCTET STRING.
+const ACL_BLOB_PREFIX: [u8; 6] = [0x30, 0x46, 0xa3, 0x44, 0x04, 0x42];
+/// Access policy hash of a macOS key with SIP and Full Security, the same on every macOS version.
+const FULL_SECURITY_ACL_BLOB: &str =
+    "MEAMAjExMDowCQwCb2uhAwEB/zAJDAJvYaEDAQH/MAsMBG9kZWyhAwEB/zAVDARvc2duoAYMBHJzZWMwBaYDAgEB";
 const ATTESTED_CREDENTIAL_DATA: u8 = 0x40;
 
 #[derive(Debug, Error)]
@@ -39,7 +45,6 @@ fn invalid(message: &'static str) -> AppleError {
     AppleError::InvalidEvidence(message)
 }
 
-/// The certificate trust anchor and expected App ID.
 #[derive(Clone, Copy)]
 pub struct Trust {
     pub root_pem: &'static [u8],
@@ -112,14 +117,23 @@ pub fn verify_attestation(
     }
     verify_chain(leaf, intermediates, trust.root_pem)?;
 
+    let extension = |oid: &str| {
+        certificate
+            .extensions()
+            .iter()
+            .find(|extension| extension.oid.to_id_string() == oid)
+            .map(|extension| extension.value)
+    };
     let nonce = Sha256::digest([auth_data.as_slice(), &Sha256::digest(data)[..]].concat());
-    let extension = certificate
-        .extensions()
-        .iter()
-        .find(|extension| extension.oid.to_id_string() == NONCE_OID)
-        .ok_or(invalid("missing App Attest nonce"))?;
-    if extension.value.strip_prefix(&NONCE_PREFIX) != Some(&nonce[..]) {
+    let nonce_extension = extension(NONCE_OID).ok_or(invalid("missing App Attest nonce"))?;
+    if nonce_extension.strip_prefix(&NONCE_PREFIX) != Some(&nonce[..]) {
         return Err(invalid("App Attest nonce does not match the challenge"));
+    }
+    let acl_blob = extension(ACL_BLOB_OID)
+        .and_then(|value| value.strip_prefix(&ACL_BLOB_PREFIX))
+        .map(|blob| BASE64_STANDARD.encode(blob));
+    if acl_blob.as_deref() != Some(FULL_SECURITY_ACL_BLOB) {
+        return Err(invalid("App Attest key needs SIP and Full Security"));
     }
     let public_key = certificate.public_key();
     if Sha256::digest(&public_key.subject_public_key.data)[..] != key_id {
@@ -148,9 +162,9 @@ fn verify_chain(leaf: &[u8], intermediates: &[Vec<u8>], root_pem: &[u8]) -> Resu
     Ok(())
 }
 
-/// Reads the RP ID hash (32 bytes), flags (1), counter (4), AAGUID (16),
-/// credential ID length (2), and credential ID. The verifier takes the public key
-/// from the credential certificate and leaves the trailing COSE key and extensions unparsed.
+/// Reads the RP ID hash (32 bytes), flags (1), counter (4), AAGUID (16), credential ID length
+/// (2), and credential ID. shortcut: the extensions (signing category, bundle version) are not
+/// checked; add the check once a Developer ID attestation confirms Apple's category values.
 fn check_auth_data(auth_data: &[u8], key_id: &[u8; 32], app_id: &str) -> Result<()> {
     let Some((header, rest)) = auth_data.split_first_chunk::<55>() else {
         return Err(invalid("truncated App Attest authenticator data"));

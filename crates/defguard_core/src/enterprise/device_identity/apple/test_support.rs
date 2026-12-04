@@ -10,7 +10,10 @@ use rcgen::{
 use serde_cbor::Value;
 use sha2::{Digest, Sha256};
 
-use super::{APP_ID, NONCE_OID, NONCE_PREFIX, PRODUCTION_AAGUID, Trust};
+use super::{
+    ACL_BLOB_OID, ACL_BLOB_PREFIX, APP_ID, FULL_SECURITY_ACL_BLOB, NONCE_OID, NONCE_PREFIX,
+    PRODUCTION_AAGUID, Trust,
+};
 
 struct Authority {
     root_pem: Vec<u8>,
@@ -39,6 +42,10 @@ fn key() -> KeyPair {
     KeyPair::generate().unwrap()
 }
 
+fn oid(dotted: &str) -> Vec<u64> {
+    dotted.split('.').map(|arc| arc.parse().unwrap()).collect()
+}
+
 fn ca_params(name: &str) -> CertificateParams {
     let mut params = CertificateParams::default();
     params.distinguished_name.push(DnType::CommonName, name);
@@ -49,6 +56,8 @@ fn ca_params(name: &str) -> CertificateParams {
 pub struct Evidence {
     pub key_id: String,
     pub public_key_der: Vec<u8>,
+    /// The credential certificate's key access policy, omitted when `None`.
+    pub acl_blob: Option<Vec<u8>>,
     key: KeyPair,
 }
 
@@ -58,6 +67,7 @@ impl Evidence {
         Self {
             key_id: BASE64_STANDARD.encode(Sha256::digest(key.public_key_raw())),
             public_key_der: key.subject_public_key_info(),
+            acl_blob: Some(BASE64_STANDARD.decode(FULL_SECURITY_ACL_BLOB).unwrap()),
             key,
         }
     }
@@ -84,15 +94,18 @@ impl Evidence {
         .concat();
         edit(&mut auth_data);
         let nonce = Sha256::digest([auth_data.as_slice(), &Sha256::digest(data)[..]].concat());
-        let oid: Vec<u64> = NONCE_OID
-            .split('.')
-            .map(|arc| arc.parse().unwrap())
-            .collect();
         let mut leaf = CertificateParams::default();
         leaf.custom_extensions = vec![CustomExtension::from_oid_content(
-            &oid,
+            &oid(NONCE_OID),
             [&NONCE_PREFIX[..], &nonce].concat(),
         )];
+        if let Some(acl_blob) = &self.acl_blob {
+            leaf.custom_extensions
+                .push(CustomExtension::from_oid_content(
+                    &oid(ACL_BLOB_OID),
+                    [&ACL_BLOB_PREFIX[..], acl_blob].concat(),
+                ));
+        }
         let leaf = leaf.signed_by(&self.key, &AUTHORITY.intermediate).unwrap();
         let chain = [leaf.der(), AUTHORITY.intermediate.der()];
         let statement = BTreeMap::from([

@@ -2,7 +2,7 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use openssl::x509::X509;
 
 use super::{
-    AppleError, Trust, challenge,
+    ACL_BLOB_PREFIX, AppleError, FULL_SECURITY_ACL_BLOB, Trust, challenge,
     test_support::{Evidence, trust},
     verify_attestation,
 };
@@ -88,4 +88,30 @@ fn test_attestation_is_rejected_when_any_apple_check_fails() {
         let object = evidence.attest(DATA, edit);
         assert_eq!(rejection(&evidence, DATA, &object, trust()), expected);
     }
+}
+
+#[test]
+fn test_macos_key_is_rejected_without_the_sip_and_full_security_access_policy() {
+    let mut evidence = Evidence::new();
+    let mut other_policy = evidence.acl_blob.clone().unwrap();
+    other_policy[65] ^= 1;
+    for acl_blob in [None, Some(other_policy)] {
+        evidence.acl_blob = acl_blob;
+        let object = evidence.attest(DATA, |_| {});
+        assert_eq!(
+            rejection(&evidence, DATA, &object, trust()),
+            "App Attest key needs SIP and Full Security"
+        );
+    }
+}
+
+#[test]
+fn test_full_security_acl_blob_matches_a_real_mac_attestation() {
+    // The aclBlob extension value from a real attestation on a Mac with Full Security.
+    let real = "MEajRARCMEAMAjExMDowCQwCb2uhAwEB/zAJDAJvYaEDAQH/MAsMBG9kZWyhAwEB/zAVDARvc2duoAYMBHJzZWMwBaYDAgEB";
+    let blob = BASE64_STANDARD.decode(FULL_SECURITY_ACL_BLOB).unwrap();
+    assert_eq!(
+        BASE64_STANDARD.encode([&ACL_BLOB_PREFIX[..], &blob].concat()),
+        real
+    );
 }
