@@ -21,6 +21,7 @@ ed25519-dalek.workspace = true
 getrandom.workspace = true
 humantime.workspace = true
 ipnetwork.workspace = true
+jiff.workspace = true
 jsonwebtoken.workspace = true
 openidconnect.workspace = true
 rand.workspace = true
