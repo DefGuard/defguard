@@ -330,12 +330,10 @@ async fn test_address_port_and_user_filters(_: PgPoolOptions, options: PgConnect
     let (client, state) = make_test_client(pool.clone()).await;
     let fixture = setup(&client, &pool, state.test_user.id).await;
 
-    // From the fixture's device (10.1.1.2) to 192.168.5.5:443.
     let known = event(&fixture, 2, ConnectionDirection::Outbound)
         .save(&pool)
         .await
         .unwrap();
-    // From 172.16.0.9 to [2001:db8::53]:53, belonging to no device.
     let unknown = ConnectionEvent {
         source_ip: "172.16.0.9".parse().unwrap(),
         destination_ip: "2001:db8::53".parse().unwrap(),
@@ -344,7 +342,6 @@ async fn test_address_port_and_user_filters(_: PgPoolOptions, options: PgConnect
         ..event(&fixture, 1, ConnectionDirection::Inbound)
     };
     let unknown = unknown.save(&pool).await.unwrap();
-    // No destination port, e.g. ICMP.
     let portless = ConnectionEvent {
         protocol: 1,
         destination_port: None,
@@ -353,7 +350,6 @@ async fn test_address_port_and_user_filters(_: PgPoolOptions, options: PgConnect
     let portless = portless.save(&pool).await.unwrap();
 
     for (query, expected) in [
-        // Addresses, networks and ranges, combined with commas.
         ("source=10.1.1.2", vec![known.id, portless.id]),
         ("source=10.1.1.0/24", vec![known.id, portless.id]),
         ("source=10.1.1.1-10.1.1.5", vec![known.id, portless.id]),
@@ -362,14 +358,13 @@ async fn test_address_port_and_user_filters(_: PgPoolOptions, options: PgConnect
         ("destination=2001:db8::/32", vec![unknown.id]),
         ("destination=192.168.5.5", vec![known.id, portless.id]),
         ("destination=192.168.5.6-192.168.5.9", Vec::new()),
-        // Destination ports and ranges; events without a port never match.
+        // events without a destination port never match a port filter
         ("port=443", vec![known.id]),
         ("port=400-500", vec![known.id]),
         ("port=22,53,443", vec![unknown.id, known.id]),
         ("port=22", Vec::new()),
-        // Filters combine with AND.
         ("source=10.1.1.2&port=53", Vec::new()),
-        // Users through the devices they own.
+        // users match through the devices they currently own
         (
             &format!("user={}", state.test_user.id),
             vec![known.id, portless.id],

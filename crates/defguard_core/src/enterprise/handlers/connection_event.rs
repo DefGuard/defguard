@@ -83,7 +83,6 @@ impl FilterParams {
     }
 }
 
-/// Address and port filters parsed from [`FilterParams`].
 struct ParsedFilters {
     source: ParsedDestination,
     destination: ParsedDestination,

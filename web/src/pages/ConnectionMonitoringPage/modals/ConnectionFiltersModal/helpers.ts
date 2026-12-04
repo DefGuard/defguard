@@ -1,5 +1,8 @@
-import type { ColumnFilterParams } from '../../shared/utils/columnFilters';
-import { aclDestinationValidator, aclPortsValidator } from '../../shared/validators';
+import type { ColumnFilterParams } from '../../../../shared/utils/columnFilters';
+import {
+  aclDestinationValidator,
+  aclPortsValidator,
+} from '../../../../shared/validators';
 
 export const isValidAddressList = (value: string) =>
   aclDestinationValidator.safeParse([value]).success;
@@ -10,7 +13,6 @@ export const isValidPortList = (value: string) =>
 export const textFieldValue = (params: ColumnFilterParams, id: string): string =>
   String(params[id]?.[0] ?? '');
 
-/** Trims text filters and drops empty ones, so they don't reach the API. */
 export const normalizeTextFilters = (
   params: ColumnFilterParams,
   textFieldIds: string[],

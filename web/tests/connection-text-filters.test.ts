@@ -3,7 +3,7 @@ import {
   isValidAddressList,
   isValidPortList,
   normalizeTextFilters,
-} from '../src/pages/ConnectionMonitoringPage/textFilters';
+} from '../src/pages/ConnectionMonitoringPage/modals/ConnectionFiltersModal/helpers';
 
 describe('connection text filters', () => {
   it('accepts addresses, networks and ranges in ACL syntax', () => {

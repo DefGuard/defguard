@@ -25,7 +25,7 @@ import {
   isValidPortList,
   normalizeTextFilters,
   textFieldValue,
-} from '../../textFilters';
+} from './helpers';
 
 type FilterValue = string | number;
 
@@ -115,7 +115,7 @@ const ModalContent = ({
   onClose,
 }: Omit<Props, 'isOpen'>) => {
   const [draft, setDraft] = useState<ColumnFilterParams>(() => value);
-  const [invalidFields, setInvalidFields] = useState<Set<string>>(new Set());
+  const [invalidFields, setInvalidFields] = useState(() => new Set<string>());
 
   const fields = useMemo(
     (): FilterField[] => [
@@ -193,6 +193,16 @@ const ModalContent = ({
     setDraft((current) => ({ ...current, [id]: values }));
   };
 
+  const handleTextChange = (id: string, inputValue: string | number | null) => {
+    setField(id, [String(inputValue ?? '')]);
+    setInvalidFields((current) => {
+      if (!current.has(id)) return current;
+      const clone = new Set(current);
+      clone.delete(id);
+      return clone;
+    });
+  };
+
   const handleApply = () => {
     const textFields = fields.filter(
       (field): field is TextFilterField => field.kind === 'text',
@@ -241,12 +251,7 @@ const ModalContent = ({
                   error={invalidFields.has(field.id) ? m.form_error_invalid() : null}
                   testId={testId}
                   onChange={(inputValue) => {
-                    setField(field.id, [String(inputValue ?? '')]);
-                    if (invalidFields.has(field.id)) {
-                      const clone = new Set(invalidFields);
-                      clone.delete(field.id);
-                      setInvalidFields(clone);
-                    }
+                    handleTextChange(field.id, inputValue);
                   }}
                 />
               )}
