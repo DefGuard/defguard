@@ -54,7 +54,7 @@ services:
       - NET_ADMIN
 
   mailpit:
-    image: ghcr.io/axllent/mailpit:latest
+    image: ghcr.io/axllent/mailpit:latest@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     ports:
       # Web UI and REST API
       - "8025:8025"
