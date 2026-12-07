@@ -1194,6 +1194,12 @@ impl ProxyHandler {
                             possession_challenge: None,
                         }),
                     ),
+                    Ok(PostureCheckOutcome::ChallengeRequired { challenge }) => Some(
+                        core_response::Payload::DevicePostureCheck(DevicePostureCheckResponse {
+                            preshared_key: String::new(),
+                            possession_challenge: Some(challenge),
+                        }),
+                    ),
                     Ok(PostureCheckOutcome::Rejected { failed_checks }) => Some(
                         core_response::Payload::DevicePostureRejected(DevicePostureRejection {
                             failed_posture_checks: failed_checks,

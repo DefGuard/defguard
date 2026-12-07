@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
 
 use super::{
-    FailureReason, PostureCheckError, PostureResult,
+    FailureReason, IdentityRequirements, PostureCheckError, PostureResult,
     version::{major_version_meets_minimum, version_meets_minimum},
 };
 use crate::enterprise::{
@@ -225,13 +225,13 @@ pub(crate) async fn validate_posture(
     pubkey: &str,
     posture_data: Option<&DevicePostureData>,
 ) -> Result<PostureResult, PostureCheckError> {
-    debug!("Performing posture check for device {pubkey}: {posture_data:?}");
+    debug!("Evaluating posture signals for device {pubkey} in location {location_id}");
 
     // If location has no assigned postures - pass immediately (no license required).
     let posture_ids = DevicePostureLocation::find_by_location(pool, location_id).await?;
     if posture_ids.is_empty() {
         debug!("No posture policies assigned to location {location_id} — passing device {pubkey}");
-        return Ok(PostureResult::Pass);
+        return Ok(PostureResult::Pass(IdentityRequirements::default()));
     }
 
     // Policies exist - enforce the enterprise license.
@@ -247,12 +247,23 @@ pub(crate) async fn validate_posture(
 
     let os_type = OsType::parse(&data.os_type);
     let mut all_failures = Vec::new();
+    let mut identity = IdentityRequirements::default();
+    // The reported OS selects the policy branch. It is not authenticated platform evidence.
+    let mobile = matches!(os_type, Some(OsType::Ios | OsType::Android));
 
     for posture_id in posture_ids {
         let Some(policy) = DevicePosture::find_by_id(pool, posture_id).await? else {
             warn!("Posture policy {posture_id} not found — skipping");
             continue;
         };
+
+        let (attestation, verification) = if mobile {
+            (policy.mobile_attestation, policy.mobile_verification)
+        } else {
+            (policy.desktop_attestation, policy.desktop_verification)
+        };
+        identity.attestation |= attestation;
+        identity.verification |= verification;
 
         // Policy-level: client version checks. Mobile clients use their own minimum version.
         let required_client_version = client_version_requirement(&policy, os_type.as_ref());
@@ -303,8 +314,8 @@ pub(crate) async fn validate_posture(
     }
 
     if all_failures.is_empty() {
-        info!("Posture check passed for device {pubkey}");
-        Ok(PostureResult::Pass)
+        debug!("Posture signals satisfied for device {pubkey} in location {location_id}");
+        Ok(PostureResult::Pass(identity))
     } else {
         Ok(PostureResult::Fail(all_failures))
     }

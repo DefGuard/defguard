@@ -3,6 +3,7 @@
 mod apple;
 mod challenge_data;
 mod finish;
+pub(crate) mod possession;
 mod session;
 mod start;
 pub mod tpm;

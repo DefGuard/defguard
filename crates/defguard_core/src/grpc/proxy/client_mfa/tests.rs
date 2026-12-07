@@ -126,6 +126,9 @@ async fn test_posture_check_success_emits_vpn_session_authorized_event(
         .expect("posture check should pass");
     let preshared_key = match outcome {
         super::PostureCheckOutcome::Approved { preshared_key } => preshared_key,
+        super::PostureCheckOutcome::ChallengeRequired { .. } => {
+            panic!("unexpected possession challenge")
+        }
         super::PostureCheckOutcome::Rejected { failed_checks } => {
             panic!("posture check unexpectedly failed: {failed_checks:?}")
         }
@@ -500,6 +503,9 @@ async fn test_posture_check_without_postures_approves_with_empty_preshared_key(
             preshared_key.is_empty(),
             "a location without postures must not hand out a preshared key"
         ),
+        super::PostureCheckOutcome::ChallengeRequired { .. } => {
+            panic!("unexpected possession challenge")
+        }
         super::PostureCheckOutcome::Rejected { failed_checks } => {
             panic!("posture check unexpectedly failed: {failed_checks:?}")
         }
@@ -594,6 +600,9 @@ async fn test_posture_check_without_postures_still_rejects_inactive_user(
     {
         Ok(super::PostureCheckOutcome::Approved { .. }) => {
             panic!("an inactive user must not be approved, even without postures")
+        }
+        Ok(super::PostureCheckOutcome::ChallengeRequired { .. }) => {
+            panic!("unexpected possession challenge")
         }
         Ok(super::PostureCheckOutcome::Rejected { .. }) => {
             panic!("expected an inactive-user error, not a posture rejection")
@@ -720,6 +729,9 @@ async fn test_posture_check_pass_emits_posture_check_passed_event(
         super::PostureCheckOutcome::Approved { preshared_key } => {
             assert_ne!(preshared_key, "");
         }
+        super::PostureCheckOutcome::ChallengeRequired { .. } => {
+            panic!("unexpected possession challenge")
+        }
         super::PostureCheckOutcome::Rejected { failed_checks } => {
             panic!("posture check unexpectedly failed: {failed_checks:?}")
         }
@@ -798,6 +810,9 @@ async fn test_posture_check_failure_revokes_active_session(
     {
         super::PostureCheckOutcome::Approved { .. } => {
             panic!("posture check with unencrypted disk should be rejected")
+        }
+        super::PostureCheckOutcome::ChallengeRequired { .. } => {
+            panic!("unexpected possession challenge")
         }
         super::PostureCheckOutcome::Rejected { failed_checks } => failed_checks,
     };
@@ -3068,6 +3083,14 @@ fn passing_linux_posture_data() -> DevicePostureData {
 }
 
 async fn save_linux_posture_policy(pool: &PgPool, location_id: Id) {
+    save_linux_posture_policy_with_attestation(pool, location_id, false).await;
+}
+
+async fn save_linux_posture_policy_with_attestation(
+    pool: &PgPool,
+    location_id: Id,
+    desktop_attestation: bool,
+) {
     let policy = DevicePosture {
         id: defguard_common::db::NoId,
         name: "client-mfa-test-posture".to_owned(),
@@ -3075,7 +3098,7 @@ async fn save_linux_posture_policy(pool: &PgPool, location_id: Id) {
         min_desktop_client_version: None,
         min_mobile_client_version: None,
         allow_prerelease_client: true,
-        desktop_attestation: false,
+        desktop_attestation,
         desktop_verification: false,
         mobile_attestation: false,
         mobile_verification: false,
@@ -3108,4 +3131,119 @@ async fn save_linux_posture_policy(pool: &PgPool, location_id: Id) {
     )
     .await
     .expect("failed to assign posture policy to location");
+}
+
+#[sqlx::test]
+async fn test_posture_connection_requires_a_fresh_proof_for_the_same_posture(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    use defguard_common::db::models::device_identity::DeviceAttestationStatus;
+    use defguard_proto::enterprise::attestation::{
+        PossessionChallengeSolution, Signature, SignatureAlgorithm, possession_challenge_solution,
+    };
+    use openssl::{
+        ec::{EcGroup, EcKey},
+        hash::MessageDigest,
+        nid::Nid,
+        pkey::PKey,
+        sign::Signer as OpenSslSigner,
+    };
+
+    use super::PostureCheckOutcome;
+    use crate::enterprise::db::models::device_identity::{DeviceIdentity, DeviceIdentityBackend};
+
+    set_enterprise_license();
+    let pool = setup_pool(options).await;
+    initialize_current_settings(&pool).await.unwrap();
+    let location = create_non_mfa_location(&pool).await;
+    save_linux_posture_policy_with_attestation(&pool, location.id, true).await;
+    let user = create_user(&pool).await;
+    let device = create_device(&pool, user.id).await;
+    attach_device_to_location(&pool, location.id, device.id).await;
+    let token = create_polling_token(&pool, device.id).await;
+    let (server, _event_rx, mut gateway_rx) = make_server(pool.clone());
+
+    let mut request = DevicePostureCheckRequest {
+        location_id: location.id,
+        pubkey: device.wireguard_pubkey.clone(),
+        device_posture_data: Some(passing_linux_posture_data()),
+        token: Some(token),
+        possession_challenge_solution: None,
+    };
+    assert!(matches!(
+        server.handle_posture_check(request.clone(), device_info()).await.unwrap(),
+        PostureCheckOutcome::Rejected { failed_checks }
+            if failed_checks == ["device attestation is required"]
+    ));
+
+    let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
+    let key = PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap();
+    DeviceIdentity {
+        device_id: device.id,
+        backend: DeviceIdentityBackend::Tpm,
+        public_key_der: key.public_key_to_der().unwrap(),
+        apple_sign_count: None,
+        tpm_ek_public: Some(vec![1]),
+        tpm_ek_certificate_chain_der: Some(vec![vec![1]]),
+        apple_key_id: None,
+    }
+    .save_verified(
+        &mut *pool.acquire().await.unwrap(),
+        DeviceAttestationStatus::Attested,
+        now_utc(),
+    )
+    .await
+    .unwrap();
+
+    let PostureCheckOutcome::ChallengeRequired { challenge } = server
+        .handle_posture_check(request.clone(), device_info())
+        .await
+        .unwrap()
+    else {
+        panic!("expected a challenge instead of a VPN session")
+    };
+    assert!(gateway_rx.try_recv().is_err());
+    assert!(
+        VpnClientSession::get_all_active_device_sessions_in_location(&pool, location.id, device.id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    let mut signer = OpenSslSigner::new(MessageDigest::sha256(), &key).unwrap();
+    signer.update(&challenge.data).unwrap();
+    request.possession_challenge_solution = Some(PossessionChallengeSolution {
+        identity_id: device.id.to_string(),
+        challenge_id: challenge.challenge_id,
+        result: Some(possession_challenge_solution::Result::Signature(
+            Signature {
+                algorithm: SignatureAlgorithm::EcdsaSha256 as i32,
+                signature: signer.sign_to_vec().unwrap(),
+            },
+        )),
+    });
+    let mut changed_posture = request.clone();
+    changed_posture
+        .device_posture_data
+        .as_mut()
+        .unwrap()
+        .defguard_client_version = "10.0.0".into();
+    assert!(matches!(
+        server.handle_posture_check(changed_posture, device_info()).await,
+        Err(status) if status.code() == Code::PermissionDenied
+    ));
+    assert!(gateway_rx.try_recv().is_err());
+    assert!(matches!(
+        server.handle_posture_check(request.clone(), device_info()).await.unwrap(),
+        PostureCheckOutcome::Approved { preshared_key } if !preshared_key.is_empty()
+    ));
+    assert!(
+        matches!(gateway_rx.try_recv().unwrap(), GatewayCommand::VpnSessionAuthorized(id, device, _) if id == location.id && device.wireguard_pubkey == request.pubkey)
+    );
+    assert!(matches!(
+        server.handle_posture_check(request, device_info()).await,
+        Err(status) if status.code() == Code::PermissionDenied
+    ));
+    assert!(gateway_rx.try_recv().is_err());
 }
