@@ -209,6 +209,97 @@ async fn test_mfa_config_code_throttle_survives_replacement_session_device_and_i
     context.finish().await.expect_server_finished().await;
 }
 
+#[sqlx::test]
+async fn test_email_send_respects_config_code_lockout(_: PgPoolOptions, options: PgConnectOptions) {
+    let mut context = HandlerTestContext::new(options).await;
+    complete_proxy_handshake(&mut context).await;
+    let smtp = configure_working_smtp(&context.pool).await;
+
+    let (user, device) = create_user_with_device(&context.pool).await;
+    let polling_token = create_polling_token(&context.pool, device.id).await;
+    let start = send_mfa_config_start(&mut context, &polling_token, &device.wireguard_pubkey).await;
+    let Some(core_response::Payload::MfaConfigStart(session)) = start.payload else {
+        panic!("expected MfaConfigStartResponse")
+    };
+    let session_token = session.session_token;
+    let throttle_key = format!("{}:{}", user.id, MfaMethod::Email as i32);
+    let limit = ThrottleScope::MfaConfigCode.limit();
+    let messages_before_send = smtp.message_count();
+
+    let sent = send_mfa_config_send_code(&mut context, &session_token).await;
+    assert!(matches!(
+        sent.payload,
+        Some(core_response::Payload::MfaConfigSendCode(_))
+    ));
+    smtp.wait_for_count(messages_before_send + 1).await;
+    assert_eq!(smtp.message_count(), messages_before_send + 1);
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        None,
+        "sending an email code must not charge the verification budget"
+    );
+
+    for _ in 0..limit {
+        let invalid =
+            send_mfa_config_authorize(&mut context, &session_token, MfaMethod::Email, "not-a-code")
+                .await;
+        assert_eq!(
+            assert_error_response(&invalid),
+            tonic::Code::Unauthenticated
+        );
+    }
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        Some(limit)
+    );
+
+    let blocked = send_mfa_config_send_code(&mut context, &session_token).await;
+    let (status, message, _) = assert_error_response_full(&blocked);
+    assert_eq!(status, tonic::Code::FailedPrecondition);
+    assert_eq!(
+        message,
+        "MFA configuration code attempt limit reached; try again after the 15-minute window expires"
+    );
+    assert!(
+        tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            smtp.wait_for_count(messages_before_send + 2),
+        )
+        .await
+        .is_err(),
+        "a locked email send must not deliver another code"
+    );
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        Some(limit),
+        "a blocked send must not consume verification attempts"
+    );
+
+    ThrottleScope::MfaConfigCode
+        .end_window(&context.pool, &throttle_key)
+        .await;
+    let resumed = send_mfa_config_send_code(&mut context, &session_token).await;
+    assert!(matches!(
+        resumed.payload,
+        Some(core_response::Payload::MfaConfigSendCode(_))
+    ));
+    smtp.wait_for_count(messages_before_send + 2).await;
+    assert_eq!(smtp.message_count(), messages_before_send + 2);
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        Some(limit),
+        "a resumed send must not charge verification attempts"
+    );
+}
+
 /// The fallback's email verification enables the factor without a second setup round-trip.
 #[sqlx::test]
 async fn test_email_fallback_enables_email_factor(_: PgPoolOptions, options: PgConnectOptions) {

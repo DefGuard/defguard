@@ -41,6 +41,17 @@ use tonic::Status;
 
 use super::mfa_setup::{RecoveryCodesPolicy, finalize_mfa_factor};
 
+const MFA_CONFIG_CODE_ATTEMPT_LIMIT_MESSAGE: &str =
+    "MFA configuration code attempt limit reached; try again after the 15-minute window expires";
+
+fn mfa_config_code_attempt_key(user_id: Id, method: MfaMethod) -> String {
+    format!("{user_id}:{}", method as i32)
+}
+
+fn mfa_config_code_attempt_limit_status() -> Status {
+    Status::failed_precondition(MFA_CONFIG_CODE_ATTEMPT_LIMIT_MESSAGE)
+}
+
 /// An unauthorized MFA configuration session and its user's current factor state.
 struct MfaConfigSession {
     token: Token,
@@ -404,12 +415,24 @@ impl MfaConfigServer {
             return Err(Status::permission_denied("method not configured"));
         }
 
-        let code = user.generate_email_mfa_code().map_err(|err| {
-            error!("MFA config send code: failed to generate email code: {err}");
-            Status::internal("unexpected error")
-        })?;
         let mut conn = self.pool.acquire().await.map_err(|err| {
             error!("MFA config send code: failed to acquire connection: {err}");
+            Status::internal("unexpected error")
+        })?;
+        let throttle_key = mfa_config_code_attempt_key(user.id, MfaMethod::Email);
+        if ThrottleScope::MfaConfigCode
+            .is_blocked(&mut *conn, &throttle_key)
+            .await
+            .map_err(|err| {
+                error!("MFA config send code: failed to check code attempt limit: {err}");
+                Status::internal("unexpected error")
+            })?
+        {
+            return Err(mfa_config_code_attempt_limit_status());
+        }
+
+        let code = user.generate_email_mfa_code().map_err(|err| {
+            error!("MFA config send code: failed to generate email code: {err}");
             Status::internal("unexpected error")
         })?;
         mfa_code_mail(&user.email, &mut conn, &user.first_name, &code, None, true)
@@ -529,7 +552,7 @@ impl MfaConfigServer {
         }
 
         let code_attempt_key = matches!(method, MfaMethod::Totp | MfaMethod::Email)
-            .then(|| format!("{}:{}", user.id, method as i32));
+            .then(|| mfa_config_code_attempt_key(user.id, method));
         let mut code_attempt = if code_attempt_key.is_some() {
             Some(self.pool.begin().await.map_err(|err| {
                 error!("MFA config authorize: failed to begin attempt transaction: {err}");
@@ -557,9 +580,7 @@ impl MfaConfigServer {
                     Status::internal("unexpected error")
                 })?;
             }
-            return Err(Status::failed_precondition(
-                "MFA configuration code attempt limit reached; try again after the 15-minute window expires",
-            ));
+            return Err(mfa_config_code_attempt_limit_status());
         }
 
         let valid = match method {
