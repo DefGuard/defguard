@@ -2,7 +2,7 @@ use defguard_common::{
     db::{
         Id,
         models::{
-            MFAMethod, Session, SessionState, User, WebAuthn,
+            MFAMethod, Session, SessionState, ThrottleScope, User, WebAuthn,
             settings::{Settings, update_current_settings},
             webauthn::AuthenticatorKind,
         },
@@ -21,9 +21,10 @@ use sqlx::{
 
 use super::support::{
     assert_error_response, assert_error_response_full, complete_proxy_handshake,
-    create_polling_token, create_user_with_device, generate_totp_code, register_webauthn_key,
-    send_code_mfa_setup_finish, send_code_mfa_setup_start, send_mfa_config_authorize,
-    send_mfa_config_end, send_mfa_config_send_code, send_mfa_config_start, setup_user_totp_mfa,
+    create_device_for_user, create_polling_token, create_user_with_device, generate_totp_code,
+    make_device_info, register_webauthn_key, send_code_mfa_setup_finish, send_code_mfa_setup_start,
+    send_mfa_config_authorize, send_mfa_config_authorize_with_device_info, send_mfa_config_end,
+    send_mfa_config_send_code, send_mfa_config_start, setup_user_totp_mfa,
     totp_code_from_base32_secret,
 };
 use crate::tests::common::HandlerTestContext;
@@ -50,6 +51,20 @@ async fn test_mfa_config_session_gates_factor_setup(_: PgPoolOptions, options: P
     let unauthorized =
         send_code_mfa_setup_start(&mut context, &session_token, MfaMethod::Totp).await;
     assert_error_response(&unauthorized);
+    let invalid =
+        send_mfa_config_authorize(&mut context, &session_token, MfaMethod::Totp, "not-a-code")
+            .await;
+    assert_eq!(
+        assert_error_response(&invalid),
+        tonic::Code::Unauthenticated
+    );
+    let throttle_key = format!("{}:{}", user.id, MfaMethod::Totp as i32);
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        Some(1)
+    );
 
     let authorized = send_mfa_config_authorize(
         &mut context,
@@ -64,6 +79,13 @@ async fn test_mfa_config_session_gates_factor_setup(_: PgPoolOptions, options: P
             Some(core_response::Payload::MfaConfigAuthorize(_))
         ),
         "a valid TOTP code must authorize the session"
+    );
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        Some(1),
+        "a valid code must not consume a failed-attempt budget"
     );
 
     let setup = send_code_mfa_setup_start(&mut context, &session_token, MfaMethod::Totp).await;
@@ -83,6 +105,107 @@ async fn test_mfa_config_session_gates_factor_setup(_: PgPoolOptions, options: P
     .await;
     assert_error_response(&replayed);
 
+    context.finish().await.expect_server_finished().await;
+}
+
+#[sqlx::test]
+async fn test_mfa_config_code_throttle_survives_replacement_session_device_and_ip(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let mut context = HandlerTestContext::new(options).await;
+    complete_proxy_handshake(&mut context).await;
+    let (mut user, first_device) = create_user_with_device(&context.pool).await;
+    setup_user_totp_mfa(&context.pool, &mut user).await;
+    let first_polling_token = create_polling_token(&context.pool, first_device.id).await;
+    let first_start = send_mfa_config_start(
+        &mut context,
+        &first_polling_token,
+        &first_device.wireguard_pubkey,
+    )
+    .await;
+    let Some(core_response::Payload::MfaConfigStart(first_session)) = first_start.payload else {
+        panic!("expected MfaConfigStartResponse")
+    };
+    let throttle_key = format!("{}:{}", user.id, MfaMethod::Totp as i32);
+    let limit = ThrottleScope::MfaConfigCode.limit();
+
+    for _ in 0..limit {
+        let invalid = send_mfa_config_authorize(
+            &mut context,
+            &first_session.session_token,
+            MfaMethod::Totp,
+            "not-a-code",
+        )
+        .await;
+        assert_eq!(
+            assert_error_response(&invalid),
+            tonic::Code::Unauthenticated
+        );
+    }
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        Some(limit)
+    );
+
+    let second_device = create_device_for_user(&context.pool, user.id).await;
+    let second_polling_token = create_polling_token(&context.pool, second_device.id).await;
+    let second_start = send_mfa_config_start(
+        &mut context,
+        &second_polling_token,
+        &second_device.wireguard_pubkey,
+    )
+    .await;
+    let Some(core_response::Payload::MfaConfigStart(second_session)) = second_start.payload else {
+        panic!("expected replacement MfaConfigStartResponse")
+    };
+    let code = generate_totp_code(&user);
+    let mut device_info = make_device_info();
+    device_info.ip_address = "198.51.100.10".to_owned();
+    let blocked = send_mfa_config_authorize_with_device_info(
+        &mut context,
+        &second_session.session_token,
+        MfaMethod::Totp,
+        &code,
+        device_info,
+    )
+    .await;
+    let (status, message, _) = assert_error_response_full(&blocked);
+    assert_eq!(status, tonic::Code::FailedPrecondition);
+    assert_eq!(
+        message,
+        "MFA configuration code attempt limit reached; try again after the 15-minute window expires"
+    );
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        Some(limit),
+        "blocked requests must not consume or extend the budget"
+    );
+
+    ThrottleScope::MfaConfigCode
+        .end_window(&context.pool, &throttle_key)
+        .await;
+    let mut recovery_device_info = make_device_info();
+    recovery_device_info.ip_address = "198.51.100.10".to_owned();
+    let recovered = send_mfa_config_authorize_with_device_info(
+        &mut context,
+        &second_session.session_token,
+        MfaMethod::Totp,
+        &code,
+        recovery_device_info,
+    )
+    .await;
+    assert!(
+        matches!(
+            recovered.payload,
+            Some(core_response::Payload::MfaConfigAuthorize(_))
+        ),
+        "the factor must work again after the attempt window expires"
+    );
     context.finish().await.expect_server_finished().await;
 }
 
@@ -130,6 +253,20 @@ async fn test_email_fallback_enables_email_factor(_: PgPoolOptions, options: PgC
     let code = user
         .generate_email_mfa_code()
         .expect("generate_email_mfa_code");
+    let invalid =
+        send_mfa_config_authorize(&mut context, &session_token, MfaMethod::Email, "not-a-code")
+            .await;
+    assert_eq!(
+        assert_error_response(&invalid),
+        tonic::Code::Unauthenticated
+    );
+    let throttle_key = format!("{}:{}", user.id, MfaMethod::Email as i32);
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        Some(1)
+    );
     let authorized =
         send_mfa_config_authorize(&mut context, &session_token, MfaMethod::Email, &code).await;
     let issued = match &authorized.payload {
@@ -141,6 +278,13 @@ async fn test_email_fallback_enables_email_factor(_: PgPoolOptions, options: PgC
     assert!(
         !issued.is_empty(),
         "the fallback must issue recovery codes when it enables the factor"
+    );
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        Some(1),
+        "a valid email code must not consume a failed-attempt budget"
     );
 
     let user = User::find_by_id(&context.pool, user.id)

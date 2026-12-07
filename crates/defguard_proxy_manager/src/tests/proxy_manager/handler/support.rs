@@ -1364,11 +1364,29 @@ pub(crate) async fn send_mfa_config_authorize(
     method: MfaMethod,
     code: &str,
 ) -> CoreResponse {
+    send_mfa_config_authorize_with_device_info(
+        context,
+        session_token,
+        method,
+        code,
+        make_device_info(),
+    )
+    .await
+}
+
+/// Send an MFA-config authorization request with explicit client metadata.
+pub(crate) async fn send_mfa_config_authorize_with_device_info(
+    context: &mut HandlerTestContext,
+    session_token: &str,
+    method: MfaMethod,
+    code: &str,
+    device_info: DeviceInfo,
+) -> CoreResponse {
     static MFA_CONFIG_AUTH_CTR: AtomicU64 = AtomicU64::new(4500);
     let id = MFA_CONFIG_AUTH_CTR.fetch_add(1, Ordering::Relaxed);
     context.mock_proxy().send_request(CoreRequest {
         id,
-        device_info: Some(make_device_info()),
+        device_info: Some(device_info),
         payload: Some(core_request::Payload::MfaConfigAuthorize(
             MfaConfigAuthorizeRequest {
                 session_token: session_token.to_owned(),
