@@ -70,6 +70,7 @@ const MANAGER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[tokio::main]
 async fn main() -> Result<(), anyhow::Error> {
+    #[allow(deprecated)]
     rustls::crypto::ring::default_provider()
         .install_default()
         .ok();

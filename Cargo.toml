@@ -67,7 +67,7 @@ humantime = "2.1"
 # match version used by sqlx
 ipnetwork = { version = "0.21", features = ["serde"] }
 jsonwebkey = { version = "0.4", features = ["pkcs-convert"] }
-jsonwebtoken = { version = "11.1", features = ["rust_crypto"] }
+jsonwebtoken = { version = "12.0", features = ["rust_crypto"] }
 ldap3 = { git = "https://github.com/DefGuard/ldap3", rev = "65ae9ad320770c63f366233ebe121534e16b59a7", features = ["tls"] }
 lettre = { version = "0.11", default-features = false, features = [
     "builder",
@@ -79,7 +79,7 @@ openidconnect = { version = "4.0", default-features = false, features = [
     "reqwest",
 ] }
 os_info = "3.15"
-parse_link_header = "0.4"
+parse_link_header = "0.5"
 pgp = { version = "0.21", default-features = false }
 prost = "0.14"
 prost-types = "0.14"
@@ -89,7 +89,7 @@ rand = "0.8"
 rcgen = { version = "0.14", features = ["x509-parser", "pem"] }
 regex = "1.10"
 reqwest = { version = "0.12", features = ["json"] }
-rsa = "0.9"
+rsa = "0.10"
 rust-ini = "0.21"
 rustls = { version = "0.23.46", features = ["ring"] }
 rustls-pki-types = "1.15"
@@ -112,7 +112,7 @@ sqlx = { version = "0.9", features = [
     "tls-native-tls",
     "uuid",
 ] }
-ssh-key = "0.6"
+ssh-key = "0.7"
 struct-patch = { version = "0.14", default-features = false, features = ["nesting"] }
 strum = { version = "0.28", features = ["derive"] }
 strum_macros = "0.28"

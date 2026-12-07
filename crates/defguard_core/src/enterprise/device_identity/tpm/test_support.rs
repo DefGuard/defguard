@@ -1,35 +1,32 @@
 use std::sync::LazyLock;
 
 use aes::Aes128;
-use cfb_mode::{
-    Decryptor,
-    cipher::{AsyncStreamCipher, KeyIvInit},
-};
+use cfb_mode::{Decryptor, cipher::KeyIvInit};
 use defguard_proto::device_identity::{
     AttestationChallenge, AttestationChallengeSolution, AttestationIdentity, CredentialChallenge,
     Signature, SignatureAlgorithm, TpmAttestationIdentity, TpmAttestationResponse, TpmEvidence,
     attestation_challenge, attestation_challenge_solution, attestation_identity,
 };
-use hmac::{Hmac, Mac};
+use getrandom::SysRng;
+use hmac::{Hmac, KeyInit, Mac};
 use p256::{
     PublicKey, SecretKey,
     ecdsa::{Signature as EcdsaSignature, SigningKey, signature::Signer},
-    elliptic_curve::sec1::ToEncodedPoint,
+    elliptic_curve::sec1::ToSec1Point,
     pkcs8::EncodePublicKey,
 };
-use rand::rngs::OsRng;
-use rsa::{Oaep, RsaPrivateKey, traits::PublicKeyParts};
-use sha2_10::{Digest, Sha256};
+use rsa::{Oaep, PrivateKey, traits::PublicKeyParts};
+use sha2::{Digest, Sha256};
 
 // The RustCrypto verifier is independent of the production OpenSSL implementation.
 // This lets the tests check interoperability without reusing the code under test.
 enum Ek {
     Ecc(SecretKey),
-    Rsa(Box<RsaPrivateKey>),
+    Rsa(Box<PrivateKey>),
 }
 
-static RSA_KEY: LazyLock<RsaPrivateKey> =
-    LazyLock::new(|| RsaPrivateKey::new(&mut OsRng, 2048).unwrap());
+static RSA_KEY: LazyLock<PrivateKey> =
+    LazyLock::new(|| PrivateKey::new(&mut SysRng, 2048).unwrap());
 
 /// A software TPM fixture independent of Core's OpenSSL implementation.
 pub struct Fixture {
@@ -54,7 +51,7 @@ fn header(algorithm: u16, attributes: u32, policy: &[u8]) -> Vec<u8> {
 }
 
 fn ecc_point(output: &mut Vec<u8>, key: &PublicKey) {
-    let point = key.to_encoded_point(false);
+    let point = key.to_sec1_point(false);
     sized(output, point.x().unwrap());
     sized(output, point.y().unwrap());
 }
@@ -71,7 +68,7 @@ pub(in crate::enterprise::device_identity) fn signing_public(
     for value in [0x0010u16, 0x0018, 0x000b, 0x0003, 0x0010] {
         bytes.extend_from_slice(&value.to_be_bytes());
     }
-    let point = key.verifying_key().to_encoded_point(false);
+    let point = key.verifying_key().to_sec1_point(false);
     sized(&mut bytes, point.x().unwrap());
     sized(&mut bytes, point.y().unwrap());
     bytes
@@ -96,7 +93,7 @@ impl Fixture {
             Ek::Rsa(key) => {
                 ek_public.extend_from_slice(&2048u16.to_be_bytes());
                 ek_public.extend_from_slice(&0u32.to_be_bytes());
-                sized(&mut ek_public, &key.n().to_bytes_be());
+                sized(&mut ek_public, &key.n().to_be_bytes_trimmed_vartime());
             }
             Ek::Ecc(key) => {
                 ek_public.extend_from_slice(&0x0003u16.to_be_bytes());
@@ -202,7 +199,7 @@ impl<'a> Reader<'a> {
 }
 
 fn kdfa(seed: &[u8], label: &[u8], context: &[u8], bits: u32) -> Vec<u8> {
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(seed).unwrap();
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(seed).unwrap();
     mac.update(&1u32.to_be_bytes());
     mac.update(label);
     mac.update(&[0]);
@@ -219,7 +216,7 @@ pub(in crate::enterprise::device_identity) fn activate(
     let seed = match &fixture.ek {
         Ek::Rsa(private) => private
             .decrypt(
-                Oaep::new_with_label::<Sha256, _>("IDENTITY\0"),
+                Oaep::<Sha256>::new_with_label(b"IDENTITY\0".as_slice()),
                 &challenge.encrypted_secret,
             )
             .unwrap(),
@@ -234,7 +231,7 @@ pub(in crate::enterprise::device_identity) fn activate(
             let ephemeral = PublicKey::from_sec1_bytes(&encoded).unwrap();
             let shared =
                 p256::ecdh::diffie_hellman(private.to_nonzero_scalar(), ephemeral.as_affine());
-            let public = private.public_key().to_encoded_point(false);
+            let public = private.public_key().to_sec1_point(false);
             Sha256::digest(
                 [
                     1u32.to_be_bytes().as_slice(),
@@ -252,13 +249,15 @@ pub(in crate::enterprise::device_identity) fn activate(
     let expected_mac = reader.sized();
     let ciphertext = reader.0;
     let integrity = kdfa(&seed, b"INTEGRITY", &[], 256);
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&integrity).unwrap();
+    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(&integrity).unwrap();
     mac.update(ciphertext);
     mac.update(ak_name);
     mac.verify_slice(expected_mac).unwrap();
     let storage = kdfa(&seed, b"STORAGE", ak_name, 128);
     let mut plaintext = ciphertext.to_vec();
-    Decryptor::<Aes128>::new(storage.as_slice().into(), &[0; 16].into()).decrypt(&mut plaintext);
+    Decryptor::<Aes128>::new_from_slices(&storage, &[0; 16])
+        .unwrap()
+        .decrypt(&mut plaintext);
     let mut reader = Reader(&plaintext);
     let secret = reader.sized().to_vec();
     assert!(reader.0.is_empty());
