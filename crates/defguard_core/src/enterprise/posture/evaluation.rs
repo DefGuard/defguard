@@ -1,5 +1,4 @@
-use defguard_common::datetime::DATE_FORMAT;
-use defguard_common::db::Id;
+use defguard_common::{datetime::DATE_FORMAT, db::Id};
 use defguard_proto::enterprise::posture::{
     BoolCheck, DevicePostureData, Int32Check, StringCheck, UnavailableReason,
     bool_check::Result as BoolResult, int32_check::Result as Int32Result,

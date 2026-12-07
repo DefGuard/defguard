@@ -21,7 +21,6 @@ use sqlx::{
     query,
 };
 use time::{Duration, PrimitiveDateTime};
-
 use tokio::sync::mpsc;
 
 use super::common::{client::TestClient, make_test_client, set_enterprise_license, setup_pool};
