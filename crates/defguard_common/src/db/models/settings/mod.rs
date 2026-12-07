@@ -1,9 +1,9 @@
 use std::{collections::HashMap, fmt, net::IpAddr, time::Duration};
 
+use getrandom::SysRng;
 use openidconnect::{JsonWebKeyId, core::CoreRsaPrivateSigningKey};
-use rand::rngs::OsRng;
 use rsa::{
-    RsaPrivateKey,
+    PrivateKey,
     pkcs1::EncodeRsaPrivateKey,
     pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding},
 };
@@ -488,7 +488,7 @@ impl Settings {
 
     /// Generates a new RSA private key for OpenID signing and serializes it as PKCS#8 DER.
     fn generate_openid_signing_key_der() -> Result<Vec<u8>, SettingsInitializationError> {
-        let key = RsaPrivateKey::new(&mut OsRng, OPENID_KEY_SIZE).map_err(|_| {
+        let key = PrivateKey::new(&mut SysRng, OPENID_KEY_SIZE).map_err(|_| {
             SettingsInitializationError::Invalid(
                 "openid_signing_key_der",
                 "failed to generate OpenID signing key",
@@ -506,7 +506,7 @@ impl Settings {
     }
 
     fn validate_openid_signing_key_der(key_der: &[u8]) -> Result<(), SettingsInitializationError> {
-        RsaPrivateKey::from_pkcs8_der(key_der)
+        PrivateKey::from_pkcs8_der(key_der)
             .map(|_| ())
             .map_err(|_| {
                 SettingsInitializationError::Invalid(
@@ -518,7 +518,7 @@ impl Settings {
 
     /// Serializes the deprecated config-provided OpenID RSA key as PKCS#8 DER for storage.
     fn openid_signing_key_der_from_config(
-        key: &RsaPrivateKey,
+        key: &PrivateKey,
     ) -> Result<Vec<u8>, SettingsInitializationError> {
         key.to_pkcs8_der()
             .map(|doc| doc.as_bytes().to_vec())
@@ -534,7 +534,7 @@ impl Settings {
     #[must_use]
     pub fn openid_key(&self) -> Option<CoreRsaPrivateSigningKey> {
         let key_der = self.openid_signing_key_der.as_deref()?;
-        let key = RsaPrivateKey::from_pkcs8_der(key_der).ok()?;
+        let key = PrivateKey::from_pkcs8_der(key_der).ok()?;
         let pem = key.to_pkcs1_pem(LineEnding::default()).ok()?;
         let key_id = JsonWebKeyId::new(rsa_jwk_thumbprint(&key));
         CoreRsaPrivateSigningKey::from_pem(pem.as_ref(), Some(key_id)).ok()
