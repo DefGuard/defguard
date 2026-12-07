@@ -22,7 +22,7 @@ model_derive.workspace = true
 css-inline = "0.26"
 image = { version = "0.25", default-features = false, features = ["png"] } # match with qrcode
 lettre.workspace = true
-mrml = "6.0"
+mrml = "7.0"
 pulldown-cmark.workspace = true
 qrcode = { version = "0.15", default-features = false, features = ["image"] }
 
