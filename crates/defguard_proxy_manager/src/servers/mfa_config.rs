@@ -2,7 +2,7 @@ use defguard_common::{
     db::{
         Id,
         models::{
-            Device, MFAMethod, Settings, User, biometric_auth::BiometricChallenge,
+            Device, MFAMethod, Settings, ThrottleScope, User, biometric_auth::BiometricChallenge,
             polling_token::PollingToken, vpn_client_session::VpnClientMfaMethod,
         },
     },
@@ -528,6 +528,42 @@ impl MfaConfigServer {
             return Err(Status::permission_denied("method not configured"));
         }
 
+        let code_attempt_key = matches!(method, MfaMethod::Totp | MfaMethod::Email)
+            .then(|| format!("{}:{}", user.id, method as i32));
+        let mut code_attempt = if code_attempt_key.is_some() {
+            Some(self.pool.begin().await.map_err(|err| {
+                error!("MFA config authorize: failed to begin attempt transaction: {err}");
+                Status::internal("unexpected error")
+            })?)
+        } else {
+            None
+        };
+        let code_attempt_allowed =
+            if let (Some(key), Some(transaction)) = (&code_attempt_key, code_attempt.as_mut()) {
+                Some(
+                    ThrottleScope::MfaConfigCode
+                        .hit(&mut **transaction, key)
+                        .await
+                        .map_err(|err| {
+                            error!("MFA config authorize: failed to charge code attempt: {err}");
+                            Status::internal("unexpected error")
+                        })?,
+                )
+            } else {
+                None
+            };
+        if code_attempt_allowed == Some(false) {
+            if let Some(transaction) = code_attempt.take() {
+                transaction.rollback().await.map_err(|err| {
+                    error!("MFA config authorize: failed to roll back blocked attempt: {err}");
+                    Status::internal("unexpected error")
+                })?;
+            }
+            return Err(Status::failed_precondition(
+                "MFA configuration code attempt limit reached; try again after the 15-minute window expires",
+            ));
+        }
+
         let valid = match method {
             MfaMethod::Totp => user.verify_totp_code(&request.code),
             MfaMethod::Fido2 => {
@@ -578,6 +614,19 @@ impl MfaConfigServer {
             }
             _ => user.verify_email_mfa_code(&request.code),
         };
+        if let Some(transaction) = code_attempt.take() {
+            if valid {
+                transaction.rollback().await.map_err(|err| {
+                    error!("MFA config authorize: failed to roll back successful attempt: {err}");
+                    Status::internal("unexpected error")
+                })?;
+            } else {
+                transaction.commit().await.map_err(|err| {
+                    error!("MFA config authorize: failed to commit failed attempt: {err}");
+                    Status::internal("unexpected error")
+                })?;
+            }
+        }
         if !valid {
             error!(
                 "MFA config authorize: invalid {method} code for user {}",
