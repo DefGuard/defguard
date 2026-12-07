@@ -5,13 +5,13 @@ use openidconnect::{JsonWebKeyId, core::CoreRsaPrivateSigningKey};
 use rsa::{
     PrivateKey,
     pkcs1::EncodeRsaPrivateKey,
-    pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding},
+    pkcs8::{EncodePrivateKey, LineEnding},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, FromRow, PgExecutor, PgPool, Type, query, query_as};
 use struct_patch::Patch;
 use thiserror::Error;
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 use url::Url;
 use uuid::Uuid;
 use webauthn_rs::prelude::WebauthnBuilder;
@@ -19,7 +19,8 @@ use webauthn_rs::prelude::WebauthnBuilder;
 use self::smtp::{SmtpAuthentication, SmtpEncryption, SmtpSettings, SmtpSettingsPatch};
 use crate::{
     config::DefGuardConfig, db::Id, global_value, random::gen_alphanumeric, rsa_jwk_thumbprint,
-    secret::SecretStringWrapper, types::AuthFlowType, utils::deserialize_optional_field,
+    rsa_key::rsa_private_key_from_pkcs8_der, secret::SecretStringWrapper, types::AuthFlowType,
+    utils::deserialize_optional_field,
 };
 
 pub mod smtp;
@@ -506,7 +507,7 @@ impl Settings {
     }
 
     fn validate_openid_signing_key_der(key_der: &[u8]) -> Result<(), SettingsInitializationError> {
-        PrivateKey::from_pkcs8_der(key_der)
+        rsa_private_key_from_pkcs8_der(key_der)
             .map(|_| ())
             .map_err(|_| {
                 SettingsInitializationError::Invalid(
@@ -533,11 +534,27 @@ impl Settings {
     /// Builds the runtime OpenID signing key from the stored DER-encoded private key.
     #[must_use]
     pub fn openid_key(&self) -> Option<CoreRsaPrivateSigningKey> {
-        let key_der = self.openid_signing_key_der.as_deref()?;
-        let key = PrivateKey::from_pkcs8_der(key_der).ok()?;
-        let pem = key.to_pkcs1_pem(LineEnding::default()).ok()?;
+        Self::openid_key_from_der(self.openid_signing_key_der.as_deref()?).ok()
+    }
+
+    fn openid_key_from_der(
+        key_der: &[u8],
+    ) -> Result<CoreRsaPrivateSigningKey, SettingsInitializationError> {
+        let key = rsa_private_key_from_pkcs8_der(key_der).map_err(|_| {
+            SettingsInitializationError::Invalid(
+                "openid_signing_key_der",
+                "invalid RSA private key",
+            )
+        })?;
         let key_id = JsonWebKeyId::new(rsa_jwk_thumbprint(&key));
-        CoreRsaPrivateSigningKey::from_pem(pem.as_ref(), Some(key_id)).ok()
+        // openidconnect decodes the PEM again with its own rsa version; settings tests cover unbalanced keys.
+        key.to_pkcs1_pem(LineEnding::default())
+            .ok()
+            .and_then(|pem| CoreRsaPrivateSigningKey::from_pem(pem.as_ref(), Some(key_id)).ok())
+            .ok_or(SettingsInitializationError::Invalid(
+                "openid_signing_key_der",
+                "failed to build OpenID signing key",
+            ))
     }
 
     /// Parse `defguard_url` and reject unsupported host forms.
@@ -910,7 +927,14 @@ impl Settings {
 
         match settings.openid_signing_key_der.as_deref() {
             Some(key_der) => {
-                Self::validate_openid_signing_key_der(key_der)?;
+                // Only OpenID depends on this key, so keep serving and leave the stored key
+                // untouched; replacing it would change the key ID and break relying parties.
+                if let Err(err) = Self::validate_openid_signing_key_der(key_der) {
+                    error!(
+                        "Stored OpenID signing key is invalid, OpenID provider will be unavailable \
+                        until it is fixed: {err}"
+                    );
+                }
             }
             None => {
                 settings.openid_signing_key_der = Some(Self::generate_openid_signing_key_der()?);
@@ -1051,13 +1075,7 @@ impl Settings {
                     "openid_signing_key_der",
                 ))?;
 
-        Self::validate_openid_signing_key_der(key_der)?;
-
-        self.openid_key()
-            .ok_or(SettingsInitializationError::Invalid(
-                "openid_signing_key_der",
-                "failed to build OpenID signing key",
-            ))
+        Self::openid_key_from_der(key_der)
     }
 
     pub fn proxy_public_url(&self) -> Result<Url, url::ParseError> {

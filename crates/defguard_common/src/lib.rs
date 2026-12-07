@@ -14,6 +14,7 @@ pub mod globals;
 pub mod hex;
 pub mod messages;
 pub mod random;
+pub mod rsa_key;
 pub mod secret;
 #[cfg(feature = "test-support")]
 pub mod testing;
