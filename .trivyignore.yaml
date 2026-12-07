@@ -2,3 +2,6 @@ ignorePaths:
   - e2e/**
 
 vulnerabilities:
+  - id: CVE-2023-49092
+    expired_at: 2027-03-07
+    statement: "Same as RUSTSEC-2023-0071 (ignored in deny.toml); rsa 0.10 blocked by jsonwebtoken, openidconnect and pgp still requiring rsa 0.9"

@@ -116,6 +116,9 @@ const ModalContent = ({
 }: Omit<Props, 'isOpen'>) => {
   const [draft, setDraft] = useState<ColumnFilterParams>(() => value);
   const [invalidFields, setInvalidFields] = useState(() => new Set<string>());
+  const hasDraftFilters = Object.values(draft).some((values) =>
+    values.some((item) => String(item).trim().length > 0),
+  );
 
   const fields = useMemo(
     (): FilterField[] => [
@@ -270,15 +273,17 @@ const ModalContent = ({
         })}
       </div>
       <Controls>
-        <Button
-          variant="outlined"
-          text={m.connections_filters_reset_all()}
-          testId="connections-filters-reset"
-          onClick={() => {
-            onApply({});
-            onClose();
-          }}
-        />
+        {hasDraftFilters && (
+          <Button
+            variant="outlined"
+            text={m.connections_filters_reset_all()}
+            testId="connections-filters-reset"
+            onClick={() => {
+              setDraft({});
+              setInvalidFields(new Set());
+            }}
+          />
+        )}
         <div className="right">
           <Button
             variant="secondary"
