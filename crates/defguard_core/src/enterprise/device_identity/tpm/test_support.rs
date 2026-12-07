@@ -5,7 +5,7 @@ use cfb_mode::{
     Decryptor,
     cipher::{AsyncStreamCipher, KeyIvInit},
 };
-use defguard_proto::device_identity::{
+use defguard_proto::enterprise::attestation::{
     AttestationChallenge, AttestationChallengeSolution, AttestationIdentity, CredentialChallenge,
     Signature, SignatureAlgorithm, TpmAttestationIdentity, TpmAttestationResponse, TpmEvidence,
     attestation_challenge, attestation_challenge_solution, attestation_identity,
