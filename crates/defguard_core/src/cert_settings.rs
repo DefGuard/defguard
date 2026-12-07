@@ -47,6 +47,7 @@ pub(crate) async fn parse_cert(
     cert_pem: &str,
     key_pem: &str,
 ) -> Result<CertificateInfo, CertSettingsError> {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     RustlsConfig::from_pem(cert_pem.as_bytes().to_vec(), key_pem.as_bytes().to_vec())

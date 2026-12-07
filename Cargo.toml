@@ -79,7 +79,7 @@ openidconnect = { version = "4.0", default-features = false, features = [
     "reqwest",
 ] }
 os_info = "3.15"
-parse_link_header = "0.4"
+parse_link_header = "0.5"
 pgp = { version = "0.21", default-features = false }
 prost = "0.14"
 prost-types = "0.14"
