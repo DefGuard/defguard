@@ -538,21 +538,19 @@ impl MfaConfigServer {
         } else {
             None
         };
-        let code_attempt_allowed =
+        let code_attempt_blocked =
             if let (Some(key), Some(transaction)) = (&code_attempt_key, code_attempt.as_mut()) {
-                Some(
-                    ThrottleScope::MfaConfigCode
-                        .hit(&mut **transaction, key)
-                        .await
-                        .map_err(|err| {
-                            error!("MFA config authorize: failed to charge code attempt: {err}");
-                            Status::internal("unexpected error")
-                        })?,
-                )
+                !ThrottleScope::MfaConfigCode
+                    .hit(&mut **transaction, key)
+                    .await
+                    .map_err(|err| {
+                        error!("MFA config authorize: failed to charge code attempt: {err}");
+                        Status::internal("unexpected error")
+                    })?
             } else {
-                None
+                false
             };
-        if code_attempt_allowed == Some(false) {
+        if code_attempt_blocked {
             if let Some(transaction) = code_attempt.take() {
                 transaction.rollback().await.map_err(|err| {
                     error!("MFA config authorize: failed to roll back blocked attempt: {err}");
