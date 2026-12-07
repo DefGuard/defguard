@@ -3,7 +3,6 @@ use std::{net::IpAddr, sync::OnceLock};
 use clap::{Args, Parser, Subcommand, ValueEnum, value_parser};
 use humantime::Duration;
 use ipnetwork::IpNetwork;
-use jiff::tz::TimeZone;
 use openidconnect::{JsonWebKeyId, core::CoreRsaPrivateSigningKey};
 use reqwest::Url;
 use rsa::{
@@ -12,7 +11,8 @@ use rsa::{
     pkcs8::{DecodePrivateKey, LineEnding},
 };
 use secrecy::SecretString;
-use serde::Serialize;
+use serde::{Serialize, Serializer};
+use time_tz::{TimeZone, Tz, timezones};
 
 use crate::{VERSION, db::Id, rsa_jwk_thumbprint};
 
@@ -80,11 +80,11 @@ pub struct DefGuardConfig {
     #[arg(
         long,
         env = "DEFGUARD_MAIL_TIMEZONE",
-        value_parser = TimeZone::get,
+        value_parser = Self::parse_time_zone,
         default_value = "UTC"
     )]
-    #[serde(serialize_with = "jiff::fmt::serde::tz::required::serialize")]
-    pub mail_timezone: TimeZone,
+    #[serde(serialize_with = "DefGuardConfig::serialize_time_zone")]
+    pub mail_timezone: &'static Tz,
 
     #[arg(long, env = "DEFGUARD_OPENID_KEY", value_parser = Self::parse_openid_key)]
     #[deprecated(since = "2.0.0", note = "Use auto-generated openid signing key")]
@@ -376,7 +376,7 @@ impl DefGuardConfig {
             // sqlx safe default
             database_pool_size: 10,
             http_port: 8000,
-            mail_timezone: TimeZone::UTC,
+            mail_timezone: timezones::db::UTC,
             openid_signing_key: None,
             hmac: false,
             url: None,
@@ -422,6 +422,18 @@ impl DefGuardConfig {
                 .to_owned()),
             _ => Ok(()),
         }
+    }
+
+    /// Look up an IANA time zone by name, e.g. `Europe/Warsaw`.
+    fn parse_time_zone(name: &str) -> Result<&'static Tz, String> {
+        timezones::get_by_name(name).ok_or_else(|| format!("unknown time zone `{name}`"))
+    }
+
+    fn serialize_time_zone<S: Serializer>(
+        time_zone: &&'static Tz,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(time_zone.name())
     }
 
     /// Try PKCS#1 and PKCS#8 PEM formats.
