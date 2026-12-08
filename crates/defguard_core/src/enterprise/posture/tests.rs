@@ -1494,3 +1494,70 @@ async fn fail_android_security_patch_unparseable(_: PgPoolOptions, options: PgCo
             && matches!(reasons[0], super::FailureReason::CheckUnavailable { .. })
     ));
 }
+
+#[sqlx::test]
+async fn test_posture_combines_identity_requirements_across_policies(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    set_enterprise_license();
+    let location_id = create_location(&pool).await;
+    let mut policy_ids = Vec::new();
+
+    // Each requirement appears in only one policy, so overwriting either way loses a flag.
+    for (name, desktop_attestation, desktop_verification) in
+        [("attestation", true, false), ("verification", false, true)]
+    {
+        let policy = DevicePosture {
+            id: NoId,
+            name: name.into(),
+            description: None,
+            min_desktop_client_version: None,
+            min_mobile_client_version: None,
+            allow_prerelease_client: true,
+            desktop_attestation,
+            desktop_verification,
+            mobile_attestation: false,
+            mobile_verification: false,
+        }
+        .save(&pool)
+        .await
+        .unwrap();
+        DevicePostureOsRule {
+            id: NoId,
+            posture_id: policy.id,
+            os_type: OsType::Linux,
+            min_os_version: None,
+            disk_encryption_required: None,
+            antivirus_required: None,
+            ad_domain_joined_required: None,
+            windows_security_update_max_age: None,
+            min_kernel_version: None,
+            device_integrity_required: None,
+            android_security_patch_level_max_age: None,
+        }
+        .save(&pool)
+        .await
+        .unwrap();
+        policy_ids.push(policy.id);
+    }
+    DevicePostureLocation::set_for_location(
+        &mut pool.acquire().await.unwrap(),
+        location_id,
+        &policy_ids,
+    )
+    .await
+    .unwrap();
+
+    let result = validate_posture(
+        &pool,
+        location_id,
+        TEST_DEVICE_PUBKEY,
+        Some(&linux_posture_data("22.04", true)),
+    )
+    .await
+    .unwrap();
+    assert!(matches!(result, super::PostureResult::Pass(requirements)
+        if requirements.attestation && requirements.verification));
+}

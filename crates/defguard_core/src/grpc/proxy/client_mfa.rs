@@ -1439,10 +1439,10 @@ impl ClientMfaServer {
 
     /// Handles a `PostureCheck` request from the proxy bidi stream.
     ///
-    /// Validates the posture data, and on success creates a new `VpnClientSession`
-    /// with a generated preshared key. Returns a typed outcome so the caller can
-    /// map it to the appropriate `CoreResponse` payload without needing to know about
-    /// session internals.
+    /// When proof of possession is required, the first request returns a challenge without
+    /// creating a VPN session or returning a preshared key. The client must repeat the request
+    /// with the same posture data and the proof. Only an approved attempt creates the session
+    /// and returns the generated preshared key.
     ///
     /// A location with no postures assigned is approved with an *empty* preshared key and no
     /// session, since its peers are handed to the gateway without one.
@@ -1534,7 +1534,7 @@ impl ClientMfaServer {
                     },
                 )),
             }) {
-                error!("Failed to emit DevicePostureCheckFailed event: {err}");
+                warn!(device_id = device.id, location_id = location.id, error = %err, "Failed to emit DevicePostureCheckFailed event");
             }
 
             self.revoke_rejected_posture_sessions(location, user, device, ip)
@@ -1569,7 +1569,7 @@ impl ClientMfaServer {
                 },
             )),
         }) {
-            error!("Failed to emit DevicePostureCheckPassed event: {err}");
+            warn!(device_id = device.id, location_id = location.id, error = %err, "Failed to emit DevicePostureCheckPassed event");
         }
 
         info!(
