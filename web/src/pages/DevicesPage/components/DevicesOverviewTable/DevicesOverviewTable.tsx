@@ -351,7 +351,6 @@ export const DevicesOverviewTable = () => {
                   <MutedText text={m.devices_unknown()} />
                 </TableCell>
               );
-            const osVersion = info.row.original.os_version;
             return (
               <TableCell>
                 <Icon
@@ -359,7 +358,7 @@ export const DevicesOverviewTable = () => {
                   size={osIconSize}
                   staticColor={ThemeVariable.FgNeutral}
                 />
-                <span>{systemText(osType, osVersion)}</span>
+                <span>{systemText(osType, info.row.original)}</span>
               </TableCell>
             );
           },
