@@ -610,7 +610,7 @@ impl AclRule {
 
 #[derive(Debug, Default)]
 pub(crate) struct ParsedDestination {
-    addrs: Vec<IpNetwork>,
+    pub(crate) addrs: Vec<IpNetwork>,
     pub(crate) ranges: Vec<(IpAddr, IpAddr)>,
 }
 

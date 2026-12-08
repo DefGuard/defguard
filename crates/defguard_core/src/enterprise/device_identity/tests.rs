@@ -203,11 +203,11 @@ fn test_qualifying_data_hashes_the_exact_issued_bytes() {
 }
 
 #[tokio::test]
-async fn test_start_rejects_missing_unsupported_or_invalid_identity_without_persistence() {
+async fn test_start_rejects_missing_or_invalid_identity_without_persistence() {
     let mut settings = Settings::default();
     settings.enrollment_session_timeout_minutes = 30;
     set_settings(Some(settings));
-    use defguard_proto::device_identity::{
+    use defguard_proto::enterprise::attestation::{
         AppleAttestationIdentity, AttestationIdentity, TpmAttestationIdentity,
         attestation_identity::Backend,
     };
@@ -220,7 +220,7 @@ async fn test_start_rejects_missing_unsupported_or_invalid_identity_without_pers
             Some(Backend::AppleAppAttest(AppleAttestationIdentity {
                 key_id: "key".into(),
             })),
-            Code::Unimplemented,
+            Code::InvalidArgument,
         ),
         (
             Some(Backend::Tpm(TpmAttestationIdentity::default())),
@@ -241,20 +241,15 @@ async fn test_start_rejects_missing_unsupported_or_invalid_identity_without_pers
 }
 
 #[tokio::test]
-async fn test_finish_rejects_absent_unsupported_or_reported_failure_without_persistence() {
-    use defguard_proto::device_identity::{
-        AppleEvidence, AttestationChallengeSolution, IdentityErrorCode,
-        attestation_challenge_solution::Result,
+async fn test_finish_rejects_absent_result_or_reported_failure_without_persistence() {
+    use defguard_proto::enterprise::attestation::{
+        AttestationChallengeSolution, IdentityErrorCode, attestation_challenge_solution::Result,
     };
     let pool = PgPoolOptions::new()
         .connect_lazy("postgres://unused:unused@localhost/unused")
         .unwrap();
     for (result, expected) in [
         (None, Code::InvalidArgument),
-        (
-            Some(Result::AppleAppAttest(AppleEvidence::default())),
-            Code::Unimplemented,
-        ),
         (
             Some(Result::Error(IdentityErrorCode::BackendFailure.into())),
             Code::FailedPrecondition,

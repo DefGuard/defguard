@@ -19,12 +19,12 @@ defguard_web_ui.workspace = true
 model_derive.workspace = true
 
 # mail (moved in-crate from the former defguard_mail crate)
-css-inline = "0.23"
+css-inline = "0.26"
 image = { version = "0.25", default-features = false, features = ["png"] } # match with qrcode
 lettre.workspace = true
 mrml = "6.0"
 pulldown-cmark.workspace = true
-qrcode = { version = "0.14", default-features = false, features = ["image"] }
+qrcode = { version = "0.15", default-features = false, features = ["image"] }
 
 # external dependencies
 ammonia.workspace = true
@@ -93,11 +93,11 @@ tracing-subscriber.workspace = true
 trait-variant.workspace = true
 ua-parser.workspace = true
 # Shared TPM fixtures, enabled only by test-support.
-aes = { version = "0.8", optional = true }
-cfb-mode = { version = "0.8", optional = true }
-hmac = { version = "0.12", optional = true }
-p256 = { version = "0.13", features = ["ecdh", "ecdsa", "pkcs8"], optional = true }
-sha2_10 = { package = "sha2", version = "0.10", optional = true }
+aes = { version = "0.9", optional = true }
+cfb-mode = { version = "0.9", optional = true }
+getrandom = { workspace = true, optional = true }
+hmac = { version = "0.13", optional = true }
+p256 = { version = "0.14", features = ["ecdh", "ecdsa", "pkcs8"], optional = true }
 # openapi
 utoipa = { workspace = true, optional = true }
 utoipa-swagger-ui = { workspace = true, optional = true }
@@ -120,18 +120,17 @@ default = ["openapi"]
 # every other endpoint keeps working.
 openapi = ["dep:utoipa", "dep:utoipa-swagger-ui", "defguard_common/openapi"]
 # Shares software attestation fixtures and test CAs with other crates.
-test-support = ["dep:aes", "dep:cfb-mode", "dep:hmac", "dep:p256", "dep:sha2_10"]
+test-support = ["dep:aes", "dep:cfb-mode", "dep:getrandom", "dep:hmac", "dep:p256"]
 
 [[example]]
 name = "openapi"
 required-features = ["openapi"]
 
 [dev-dependencies]
-aes = "0.8"
-cfb-mode = "0.8"
-hmac = "0.12"
-p256 = { version = "0.13", features = ["ecdh", "ecdsa", "pkcs8"] }
-sha2_10 = { package = "sha2", version = "0.10" }
+aes = "0.9"
+cfb-mode = "0.9"
+hmac = "0.13"
+p256 = { version = "0.14", features = ["ecdh", "ecdsa", "pkcs8"] }
 # Enable the shared test-only helpers (mock SMTP server) for the test build.
 defguard_common = { workspace = true, features = ["test-support"] }
 claims.workspace = true

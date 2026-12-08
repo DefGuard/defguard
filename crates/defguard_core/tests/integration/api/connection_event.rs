@@ -63,6 +63,7 @@ struct FilterOptions {
     locations: Vec<FilterOption>,
     gateways: Vec<FilterOption>,
     devices: Vec<FilterOption>,
+    users: Vec<FilterOption>,
 }
 
 const DEVICE_IP: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 1, 1, 2));
@@ -324,6 +325,76 @@ async fn test_search_connection_events(_: PgPoolOptions, options: PgConnectOptio
 }
 
 #[sqlx::test]
+async fn test_address_port_and_user_filters(_: PgPoolOptions, options: PgConnectOptions) {
+    let pool = setup_pool(options).await;
+    let (client, state) = make_test_client(pool.clone()).await;
+    let fixture = setup(&client, &pool, state.test_user.id).await;
+
+    let known = event(&fixture, 2, ConnectionDirection::Outbound)
+        .save(&pool)
+        .await
+        .unwrap();
+    let unknown = ConnectionEvent {
+        source_ip: "172.16.0.9".parse().unwrap(),
+        destination_ip: "2001:db8::53".parse().unwrap(),
+        destination_port: Some(53),
+        device_id: None,
+        ..event(&fixture, 1, ConnectionDirection::Inbound)
+    };
+    let unknown = unknown.save(&pool).await.unwrap();
+    let portless = ConnectionEvent {
+        protocol: 1,
+        destination_port: None,
+        ..event(&fixture, 3, ConnectionDirection::Outbound)
+    };
+    let portless = portless.save(&pool).await.unwrap();
+
+    for (query, expected) in [
+        ("source=10.1.1.2", vec![known.id, portless.id]),
+        ("source=10.1.1.0/24", vec![known.id, portless.id]),
+        ("source=10.1.1.1-10.1.1.5", vec![known.id, portless.id]),
+        ("source=10.2.0.0/16", Vec::new()),
+        ("source=10.2.0.0/16,172.16.0.0/12", vec![unknown.id]),
+        ("destination=2001:db8::/32", vec![unknown.id]),
+        ("destination=192.168.5.5", vec![known.id, portless.id]),
+        ("destination=192.168.5.6-192.168.5.9", Vec::new()),
+        // events without a destination port never match a port filter
+        ("port=443", vec![known.id]),
+        ("port=400-500", vec![known.id]),
+        ("port=22,53,443", vec![unknown.id, known.id]),
+        ("port=22", Vec::new()),
+        ("source=10.1.1.2&port=53", Vec::new()),
+        // users match through the devices they currently own
+        (
+            &format!("user={}", state.test_user.id),
+            vec![known.id, portless.id],
+        ),
+        (&format!("user={}", state.test_user.id + 1000), Vec::new()),
+    ] {
+        let response = fetch(&client, query).await;
+        assert_eq!(ids(&response), expected, "{query}");
+    }
+
+    for query in [
+        "source=nonsense",
+        "destination=10.0.0.9-10.0.0.1",
+        "source=fe80::1%25eth0",
+        "source=fe80::1%25eth0-fe80::9",
+        "port=99999",
+    ] {
+        let response = client
+            .get(format!("/api/v1/connection_event?{query}"))
+            .send()
+            .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{query}"
+        );
+    }
+}
+
+#[sqlx::test]
 async fn test_connection_event_filter_options(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
     let (client, state) = make_test_client(pool.clone()).await;
@@ -358,6 +429,9 @@ async fn test_connection_event_filter_options(_: PgPoolOptions, options: PgConne
         device.context.as_deref(),
         Some(state.test_user.username.as_str())
     );
+    assert!(options.users.iter().any(|option| {
+        option.id == state.test_user.id && option.name == state.test_user.username
+    }));
 }
 
 #[sqlx::test]

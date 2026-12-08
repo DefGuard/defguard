@@ -285,7 +285,7 @@ pub enum DeviceAttestationChallenge {
         /// The SHA-256 digest of the activation secret. Core stores only the digest for comparison.
         activation_secret_hash: [u8; 32],
     },
-    /// Reserved for Apple App Attest, which Core does not yet verify.
+    /// Apple App Attest, whose evidence must attest the key supplied at Start.
     AppleAppAttest {
         /// The Base64 App Attest key identifier supplied at Start.
         key_id: String,

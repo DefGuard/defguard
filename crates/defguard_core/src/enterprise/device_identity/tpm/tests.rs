@@ -1,4 +1,4 @@
-use defguard_proto::device_identity::{SignatureAlgorithm, TpmAttestationIdentity};
+use defguard_proto::enterprise::attestation::{SignatureAlgorithm, TpmAttestationIdentity};
 use p256::{
     ecdsa::{
         Signature, VerifyingKey,
@@ -6,7 +6,7 @@ use p256::{
     },
     pkcs8::{DecodePublicKey, EncodePublicKey},
 };
-use sha2_10::{Digest, Sha256};
+use sha2::{Digest, Sha256};
 
 use super::{
     TpmError, create_challenge,
@@ -54,10 +54,6 @@ fn test_ecc_and_rsa_credentials_activate_and_certify_the_identity_key() {
         let verified = verify_attestation(&prepared.verification, DATA, &response).unwrap();
         assert_eq!(verified.ek_public, fixture.metadata.ek_public);
         assert!(verified.ek_certificate_chain_der.is_empty());
-        assert_eq!(
-            verified.public_key_fingerprint().as_slice(),
-            Sha256::digest(&verified.public_key_der).as_slice()
-        );
         let public = VerifyingKey::from_public_key_der(&verified.public_key_der).unwrap();
         assert_eq!(public, *fixture.identity.verifying_key());
         assert_eq!(

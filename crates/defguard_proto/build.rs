@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 "../../proto/enterprise/v2/firewall/firewall.proto",
                 "../../proto/enterprise/v2/monitor/monitor.proto",
                 "../../proto/enterprise/v2/posture/posture.proto",
-                "../../proto/common/device_identity.proto",
+                "../../proto/enterprise/v2/attestation/device_identity.proto",
                 "../../proto/common/client_types.proto",
             ],
             &["../../proto"],

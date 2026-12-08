@@ -17,7 +17,7 @@ use defguard_core::{
 };
 use defguard_proto::{
     client_types,
-    device_identity::{
+    enterprise::attestation::{
         PossessionChallengeSolution, Signature, SignatureAlgorithm, possession_challenge_solution,
     },
     proxy::{CoreRequest, DeviceInfo, core_request, core_response},

@@ -38,7 +38,7 @@ use defguard_proto::proxy::{
 };
 use defguard_version::server::DefguardVersionLayer;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
-use rsa::{RsaPrivateKey, pkcs8::EncodePrivateKey, traits::PublicKeyParts};
+use rsa::{PrivateKey, pkcs8::EncodePrivateKey, traits::PublicKeyParts};
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use tokio::{
     net::{TcpListener, UnixListener},
@@ -552,6 +552,23 @@ impl HandlerTestContext {
             .expect("expected proxy in database")
     }
 
+    /// The handler runs each request in its own task and looks up the session before it
+    /// parks the waiter, so one yield does not guarantee the waiter exists.
+    pub(crate) async fn wait_for_remote_mfa_waiter(&self) {
+        timeout(RECEIVE_TIMEOUT, async {
+            while self
+                .remote_mfa_responses
+                .read()
+                .expect("failed to lock remote MFA waiters")
+                .is_empty()
+            {
+                yield_now().await;
+            }
+        })
+        .await
+        .expect("timed out waiting for the handler to park the remote MFA waiter");
+    }
+
     pub(crate) async fn finish(mut self) -> MockProxyHarness {
         self.remote_mfa_responses
             .write()
@@ -864,8 +881,8 @@ impl MockOidcProvider {
     /// Spawn a new mock OIDC provider on a random loopback port.
     pub(crate) async fn start() -> Self {
         // generate RSA-2048 key pair
-        let mut rng = rand::thread_rng();
-        let private_key = RsaPrivateKey::new(&mut rng, 2048).expect("failed to generate RSA key");
+        let mut rng = getrandom::SysRng;
+        let private_key = PrivateKey::new(&mut rng, 2048).expect("failed to generate RSA key");
 
         // Export as PKCS#8 PEM for jsonwebtoken
         let pem = private_key
@@ -876,8 +893,8 @@ impl MockOidcProvider {
 
         // build JWKS n / e
         let pub_key = private_key.to_public_key();
-        let n_bytes = pub_key.n().to_bytes_be();
-        let e_bytes = pub_key.e().to_bytes_be();
+        let n_bytes = pub_key.n().to_be_bytes_trimmed_vartime();
+        let e_bytes = pub_key.e().to_be_bytes_trimmed_vartime();
         let jwks_n = URL_SAFE_NO_PAD.encode(&n_bytes);
         let jwks_e = URL_SAFE_NO_PAD.encode(&e_bytes);
 

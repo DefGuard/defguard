@@ -2041,6 +2041,7 @@ export interface ConnectionEventFilterOptions {
   gateways: ConnectionEventFilterOption[];
   rules: ConnectionEventFilterOption[];
   devices: ConnectionEventFilterOption[];
+  users: ConnectionEventFilterOption[];
 }
 
 export type ConnectionEventSortKey =
@@ -2059,6 +2060,12 @@ export type ConnectionEventRequestParams = {
   gateway?: number[];
   rule?: number[];
   device?: number[];
+  user?: number[];
+  /** Addresses, networks and ranges in ACL destination syntax, one comma-separated value. */
+  source?: string[];
+  destination?: string[];
+  /** Ports and port ranges in ACL port syntax, one comma-separated value. */
+  port?: string[];
   search?: string;
   sort_by?: ConnectionEventSortKey;
   sort_order?: SortDirectionValue;

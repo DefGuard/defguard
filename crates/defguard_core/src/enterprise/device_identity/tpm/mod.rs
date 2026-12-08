@@ -8,9 +8,8 @@ mod credential;
 pub(super) mod ek_trust;
 mod public;
 
-use defguard_proto::device_identity::CredentialChallenge;
+use defguard_proto::enterprise::attestation::CredentialChallenge;
 use openssl::error::ErrorStack;
-use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 use crate::enterprise::db::models::device_identity::DeviceAttestationChallenge;
@@ -53,13 +52,6 @@ pub struct VerifiedIdentity {
     pub ek_public: Vec<u8>,
     /// The client supplied this chain. Manufacturer trust requires separate validation.
     pub ek_certificate_chain_der: Vec<Vec<u8>>,
-}
-
-impl VerifiedIdentity {
-    /// Computes the SHA-256 fingerprint of the identity SPKI DER.
-    pub fn public_key_fingerprint(&self) -> [u8; 32] {
-        Sha256::digest(&self.public_key_der).into()
-    }
 }
 
 fn check_certificates(certificates: &[Vec<u8>]) -> Result<()> {
