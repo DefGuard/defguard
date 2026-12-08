@@ -23,6 +23,7 @@ import { PolicyOsVariant } from '../../../../shared/components/SystemSelector/ty
 import { useTableLayout } from '../../../../shared/components/table/hooks/useTableLayout';
 import { useTableState } from '../../../../shared/components/table/hooks/useTableState';
 import { TableLayout } from '../../../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../../../shared/components/table/tableIds';
 import type { TableColumnFiltersState } from '../../../../shared/components/table/types';
 import { AppText } from '../../../../shared/defguard-ui/components/AppText/AppText';
 import { Badge } from '../../../../shared/defguard-ui/components/Badge/Badge';
@@ -115,7 +116,10 @@ const getFilterValues = <T,>(
 };
 
 export const DevicesOverviewTable = () => {
-  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const tableState = useTableState({
+    id: TableId.Devices,
+    initialSorting: [{ id: 'name', desc: false }],
+  });
   const { search, sorting, columnFilters } = tableState;
   const isEnterprise = useEnterpriseTier();
 
