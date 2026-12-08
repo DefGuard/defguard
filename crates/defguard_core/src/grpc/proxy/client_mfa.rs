@@ -11,7 +11,8 @@ use defguard_common::{
         Id,
         models::{
             Device, User, WireguardNetwork,
-            device::{DeviceState, WireguardNetworkDevice},
+            device::{DeviceState, DeviceVerificationStatus, WireguardNetworkDevice},
+            device_identity::DeviceAttestationStatus,
             mfa_flow::{MfaFlow, MfaFlowStep},
             polling_token::PollingToken,
             vpn_client_mfa_session::{VpnClientMfaSession, VpnMfaFlowKind, hash_token},
@@ -35,7 +36,10 @@ use defguard_proto::{
         mfa_flow_remote_response, mfa_flow_start_response, mfa_flow_step_finish_request,
         mfa_step_result, mfa_step_started,
     },
-    enterprise::posture::{DevicePostureCheckRequest, DevicePostureData},
+    enterprise::{
+        attestation::{PossessionChallenge, PossessionChallengeSolution},
+        posture::{DevicePostureCheckRequest, DevicePostureData},
+    },
     proxy::{
         self, AwaitRemoteMfaFinishRequest, AwaitRemoteMfaFinishResponse,
         ClientMfaTokenValidationRequest, ClientMfaTokenValidationResponse, CoreResponse,
@@ -50,7 +54,10 @@ use tokio::{
 use tonic::{Code, Status};
 
 use crate::{
-    enterprise::posture::{PostureCheckError, PostureResult, validate_posture},
+    enterprise::{
+        device_identity::possession,
+        posture::{FailureReason, PostureCheckError, PostureResult, validate_posture},
+    },
     events::{BidiRequestContext, BidiStreamEvent, BidiStreamEventType, DesktopClientMfaEvent},
     grpc::{GatewayCommand, utils::parse_client_ip_agent},
     mfa_engine::{
@@ -106,6 +113,12 @@ struct ClientMfaStartContext {
     device: Device<Id>,
     user: User<Id>,
     ip: IpAddr,
+}
+
+struct PostureRequestContext {
+    location: WireguardNetwork<Id>,
+    device: Device<Id>,
+    user: User<Id>,
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -772,7 +785,7 @@ impl ClientMfaServer {
                         debug!(
                             "No active license - skipping posture check for location {location}"
                         );
-                        PostureResult::Pass
+                        PostureResult::Pass(Default::default())
                     }
                     Err(PostureCheckError::DbError(e)) => {
                         error!("DB error during posture validation: {e}");
@@ -802,7 +815,7 @@ impl ClientMfaServer {
                         .await?;
                     return Ok(ClientMfaStartPreparation::PostureRejected { failed_checks });
                 }
-                PostureResult::Pass => {
+                PostureResult::Pass(_) => {
                     if let Err(err) = self.emit_event(BidiStreamEvent {
                         context,
                         event: BidiStreamEventType::DesktopClientMfa(Box::new(
@@ -1443,6 +1456,135 @@ impl ClientMfaServer {
             request.pubkey, request.location_id
         );
 
+        let caller = self.authenticate_posture_request(&request).await?;
+        let PostureRequestContext {
+            location,
+            device,
+            user,
+        } = &caller;
+
+        // If location has no postures assigned, approve the posture check returning empty string as PSK.
+        // This way the client can recover on it's own if the admin unassigns PCs from a location and the client
+        // didn't get the config yet. Matters especially for service locations where the client UI may not be
+        // running and therefore config is not being polled.
+        if !location.has_postures(&self.pool).await.map_err(|err| {
+            error!("Posture check: failed to fetch postures for location {location}: {err}");
+            Status::internal("unexpected error")
+        })? {
+            info!(
+                "Posture check: location {location} has no postures assigned, approving device {} \
+                with an empty preshared key without creating a session",
+                device.wireguard_pubkey
+            );
+            return Ok(PostureCheckOutcome::Approved {
+                preshared_key: String::new(),
+            });
+        }
+
+        let posture_result = match validate_posture(
+            &self.pool,
+            location.id,
+            &device.wireguard_pubkey,
+            request.device_posture_data.as_ref(),
+        )
+        .await
+        {
+            Ok(result) => result,
+            Err(PostureCheckError::NoActiveEnterpriseLicense) => {
+                debug!("No active license - skipping posture check for location {location}");
+                PostureResult::Pass(Default::default())
+            }
+            Err(PostureCheckError::DbError(e)) => {
+                error!("DB error during posture validation: {e}");
+                return Err(Status::internal("unexpected error"));
+            }
+        };
+
+        let (ip, _user_agent) = parse_client_ip_agent(&info).map_err(Status::internal)?;
+        let context =
+            BidiRequestContext::new(user.id, user.username.clone(), ip, device.name.clone());
+
+        let (proof_required, failures) = match posture_result {
+            PostureResult::Fail(reasons) => (false, reasons),
+            PostureResult::Pass(requirements) => {
+                let mut failures = Vec::new();
+                if requirements.attestation
+                    && device.attestation_status != DeviceAttestationStatus::Attested
+                {
+                    failures.push(FailureReason::DeviceNotAttested);
+                }
+                if requirements.verification
+                    && device.verification != DeviceVerificationStatus::Verified
+                {
+                    failures.push(FailureReason::DeviceNotVerified);
+                }
+                (requirements.attestation, failures)
+            }
+        };
+        if !failures.is_empty() {
+            let failed_checks = failures.iter().map(ToString::to_string).collect::<Vec<_>>();
+            if let Err(err) = self.emit_event(BidiStreamEvent {
+                context,
+                event: BidiStreamEventType::DesktopClientMfa(Box::new(
+                    DesktopClientMfaEvent::PostureCheckFailed {
+                        device: device.clone(),
+                        location: location.clone(),
+                        device_posture_data: request.device_posture_data.clone(),
+                        failed_checks: failed_checks.clone(),
+                    },
+                )),
+            }) {
+                error!("Failed to emit DevicePostureCheckFailed event: {err}");
+            }
+
+            self.revoke_rejected_posture_sessions(location, user, device, ip)
+                .await?;
+
+            return Ok(PostureCheckOutcome::Rejected { failed_checks });
+        }
+
+        let proof = if proof_required {
+            let posture = request
+                .device_posture_data
+                .as_ref()
+                .ok_or_else(|| Status::invalid_argument("posture data is required"))?;
+            let Some(solution) = request.possession_challenge_solution.as_ref() else {
+                let challenge = possession::issue(&self.pool, device, location.id, posture).await?;
+                return Ok(PostureCheckOutcome::ChallengeRequired { challenge });
+            };
+            Some((posture, solution))
+        } else {
+            None
+        };
+
+        let preshared_key = self.authorize_posture_session(&caller, proof).await?;
+
+        if let Err(err) = self.emit_event(BidiStreamEvent {
+            context,
+            event: BidiStreamEventType::DesktopClientMfa(Box::new(
+                DesktopClientMfaEvent::PostureCheckPassed {
+                    device: device.clone(),
+                    location: location.clone(),
+                    device_posture_data: request.device_posture_data.clone(),
+                },
+            )),
+        }) {
+            error!("Failed to emit DevicePostureCheckPassed event: {err}");
+        }
+
+        info!(
+            "Posture check passed for device {} (user {}) in location {}. Session created.",
+            device, user.username, location
+        );
+
+        Ok(PostureCheckOutcome::Approved { preshared_key })
+    }
+
+    /// Authenticates the device and checks whether it can request posture-only access.
+    async fn authenticate_posture_request(
+        &self,
+        request: &DevicePostureCheckRequest,
+    ) -> Result<PostureRequestContext, Status> {
         // Authenticate the caller before touching anything else.
         // Validated first so that an unauthenticated caller cannot use the error codes below to
         // probe which locations exist or which public keys are enrolled.
@@ -1526,84 +1668,24 @@ impl ClientMfaServer {
             })?;
         Self::validate_location_access(&self.pool, &location, &device, &user_info).await?;
 
-        // If location has no postures assigned, approve the posture check returning empty string as PSK.
-        // This way the client can recover on it's own if the admin unassigns PCs from a location and the client
-        // didn't get the config yet. Matters especially for service locations where the client UI may not be
-        // running and therefore config is not being polled.
-        if !location.has_postures(&self.pool).await.map_err(|err| {
-            error!("Posture check: failed to fetch postures for location {location}: {err}");
-            Status::internal("unexpected error")
-        })? {
-            info!(
-                "Posture check: location {location} has no postures assigned, approving device {} \
-                with an empty preshared key without creating a session",
-                device.wireguard_pubkey
-            );
-            return Ok(PostureCheckOutcome::Approved {
-                preshared_key: String::new(),
-            });
-        }
+        Ok(PostureRequestContext {
+            location,
+            device,
+            user,
+        })
+    }
 
-        let posture_result = match validate_posture(
-            &self.pool,
-            location.id,
-            &device.wireguard_pubkey,
-            request.device_posture_data.as_ref(),
-        )
-        .await
-        {
-            Ok(result) => result,
-            Err(PostureCheckError::NoActiveEnterpriseLicense) => {
-                debug!("No active license - skipping posture check for location {location}");
-                PostureResult::Pass
-            }
-            Err(PostureCheckError::DbError(e)) => {
-                error!("DB error during posture validation: {e}");
-                return Err(Status::internal("unexpected error"));
-            }
-        };
-
-        let (ip, _user_agent) = parse_client_ip_agent(&info).map_err(Status::internal)?;
-        let context =
-            BidiRequestContext::new(user.id, user.username.clone(), ip, device.name.clone());
-
-        // Posture check failed - return payload with reasons
-        if let PostureResult::Fail(reasons) = posture_result {
-            let failed_checks = reasons.iter().map(ToString::to_string).collect::<Vec<_>>();
-            if let Err(err) = self.emit_event(BidiStreamEvent {
-                context,
-                event: BidiStreamEventType::DesktopClientMfa(Box::new(
-                    DesktopClientMfaEvent::PostureCheckFailed {
-                        device: device.clone(),
-                        location: location.clone(),
-                        device_posture_data: request.device_posture_data.clone(),
-                        failed_checks: failed_checks.clone(),
-                    },
-                )),
-            }) {
-                error!("Failed to emit DevicePostureCheckFailed event: {err}");
-            }
-
-            self.revoke_rejected_posture_sessions(&location, &user, &device, ip)
-                .await?;
-
-            return Ok(PostureCheckOutcome::Rejected { failed_checks });
-        }
-
-        if let Err(err) = self.emit_event(BidiStreamEvent {
-            context,
-            event: BidiStreamEventType::DesktopClientMfa(Box::new(
-                DesktopClientMfaEvent::PostureCheckPassed {
-                    device: device.clone(),
-                    location: location.clone(),
-                    device_posture_data: request.device_posture_data.clone(),
-                },
-            )),
-        }) {
-            error!("Failed to emit DevicePostureCheckPassed event: {err}");
-        }
-
-        // Posture check succeeded - create a VPN session.
+    /// Commits the session and any proof consumption before notifying the gateway.
+    async fn authorize_posture_session(
+        &self,
+        caller: &PostureRequestContext,
+        proof: Option<(&DevicePostureData, &PossessionChallengeSolution)>,
+    ) -> Result<String, Status> {
+        let PostureRequestContext {
+            location,
+            device,
+            user,
+        } = caller;
         let key = WireguardKey::generate();
         let preshared_key = SecretStringWrapper::from(key.public());
 
@@ -1611,6 +1693,18 @@ impl ClientMfaServer {
             error!("Failed to begin transaction for posture session: {err}");
             Status::internal("unexpected error")
         })?;
+
+        // A failed proof or a failed session write must not consume the challenge.
+        if let Some((posture, solution)) = proof {
+            possession::verify_and_consume(
+                &mut transaction,
+                device,
+                location.id,
+                posture,
+                solution,
+            )
+            .await?;
+        }
 
         let Ok(Some(network_device)) =
             WireguardNetworkDevice::find(&mut *transaction, device.id, location.id).await
@@ -1627,9 +1721,9 @@ impl ClientMfaServer {
         create_new_session(
             &self.channels,
             &mut transaction,
-            &location,
-            &user,
-            &device,
+            location,
+            user,
+            device,
             false,
             preshared_key.clone(),
         )
@@ -1647,14 +1741,7 @@ impl ClientMfaServer {
             Status::internal("unexpected error")
         })?;
 
-        info!(
-            "Posture check passed for device {} (user {}) in location {}. Session created.",
-            device, user.username, location
-        );
-
-        Ok(PostureCheckOutcome::Approved {
-            preshared_key: key.public(),
-        })
+        Ok(key.public())
     }
 
     /// Revokes sessions after a definitive posture rejection and publishes resulting events.
@@ -1757,9 +1844,16 @@ impl ClientMfaServer {
 /// Result of a [`ClientMfaServer::handle_posture_check`] call.
 pub enum PostureCheckOutcome {
     /// Posture evaluation passed; the contained key must be returned to the client.
-    Approved { preshared_key: String },
+    Approved {
+        preshared_key: String,
+    },
+    ChallengeRequired {
+        challenge: PossessionChallenge,
+    },
     /// Posture evaluation failed; the contained list describes which checks failed.
-    Rejected { failed_checks: Vec<String> },
+    Rejected {
+        failed_checks: Vec<String>,
+    },
 }
 
 #[derive(Debug)]
