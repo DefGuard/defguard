@@ -57,7 +57,7 @@ pub(crate) mod tests {
     use jsonwebtoken::{DecodingKey, Validation, decode, decode_header};
     use rcgen::{CertificateParams, KeyPair};
     use rsa::{
-        RsaPrivateKey,
+        PrivateKey,
         pkcs8::{EncodePrivateKey, EncodePublicKey, LineEnding},
     };
 
@@ -65,7 +65,7 @@ pub(crate) mod tests {
 
     /// (certificate, PKCS#8 private key, public key), all PEM.
     pub(crate) fn rsa_cert() -> (String, String, String) {
-        let private_key = RsaPrivateKey::new(&mut rand::thread_rng(), 2048).unwrap();
+        let private_key = PrivateKey::new(&mut getrandom::SysRng, 2048).unwrap();
         let key_pem = private_key
             .to_pkcs8_pem(LineEnding::LF)
             .unwrap()

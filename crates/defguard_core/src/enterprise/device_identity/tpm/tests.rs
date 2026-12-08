@@ -6,7 +6,7 @@ use p256::{
     },
     pkcs8::{DecodePublicKey, EncodePublicKey},
 };
-use sha2_10::{Digest, Sha256};
+use sha2::{Digest, Sha256};
 
 use super::{
     TpmError, create_challenge,

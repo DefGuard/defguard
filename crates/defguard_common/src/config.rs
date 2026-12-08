@@ -5,15 +5,11 @@ use humantime::Duration;
 use ipnetwork::IpNetwork;
 use openidconnect::{JsonWebKeyId, core::CoreRsaPrivateSigningKey};
 use reqwest::Url;
-use rsa::{
-    RsaPrivateKey,
-    pkcs1::{DecodeRsaPrivateKey, EncodeRsaPrivateKey},
-    pkcs8::{DecodePrivateKey, LineEnding},
-};
+use rsa::{PrivateKey, pkcs1::EncodeRsaPrivateKey, pkcs8::LineEnding};
 use secrecy::SecretString;
 use serde::Serialize;
 
-use crate::{VERSION, db::Id, rsa_jwk_thumbprint};
+use crate::{VERSION, db::Id, rsa_jwk_thumbprint, rsa_key::read_rsa_private_key_pem_file};
 
 pub static SERVER_CONFIG: OnceLock<DefGuardConfig> = OnceLock::new();
 
@@ -74,10 +70,10 @@ pub struct DefGuardConfig {
     #[arg(long, env = "DEFGUARD_HTTP_PORT", default_value_t = 8000)]
     pub http_port: u16,
 
-    #[arg(long, env = "DEFGUARD_OPENID_KEY", value_parser = Self::parse_openid_key)]
+    #[arg(long, env = "DEFGUARD_OPENID_KEY", value_parser = read_rsa_private_key_pem_file)]
     #[deprecated(since = "2.0.0", note = "Use auto-generated openid signing key")]
     #[serde(skip_serializing)]
-    pub openid_signing_key: Option<RsaPrivateKey>,
+    pub openid_signing_key: Option<PrivateKey>,
 
     #[arg(long, env = "DEFGUARD_HMAC", default_value_t = false)]
     #[deprecated(
@@ -408,15 +404,6 @@ impl DefGuardConfig {
                 Both flags must be provided together to launch the auto-adoption wizard."
                 .to_owned()),
             _ => Ok(()),
-        }
-    }
-
-    /// Try PKCS#1 and PKCS#8 PEM formats.
-    fn parse_openid_key(path: &str) -> Result<RsaPrivateKey, rsa::pkcs8::Error> {
-        if let Ok(key) = RsaPrivateKey::read_pkcs1_pem_file(path) {
-            Ok(key)
-        } else {
-            RsaPrivateKey::read_pkcs8_pem_file(path)
         }
     }
 

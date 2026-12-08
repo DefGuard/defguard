@@ -1,6 +1,6 @@
 use humantime::Duration;
 use reqwest::Url;
-use rsa::{RsaPrivateKey, pkcs8::EncodePrivateKey};
+use rsa::{PrivateKey, pkcs8::EncodePrivateKey};
 use secrecy::SecretString;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
@@ -534,7 +534,7 @@ fn test_apply_from_config_valid_openid_signing_key_overwrites_existing_value() {
         ..Default::default()
     };
     let mut config = DefGuardConfig::new_test_config();
-    let configured_key = RsaPrivateKey::new(&mut OsRng, OPENID_KEY_SIZE).unwrap();
+    let configured_key = PrivateKey::new(&mut SysRng, OPENID_KEY_SIZE).unwrap();
     let expected_der = configured_key.to_pkcs8_der().unwrap().as_bytes().to_vec();
     config.openid_signing_key = Some(configured_key);
 
@@ -722,8 +722,54 @@ async fn test_initialize_runtime_defaults_generates_openid_signing_key(
         .as_deref()
         .expect("database settings should contain OpenID signing key");
 
-    assert!(RsaPrivateKey::from_pkcs8_der(current_key).is_ok());
-    assert!(RsaPrivateKey::from_pkcs8_der(db_key).is_ok());
+    assert!(rsa_private_key_from_pkcs8_der(current_key).is_ok());
+    assert!(rsa_private_key_from_pkcs8_der(db_key).is_ok());
+}
+
+// Keys stored by releases using rsa 0.9 may have unbalanced primes, which must not block startup.
+#[sqlx::test]
+async fn test_initialize_runtime_defaults_keeps_unbalanced_openid_signing_key(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    initialize_current_settings(&pool).await.unwrap();
+
+    let key_der = crate::rsa_key::unbalanced_pkcs8_der();
+
+    let mut settings = Settings::get_current_settings();
+    settings.openid_signing_key_der = Some(key_der.clone());
+    update_current_settings(&pool, settings).await.unwrap();
+
+    Settings::initialize_runtime_defaults(&pool).await.unwrap();
+
+    let current = Settings::get_current_settings();
+    let from_db = Settings::get(&pool).await.unwrap().unwrap();
+    assert_eq!(current.openid_signing_key_der.as_ref(), Some(&key_der));
+    assert_eq!(from_db.openid_signing_key_der.as_ref(), Some(&key_der));
+    assert!(current.openid_key_required().is_ok());
+}
+
+#[sqlx::test]
+async fn test_initialize_runtime_defaults_tolerates_invalid_openid_signing_key(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    initialize_current_settings(&pool).await.unwrap();
+
+    let key_der = vec![1, 2, 3];
+    let mut settings = Settings::get_current_settings();
+    settings.openid_signing_key_der = Some(key_der.clone());
+    update_current_settings(&pool, settings).await.unwrap();
+
+    Settings::initialize_runtime_defaults(&pool).await.unwrap();
+
+    let current = Settings::get_current_settings();
+    let from_db = Settings::get(&pool).await.unwrap().unwrap();
+    assert_eq!(current.openid_signing_key_der.as_ref(), Some(&key_der));
+    assert_eq!(from_db.openid_signing_key_der.as_ref(), Some(&key_der));
+    assert!(current.openid_key_required().is_err());
 }
 
 #[test]
