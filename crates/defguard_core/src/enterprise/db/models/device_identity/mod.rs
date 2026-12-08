@@ -298,6 +298,7 @@ pub enum DeviceIdentityChallengePurpose {
     Polling,
     PostureConnection,
     MfaConnection,
+    MfaStart,
 }
 
 /// A challenge for proving possession of a registered device identity key during polling or connection setup.
