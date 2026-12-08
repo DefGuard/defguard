@@ -221,7 +221,7 @@ mod tests {
     }
 
     #[sqlx::test]
-    async fn test_mfa_config_concurrent_reservations_count_only_admitted_attempts(
+    async fn test_mfa_config_concurrent_reservations_count_all_attempts(
         _: PgPoolOptions,
         options: PgConnectOptions,
     ) {
@@ -235,11 +235,7 @@ mod tests {
             tasks.spawn(async move {
                 let mut transaction = pool.begin().await.unwrap();
                 let allowed = scope.hit(&mut *transaction, key).await.unwrap();
-                if allowed {
-                    transaction.commit().await.unwrap();
-                } else {
-                    transaction.rollback().await.unwrap();
-                }
+                transaction.commit().await.unwrap();
                 allowed
             });
         }
@@ -251,6 +247,6 @@ mod tests {
             .count();
 
         assert_eq!(allowed, scope.limit() as usize);
-        assert_eq!(scope.attempts(&pool, key).await, Some(scope.limit()));
+        assert_eq!(scope.attempts(&pool, key).await, Some(2 * scope.limit()));
     }
 }

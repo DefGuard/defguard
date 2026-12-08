@@ -182,8 +182,8 @@ async fn test_mfa_config_code_throttle_survives_replacement_session_device_and_i
         ThrottleScope::MfaConfigCode
             .attempts(&context.pool, &throttle_key)
             .await,
-        Some(limit),
-        "blocked requests must not consume or extend the budget"
+        Some(limit + 1),
+        "blocked authorization requests must be counted"
     );
 
     ThrottleScope::MfaConfigCode
@@ -205,6 +205,13 @@ async fn test_mfa_config_code_throttle_survives_replacement_session_device_and_i
             Some(core_response::Payload::MfaConfigAuthorize(_))
         ),
         "the factor must work again after the attempt window expires"
+    );
+    assert_eq!(
+        ThrottleScope::MfaConfigCode
+            .attempts(&context.pool, &throttle_key)
+            .await,
+        Some(0),
+        "a successful code starts a new window without consuming an attempt"
     );
     context.finish().await.expect_server_finished().await;
 }

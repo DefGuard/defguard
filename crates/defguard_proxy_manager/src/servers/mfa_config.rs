@@ -575,8 +575,8 @@ impl MfaConfigServer {
             };
         if code_attempt_blocked {
             if let Some(transaction) = code_attempt.take() {
-                transaction.rollback().await.map_err(|err| {
-                    error!("MFA config authorize: failed to roll back blocked attempt: {err}");
+                transaction.commit().await.map_err(|err| {
+                    error!("MFA config authorize: failed to commit blocked attempt: {err}");
                     Status::internal("unexpected error")
                 })?;
             }
@@ -633,18 +633,20 @@ impl MfaConfigServer {
             }
             _ => user.verify_email_mfa_code(&request.code),
         };
-        if let Some(transaction) = code_attempt.take() {
+        if let (Some(mut transaction), Some(key)) = (code_attempt.take(), &code_attempt_key) {
             if valid {
-                transaction.rollback().await.map_err(|err| {
-                    error!("MFA config authorize: failed to roll back successful attempt: {err}");
-                    Status::internal("unexpected error")
-                })?;
-            } else {
-                transaction.commit().await.map_err(|err| {
-                    error!("MFA config authorize: failed to commit failed attempt: {err}");
-                    Status::internal("unexpected error")
-                })?;
+                ThrottleScope::MfaConfigCode
+                    .refund(&mut *transaction, key)
+                    .await
+                    .map_err(|err| {
+                        error!("MFA config authorize: failed to refund code attempt: {err}");
+                        Status::internal("unexpected error")
+                    })?;
             }
+            transaction.commit().await.map_err(|err| {
+                error!("MFA config authorize: failed to commit code attempt: {err}");
+                Status::internal("unexpected error")
+            })?;
         }
         if !valid {
             error!(
