@@ -1,4 +1,4 @@
-use defguard_proto::device_identity::{SignatureAlgorithm, TpmAttestationResponse};
+use defguard_proto::enterprise::attestation::{SignatureAlgorithm, TpmAttestationResponse};
 use openssl::{ecdsa::EcdsaSig, hash::MessageDigest, memcmp, sign::Verifier};
 use sha2::{Digest, Sha256};
 use tpm2_protocol::{

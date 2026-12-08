@@ -1,4 +1,4 @@
-use defguard_proto::device_identity::{SignatureAlgorithm, TpmAttestationIdentity};
+use defguard_proto::enterprise::attestation::{SignatureAlgorithm, TpmAttestationIdentity};
 use p256::{
     ecdsa::{
         Signature, VerifyingKey,

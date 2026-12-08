@@ -8,7 +8,7 @@ mod credential;
 pub(super) mod ek_trust;
 mod public;
 
-use defguard_proto::device_identity::CredentialChallenge;
+use defguard_proto::enterprise::attestation::CredentialChallenge;
 use openssl::error::ErrorStack;
 use thiserror::Error;
 

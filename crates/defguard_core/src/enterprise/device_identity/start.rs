@@ -5,7 +5,7 @@ use defguard_common::{
         models::{Device, Settings},
     },
 };
-use defguard_proto::device_identity::{
+use defguard_proto::enterprise::attestation::{
     AttestationChallenge, AttestationIdentity, attestation_challenge, attestation_identity,
 };
 use sqlx::PgPool;
