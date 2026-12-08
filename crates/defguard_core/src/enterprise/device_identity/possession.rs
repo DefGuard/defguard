@@ -34,6 +34,8 @@ fn binding(
     identity: &DeviceIdentity,
     posture: &DevicePostureData,
 ) -> Vec<u8> {
+    // Separate posture proofs from other operations. Hash the variable-length keys and
+    // posture data with SHA-256 so the signed context has unambiguous field boundaries.
     [
         DOMAIN,
         &device.id.to_be_bytes(),
@@ -45,11 +47,13 @@ fn binding(
     .concat()
 }
 
+/// Keeps database diagnostics in server logs and sends a generic error to the client.
 fn database_error(error: sqlx::Error) -> Status {
     error!(%error, "Posture possession database operation failed");
     Status::internal("posture possession database operation failed")
 }
 
+/// Loads the registered key for this device. Only TPM identities can answer posture challenges here.
 async fn identity<'e>(
     executor: impl sqlx::PgExecutor<'e>,
     device_id: Id,
@@ -66,6 +70,7 @@ async fn identity<'e>(
     Ok(identity)
 }
 
+/// Stores a short-lived posture challenge and returns the exact bytes the client must sign.
 pub(crate) async fn issue(
     pool: &PgPool,
     device: &Device<Id>,
@@ -77,6 +82,7 @@ pub(crate) async fn issue(
         location_id, "Issuing posture possession challenge"
     );
     let identity = identity(pool, device.id).await?;
+    // Append a nonce from the OS CSPRNG so identical requests still get distinct signed bytes.
     let mut nonce = [0; NONCE_LEN];
     OsRng.try_fill_bytes(&mut nonce).map_err(|error| {
         error!(%error, device_id = device.id, location_id, "Failed to generate posture challenge nonce");
@@ -111,7 +117,8 @@ pub(crate) async fn issue(
     })
 }
 
-/// Requires the caller's authorization transaction so failed verification rolls back consumption.
+/// Checks a proof against the registered identity and consumes the challenge on commit.
+/// The caller must roll back the authorization transaction if this returns an error.
 pub(crate) async fn verify_and_consume(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     device: &Device<Id>,
@@ -147,16 +154,21 @@ pub(crate) async fn verify_and_consume(
     .await
     .map_err(database_error)?
     .ok_or_else(invalid)?;
+    // Recompute the binding from the current identity and request. The stored bytes
+    // must contain that binding followed by exactly one nonce.
     let expected = binding(device, location_id, &identity, posture);
     if challenge.data.len() != expected.len() + NONCE_LEN || !challenge.data.starts_with(&expected)
     {
         return Err(invalid());
     }
-    // Verify the exact issued bytes with the registered TPM identity key. This path supports P-256 only.
+    // Decode the registered DER public key and enforce the supported P-256 profile
+    // before using it to verify the signature.
     let key = PKey::public_key_from_der(&identity.public_key_der).map_err(|_| invalid())?;
     if key.ec_key().ok().and_then(|key| key.group().curve_name()) != Some(Nid::X9_62_PRIME256V1) {
         return Err(invalid());
     }
+    // Verify the ECDSA signature over SHA-256 of the original challenge bytes.
+    // Re-encoding the context would change the message the client signed.
     let mut verifier = Verifier::new(MessageDigest::sha256(), &key).map_err(|_| invalid())?;
     verifier.update(&challenge.data).map_err(|_| invalid())?;
     if !verifier.verify(&signature.signature).unwrap_or(false) {
