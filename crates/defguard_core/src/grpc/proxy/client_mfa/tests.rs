@@ -230,20 +230,7 @@ async fn test_replacing_posture_session_emits_vpn_session_deauthorized_event(
         other => panic!("unexpected gateway event: {other:?}"),
     }
 
-    // the passing posture evaluation is audited first
-    let event = event_rx
-        .try_recv()
-        .expect("expected posture check passed audit event");
-    match event.event {
-        BidiStreamEventType::DesktopClientMfa(event) => match *event {
-            DesktopClientMfaEvent::PostureCheckPassed { .. } => {}
-            other => panic!("unexpected bidi event: {other:?}"),
-        },
-        other => panic!("unexpected bidi stream event type: {other:?}"),
-    }
-
-    // replacing a connected posture-only session emits the unified session
-    // superseded audit event, flagged as a non-MFA session
+    // Replacing a connected posture-only session emits a non-MFA superseded event.
     let event = event_rx
         .try_recv()
         .expect("expected session replaced audit event for replaced posture session");
@@ -258,6 +245,18 @@ async fn test_replacing_posture_session_emits_vpn_session_deauthorized_event(
                 assert_eq!(event_device.id, device.id);
                 assert!(!is_mfa_session);
             }
+            other => panic!("unexpected bidi event: {other:?}"),
+        },
+        other => panic!("unexpected bidi stream event type: {other:?}"),
+    }
+
+    // The posture success event follows session replacement and commit.
+    let event = event_rx
+        .try_recv()
+        .expect("expected posture check passed audit event");
+    match event.event {
+        BidiStreamEventType::DesktopClientMfa(event) => match *event {
+            DesktopClientMfaEvent::PostureCheckPassed { .. } => {}
             other => panic!("unexpected bidi event: {other:?}"),
         },
         other => panic!("unexpected bidi stream event type: {other:?}"),
@@ -3175,6 +3174,11 @@ async fn test_posture_connection_requires_a_fresh_proof_for_the_same_posture(
         server.handle_posture_check(request.clone(), device_info()).await.unwrap(),
         PostureCheckOutcome::Rejected { failed_checks }
             if failed_checks == ["device attestation is required"]
+    ));
+    assert!(matches!(
+        gateway_rx.try_recv().expect("expected deauthorization after posture rejection"),
+        GatewayCommand::VpnSessionDeauthorized(location_id, rejected_device)
+            if location_id == location.id && rejected_device.id == device.id
     ));
 
     let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
