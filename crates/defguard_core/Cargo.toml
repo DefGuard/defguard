@@ -78,6 +78,7 @@ tera.workspace = true
 thiserror.workspace = true
 # match axum-extra -> cookies
 time.workspace = true
+time-tz.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 tokio-util.workspace = true

@@ -35,6 +35,7 @@ sqlx.workspace = true
 struct-patch.workspace = true
 thiserror.workspace = true
 time.workspace = true
+time-tz.workspace = true
 tokio.workspace = true
 totp-lite.workspace = true
 tracing.workspace = true
