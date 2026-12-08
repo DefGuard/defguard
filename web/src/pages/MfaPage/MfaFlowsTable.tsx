@@ -5,6 +5,7 @@ import type { MfaFlowListItemResponse } from '../../shared/api/types';
 import type { SelectionOption } from '../../shared/components/SelectionSection/type';
 import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
 import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../shared/components/table/tableIds';
 import { matchesSearch } from '../../shared/components/table/utils/matchesSearch';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
 import { IconKind } from '../../shared/defguard-ui/components/Icon';
@@ -199,6 +200,7 @@ export const MfaFlowsTable = ({ flows, addButtonProps }: Props) => {
     [navigate, stepCountOptions, locationOptions],
   );
   const layout = useTableLayout({
+    id: TableId.MfaFlows,
     data: flows,
     columns,
     search: true,

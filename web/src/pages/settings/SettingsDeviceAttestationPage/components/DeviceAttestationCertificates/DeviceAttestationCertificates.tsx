@@ -9,6 +9,7 @@ import type {
 import { useTableLayout } from '../../../../../shared/components/table/hooks/useTableLayout';
 import { useTableState } from '../../../../../shared/components/table/hooks/useTableState';
 import { TableLayout } from '../../../../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../../../../shared/components/table/tableIds';
 import { IconButton } from '../../../../../shared/defguard-ui/components/IconButton/IconButton';
 import { tableEditColumnSize } from '../../../../../shared/defguard-ui/components/table/consts';
 import { TableCell } from '../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
@@ -30,7 +31,10 @@ const downloadCertificatePem = async (certificate: TpmCaCertificate) => {
 };
 
 export const DeviceAttestationCertificates = () => {
-  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const tableState = useTableState({
+    id: TableId.DeviceAttestationCertificates,
+    initialSorting: [{ id: 'name', desc: false }],
+  });
   const { search, sorting } = tableState;
   const activeSorting = sorting[0];
 

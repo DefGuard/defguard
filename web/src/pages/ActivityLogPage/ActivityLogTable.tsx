@@ -198,6 +198,7 @@ export const ActivityLogTable = ({
           enableHiding: false,
           meta: {
             lockPosition: 'end',
+            filler: true,
           },
           cell: () => (
             <TableCell flex>
