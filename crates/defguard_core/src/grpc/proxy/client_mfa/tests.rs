@@ -1465,7 +1465,15 @@ async fn create_and_assign_mfa_flow(pool: &PgPool, location_id: Id) {
     tx.commit().await.expect("failed to commit transaction");
 }
 
-async fn setup_mfa_flow_server(options: PgConnectOptions) -> (ClientMfaServer, PgPool, Id, String) {
+async fn setup_mfa_flow_server(
+    options: PgConnectOptions,
+) -> (
+    ClientMfaServer,
+    PgPool,
+    Id,
+    String,
+    mpsc::UnboundedReceiver<BidiStreamEvent>,
+) {
     set_enterprise_license();
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
@@ -1484,8 +1492,8 @@ async fn setup_mfa_flow_server(options: PgConnectOptions) -> (ClientMfaServer, P
         .await
         .expect("failed to register mobile authenticator");
     let pubkey = device.wireguard_pubkey.clone();
-    let (server, _event_rx, _gateway_rx) = make_server(pool.clone());
-    (server, pool, location.id, pubkey)
+    let (server, event_rx, _gateway_rx) = make_server(pool.clone());
+    (server, pool, location.id, pubkey, event_rx)
 }
 
 async fn setup_mobile_mfa_flow_server(
@@ -2432,7 +2440,7 @@ async fn test_mfa_flow_remote_timeout_cleans_its_waiter(
 
 #[sqlx::test]
 async fn test_mfa_flow_start_returns_initial_attempt(_: PgPoolOptions, options: PgConnectOptions) {
-    let (server, pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let outcome = server
         .mfa_flow_start(
             MfaFlowStartRequest {
@@ -2478,7 +2486,7 @@ async fn test_mfa_flow_start_rejection_does_not_create_session(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    let (server, pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let outcome = server
         .mfa_flow_start(
             MfaFlowStartRequest {
@@ -2516,7 +2524,7 @@ async fn test_mfa_flow_step_start_returns_typed_attempt(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    let (server, pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let start = server
         .mfa_flow_start(
             MfaFlowStartRequest {
@@ -2604,7 +2612,7 @@ async fn test_mfa_flow_step_finish_rejects_untyped_totp_submission(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    let (server, _pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, _pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let start = server
         .mfa_flow_start(
             MfaFlowStartRequest {
@@ -2667,7 +2675,7 @@ fn test_flow_step_finish_converts_typed_code_submission() {
 
 #[sqlx::test]
 async fn test_mfa_flow_remote_rejects_non_mobile_step(_: PgPoolOptions, options: PgConnectOptions) {
-    let (server, _pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, _pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let start = server
         .mfa_flow_start(
             MfaFlowStartRequest {
@@ -3415,7 +3423,7 @@ async fn test_mfa_start_requires_proof_before_replacing_a_session(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    let (server, pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, pool, location_id, pubkey, mut event_rx) = setup_mfa_flow_server(options).await;
     let device = Device::find_by_pubkey(&pool, &pubkey)
         .await
         .unwrap()
@@ -3514,6 +3522,20 @@ async fn test_mfa_start_requires_proof_before_replacing_a_session(
         panic!("expected MFA to start after proof verification");
     };
     assert!(accepted.first_step.is_some());
+    let mut superseded = 0;
+    while let Ok(event) = event_rx.try_recv() {
+        if let BidiStreamEventType::DesktopClientMfa(event) = event.event
+            && let DesktopClientMfaEvent::MfaLoginSuperseded {
+                device: superseded_device,
+                location: superseded_location,
+            } = *event
+        {
+            assert_eq!(superseded_device.id, device.id);
+            assert_eq!(superseded_location.id, location_id);
+            superseded += 1;
+        }
+    }
+    assert_eq!(superseded, 1);
     assert!(
         VpnClientMfaSession::find_active_by_token(&pool, &previous.token)
             .await
@@ -3544,7 +3566,7 @@ async fn test_legacy_mfa_start_rejects_a_location_requiring_proof(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    let (server, pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let device = Device::find_by_pubkey(&pool, &pubkey)
         .await
         .unwrap()
