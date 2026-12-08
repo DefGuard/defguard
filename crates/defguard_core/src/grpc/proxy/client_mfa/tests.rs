@@ -3189,7 +3189,7 @@ async fn test_posture_connection_requires_a_fresh_proof_for_the_same_posture(
         apple_key_id: None,
     }
     .save_verified(
-        &mut *pool.acquire().await.unwrap(),
+        &mut pool.acquire().await.unwrap(),
         DeviceAttestationStatus::Attested,
         now_utc(),
     )
