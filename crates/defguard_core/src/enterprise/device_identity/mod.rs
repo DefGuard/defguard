@@ -52,3 +52,6 @@ mod integration_tests;
 
 #[cfg(test)]
 mod apple_integration_tests;
+
+#[cfg(test)]
+mod apple_possession_tests;

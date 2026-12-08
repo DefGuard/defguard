@@ -344,6 +344,7 @@ impl DeviceIdentityChallenge<NoId> {
 impl DeviceIdentityChallenge<Id> {
     /// Atomically consumes a live challenge bound to the device, purpose, location and MFA session.
     /// Wall-clock expiry checks also apply inside long-running transactions.
+    /// `GREATEST` keeps `consumed_at >= created_at` when Postgres's clock trails Core's.
     pub async fn consume<'e, E: PgExecutor<'e>>(
         executor: E,
         id: Id,
@@ -354,7 +355,9 @@ impl DeviceIdentityChallenge<Id> {
     ) -> sqlx::Result<Option<Self>> {
         sqlx::query_as!(
             Self,
-            "UPDATE device_identity_challenge AS challenge SET consumed_at = (clock_timestamp() AT TIME ZONE 'UTC') \
+            "UPDATE device_identity_challenge AS challenge \
+             SET consumed_at = GREATEST(clock_timestamp() AT TIME ZONE 'UTC', \
+             challenge.created_at) \
              WHERE id = $1 AND device_id = $2 AND purpose = $3 \
              AND location_id IS NOT DISTINCT FROM $4 AND mfa_session_id IS NOT DISTINCT FROM $5 \
              AND consumed_at IS NULL AND expires_at > (clock_timestamp() AT TIME ZONE 'UTC') \

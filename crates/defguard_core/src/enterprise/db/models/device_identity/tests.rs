@@ -26,6 +26,8 @@ use super::{
 };
 use crate::db::models::enrollment::{ENROLLMENT_TOKEN_TYPE, Token};
 
+mod clock_skew;
+
 fn assert_constraint(error: sqlx::Error, name: &str) {
     assert_eq!(error.as_database_error().unwrap().constraint(), Some(name));
 }

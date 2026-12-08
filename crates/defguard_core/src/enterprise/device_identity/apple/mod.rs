@@ -191,6 +191,8 @@ fn check_auth_data(auth_data: &[u8], key_id: &[u8; 32], app_id: &str) -> Result<
     Ok(())
 }
 
+pub mod assertion;
+
 #[cfg(test)]
 mod tests;
 

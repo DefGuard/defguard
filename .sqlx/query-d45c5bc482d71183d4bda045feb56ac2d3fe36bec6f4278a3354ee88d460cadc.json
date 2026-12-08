@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE device_identity SET apple_sign_count = $3 WHERE device_id = $1 AND apple_key_id = $2 AND apple_sign_count < $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d45c5bc482d71183d4bda045feb56ac2d3fe36bec6f4278a3354ee88d460cadc"
+}
