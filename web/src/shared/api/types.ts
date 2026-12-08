@@ -1896,6 +1896,7 @@ export interface DeviceOverview {
   username: string;
   os_type: PolicyOsVariant | null;
   os_version: string | null;
+  os_edition: string | null;
   client_version: string | null;
   connected: boolean;
   last_connected_at: string | null;
