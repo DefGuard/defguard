@@ -10,7 +10,7 @@ mod public;
 
 pub use attestation::verify_attestation;
 pub use credential::create_challenge;
-use defguard_proto::device_identity::CredentialChallenge;
+use defguard_proto::enterprise::attestation::CredentialChallenge;
 use openssl::error::ErrorStack;
 use thiserror::Error;
 

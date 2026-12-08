@@ -38,7 +38,7 @@ use defguard_proto::proxy::{
 };
 use defguard_version::server::DefguardVersionLayer;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
-use rsa::{RsaPrivateKey, pkcs8::EncodePrivateKey, traits::PublicKeyParts};
+use rsa::{PrivateKey, pkcs8::EncodePrivateKey, traits::PublicKeyParts};
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use tokio::{
     net::{TcpListener, UnixListener},
@@ -881,8 +881,8 @@ impl MockOidcProvider {
     /// Spawn a new mock OIDC provider on a random loopback port.
     pub(crate) async fn start() -> Self {
         // generate RSA-2048 key pair
-        let mut rng = rand::thread_rng();
-        let private_key = RsaPrivateKey::new(&mut rng, 2048).expect("failed to generate RSA key");
+        let mut rng = getrandom::SysRng;
+        let private_key = PrivateKey::new(&mut rng, 2048).expect("failed to generate RSA key");
 
         // Export as PKCS#8 PEM for jsonwebtoken
         let pem = private_key
@@ -893,8 +893,8 @@ impl MockOidcProvider {
 
         // build JWKS n / e
         let pub_key = private_key.to_public_key();
-        let n_bytes = pub_key.n().to_bytes_be();
-        let e_bytes = pub_key.e().to_bytes_be();
+        let n_bytes = pub_key.n().to_be_bytes_trimmed_vartime();
+        let e_bytes = pub_key.e().to_be_bytes_trimmed_vartime();
         let jwks_n = URL_SAFE_NO_PAD.encode(&n_bytes);
         let jwks_e = URL_SAFE_NO_PAD.encode(&e_bytes);
 

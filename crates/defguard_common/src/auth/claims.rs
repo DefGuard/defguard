@@ -74,14 +74,14 @@ impl Claims {
         let settings = Settings::get_current_settings();
         Ok(EncodingKey::from_secret(
             settings.secret_key_required()?.as_bytes(),
-        ))
+        )?)
     }
 
     fn decoding_key() -> Result<DecodingKey, ClaimsError> {
         let settings = Settings::get_current_settings();
         Ok(DecodingKey::from_secret(
             settings.secret_key_required()?.as_bytes(),
-        ))
+        )?)
     }
 
     /// Convert claims to JWT.

@@ -26,7 +26,7 @@ use reqwest::{
     StatusCode, Url,
     header::{AUTHORIZATION, CONTENT_TYPE, HeaderName, LOCATION, USER_AGENT},
 };
-use rsa::{RsaPrivateKey, pkcs8::EncodePrivateKey};
+use rsa::{PrivateKey, pkcs8::EncodePrivateKey};
 use serde::Deserialize;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
@@ -41,7 +41,7 @@ use crate::api::PaginatedApiResponse;
 
 async fn seed_openid_signing_key(pool: &sqlx::PgPool) {
     let mut settings = Settings::get_current_settings();
-    let key = RsaPrivateKey::new(&mut rand::thread_rng(), OPENID_KEY_SIZE).unwrap();
+    let key = PrivateKey::new(&mut getrandom::SysRng, OPENID_KEY_SIZE).unwrap();
     settings.openid_signing_key_der = Some(key.to_pkcs8_der().unwrap().as_bytes().to_vec());
     update_current_settings(pool, settings).await.unwrap();
 }
