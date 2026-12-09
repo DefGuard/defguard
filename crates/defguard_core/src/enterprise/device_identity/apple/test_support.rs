@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, sync::LazyLock};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use rcgen::{
     BasicConstraints, CertificateParams, CertifiedIssuer, CustomExtension, DnType, IsCa, KeyPair,
-    PublicKeyData,
+    PublicKeyData, SigningKey,
 };
 use serde_cbor::Value;
 use sha2::{Digest, Sha256};
@@ -58,18 +58,37 @@ pub struct Evidence {
     pub public_key_der: Vec<u8>,
     /// The credential certificate's key access policy, omitted when `None`.
     pub acl_blob: Option<Vec<u8>>,
+    /// The signing category extension (6 for Developer ID), omitted when `None`.
+    pub category: Option<u32>,
     key: KeyPair,
 }
 
 impl Evidence {
     pub fn new() -> Self {
-        let key = key();
+        // App Attest keys are P-256; rcgen's default curve is P-384.
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
         Self {
             key_id: BASE64_STANDARD.encode(Sha256::digest(key.public_key_raw())),
             public_key_der: key.subject_public_key_info(),
             acl_blob: Some(BASE64_STANDARD.decode(FULL_SECURITY_ACL_BLOB).unwrap()),
+            category: Some(6),
             key,
         }
+    }
+
+    /// Matches the extensions of a real Developer ID build with the default category.
+    fn extensions(&self) -> Vec<u8> {
+        let mut extensions = BTreeMap::from([(
+            Value::Text("apple_bundle_version_01".into()),
+            Value::Text("359".into()),
+        )]);
+        if let Some(category) = self.category {
+            extensions.insert(
+                Value::Text("apple_validation_category_01".into()),
+                Value::Bytes(category.to_le_bytes().into()),
+            );
+        }
+        serde_cbor::to_vec(&Value::Map(extensions)).unwrap()
     }
 
     /// Applies `edit` before hashing the authenticator data into the nonce.
@@ -78,10 +97,6 @@ impl Evidence {
         let int = |value: i128| Value::Integer(value);
         let text = |value: &str| Value::Text(value.into());
         let cose = Value::Map(BTreeMap::from([(int(1), int(2)), (int(3), int(-7))]));
-        let extensions = Value::Map(BTreeMap::from([(
-            text("apple_validation_category_01"),
-            Value::Bytes(vec![8, 0, 0, 0]),
-        )]));
         let mut auth_data = [
             &Sha256::digest(APP_ID)[..],
             &[0xc0, 0, 0, 0, 0],
@@ -89,7 +104,7 @@ impl Evidence {
             &[0, 32],
             &key_id,
             &serde_cbor::to_vec(&cose).unwrap(),
-            &serde_cbor::to_vec(&extensions).unwrap(),
+            &self.extensions(),
         ]
         .concat();
         edit(&mut auth_data);
@@ -119,6 +134,28 @@ impl Evidence {
             (text("fmt"), text("apple-appattest")),
             (text("attStmt"), Value::Map(statement)),
             (text("authData"), Value::Bytes(auth_data)),
+        ])))
+        .unwrap()
+    }
+
+    /// Signs like `generateAssertion`, applying `edit` to the authenticator data first.
+    pub fn assert(&self, data: &[u8], counter: u32, edit: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
+        let mut auth_data = [
+            &Sha256::digest(APP_ID)[..],
+            &[0xc0],
+            &counter.to_be_bytes(),
+            &self.extensions(),
+        ]
+        .concat();
+        edit(&mut auth_data);
+        let nonce = Sha256::digest([auth_data.as_slice(), &Sha256::digest(data)[..]].concat());
+        let text = |value: &str| Value::Text(value.into());
+        serde_cbor::to_vec(&Value::Map(BTreeMap::from([
+            (
+                text("signature"),
+                Value::Bytes(self.key.sign(&nonce).unwrap()),
+            ),
+            (text("authenticatorData"), Value::Bytes(auth_data)),
         ])))
         .unwrap()
     }

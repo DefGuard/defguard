@@ -38,7 +38,8 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       SQLX_OFFLINE: true
-      RUSTC_WRAPPER: sccache
+      # Fork PRs get no repository secrets, so they cannot reach the S3 cache.
+      RUSTC_WRAPPER: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'sccache' || '' }}
       SCCACHE_BUCKET: defguard-gh-build-cache
       SCCACHE_REGION: eu-central-1
       AWS_ACCESS_KEY_ID: ${{ secrets.S3_CACHE_ACCESS_KEY }}
@@ -66,6 +67,7 @@ jobs:
           restore-keys: cargo-registry-
 
       - name: Run sccache-cache
+        if: env.RUSTC_WRAPPER == 'sccache'
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
       - name: Scan code with Trivy
@@ -108,7 +110,7 @@ jobs:
         run: cargo deny check --hide-inclusion-graph
 
       - name: Show sccache stats
-        if: always()
+        if: always() && env.RUSTC_WRAPPER == 'sccache'
         run: sccache --show-stats
 
   build:
@@ -121,7 +123,8 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       SQLX_OFFLINE: true
-      RUSTC_WRAPPER: sccache
+      # Fork PRs get no repository secrets, so they cannot reach the S3 cache.
+      RUSTC_WRAPPER: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'sccache' || '' }}
       SCCACHE_BUCKET: defguard-gh-build-cache
       SCCACHE_REGION: eu-central-1
       AWS_ACCESS_KEY_ID: ${{ secrets.S3_CACHE_ACCESS_KEY }}
@@ -149,6 +152,7 @@ jobs:
           restore-keys: cargo-registry-
 
       - name: Run sccache-cache
+        if: env.RUSTC_WRAPPER == 'sccache'
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
       - name: Install protoc
@@ -169,7 +173,7 @@ jobs:
             --config 'profile.test.strip="debuginfo"'
 
       - name: Show sccache stats
-        if: always()
+        if: always() && env.RUSTC_WRAPPER == 'sccache'
         run: sccache --show-stats
 
       - name: Upload test archive
