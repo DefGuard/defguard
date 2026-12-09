@@ -16,6 +16,7 @@ use defguard_common::{
             Device, DeviceType, User, WireguardNetwork,
             biometric_auth::BiometricAuth,
             device::{DeviceState, WireguardNetworkDevice},
+            device_identity::DeviceAttestationStatus,
             mfa_flow::{LocationMfaFlowAssignment, MfaFlow},
             polling_token::PollingToken,
             settings::initialize_current_settings,
@@ -39,11 +40,24 @@ use defguard_proto::{
         mfa_flow_remote_response, mfa_flow_start_response, mfa_flow_step_finish_request,
         mfa_step_result, mfa_step_started,
     },
-    enterprise::posture::{BoolCheck, DevicePostureCheckRequest, DevicePostureData, bool_check},
+    enterprise::{
+        attestation::{
+            PossessionChallenge, PossessionChallengeSolution, Signature, SignatureAlgorithm,
+            possession_challenge_solution,
+        },
+        posture::{BoolCheck, DevicePostureCheckRequest, DevicePostureData, bool_check},
+    },
     proxy::{ClientMfaOidcAuthenticateRequest, ClientMfaTokenValidationRequest, DeviceInfo},
 };
 use ed25519_dalek::{Signer, SigningKey};
 use ipnetwork::IpNetwork;
+use openssl::{
+    ec::{EcGroup, EcKey},
+    hash::MessageDigest,
+    nid::Nid,
+    pkey::{PKey, Private},
+    sign::Signer as OpenSslSigner,
+};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -57,13 +71,14 @@ use tonic::Code;
 use totp_lite::{Sha1, totp_custom};
 
 use super::{
-    AwaitRemoteMfaFinishRequest, ClientMfaServer, CoreResponse, MfaStartRejection, hash_token,
-    remove_remote_mfa_waiter,
+    AwaitRemoteMfaFinishRequest, ClientMfaServer, CoreResponse, MfaStartRejection,
+    PostureCheckOutcome, hash_token, remove_remote_mfa_waiter,
 };
 use crate::{
     enterprise::{
-        db::models::device_posture::{
-            DevicePosture, DevicePostureLocation, DevicePostureOsRule, OsType,
+        db::models::{
+            device_identity::{DeviceIdentity, DeviceIdentityBackend},
+            device_posture::{DevicePosture, DevicePostureLocation, DevicePostureOsRule, OsType},
         },
         handlers::openid_login::build_state,
         license::{License, LicenseTier, SupportType, set_cached_license},
@@ -3082,13 +3097,14 @@ fn passing_linux_posture_data() -> DevicePostureData {
 }
 
 async fn save_linux_posture_policy(pool: &PgPool, location_id: Id) {
-    save_linux_posture_policy_with_attestation(pool, location_id, false).await;
+    save_linux_posture_policy_with_identity_requirements(pool, location_id, false, false).await;
 }
 
-async fn save_linux_posture_policy_with_attestation(
+async fn save_linux_posture_policy_with_identity_requirements(
     pool: &PgPool,
     location_id: Id,
     desktop_attestation: bool,
+    desktop_verification: bool,
 ) {
     let policy = DevicePosture {
         id: defguard_common::db::NoId,
@@ -3098,7 +3114,7 @@ async fn save_linux_posture_policy_with_attestation(
         min_mobile_client_version: None,
         allow_prerelease_client: true,
         desktop_attestation,
-        desktop_verification: false,
+        desktop_verification,
         mobile_attestation: false,
         mobile_verification: false,
     }
@@ -3132,59 +3148,50 @@ async fn save_linux_posture_policy_with_attestation(
     .expect("failed to assign posture policy to location");
 }
 
-#[sqlx::test]
-async fn test_posture_connection_requires_a_fresh_proof_for_the_same_posture(
-    _: PgPoolOptions,
-    options: PgConnectOptions,
-) {
-    use defguard_common::db::models::device_identity::DeviceAttestationStatus;
-    use defguard_proto::enterprise::attestation::{
-        PossessionChallengeSolution, Signature, SignatureAlgorithm, possession_challenge_solution,
-    };
-    use openssl::{
-        ec::{EcGroup, EcKey},
-        hash::MessageDigest,
-        nid::Nid,
-        pkey::PKey,
-        sign::Signer as OpenSslSigner,
-    };
+struct PostureProofFixture {
+    pool: PgPool,
+    server: ClientMfaServer,
+    gateway_rx: mpsc::UnboundedReceiver<GatewayCommand>,
+    _event_rx: mpsc::UnboundedReceiver<BidiStreamEvent>,
+    request: DevicePostureCheckRequest,
+    device_id: Id,
+}
 
-    use super::PostureCheckOutcome;
-    use crate::enterprise::db::models::device_identity::{DeviceIdentity, DeviceIdentityBackend};
-
+async fn setup_posture_proof(options: PgConnectOptions, verification: bool) -> PostureProofFixture {
     set_enterprise_license();
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool).await.unwrap();
     let location = create_non_mfa_location(&pool).await;
-    save_linux_posture_policy_with_attestation(&pool, location.id, true).await;
+    save_linux_posture_policy_with_identity_requirements(&pool, location.id, true, verification)
+        .await;
     let user = create_user(&pool).await;
     let device = create_device(&pool, user.id).await;
     attach_device_to_location(&pool, location.id, device.id).await;
     let token = create_polling_token(&pool, device.id).await;
-    let (server, _event_rx, mut gateway_rx) = make_server(pool.clone());
+    let (server, _event_rx, gateway_rx) = make_server(pool.clone());
 
-    let mut request = DevicePostureCheckRequest {
+    let request = DevicePostureCheckRequest {
         location_id: location.id,
         pubkey: device.wireguard_pubkey.clone(),
         device_posture_data: Some(passing_linux_posture_data()),
         token: Some(token),
         possession_challenge_solution: None,
     };
-    assert!(matches!(
-        server.handle_posture_check(request.clone(), device_info()).await.unwrap(),
-        PostureCheckOutcome::Rejected { failed_checks }
-            if failed_checks == ["device attestation is required"]
-    ));
-    assert!(matches!(
-        gateway_rx.try_recv().expect("expected deauthorization after posture rejection"),
-        GatewayCommand::VpnSessionDeauthorized(location_id, rejected_device)
-            if location_id == location.id && rejected_device.id == device.id
-    ));
+    PostureProofFixture {
+        pool,
+        server,
+        gateway_rx,
+        _event_rx,
+        request,
+        device_id: device.id,
+    }
+}
 
+async fn enroll_posture_identity(pool: &PgPool, device_id: Id) -> PKey<Private> {
     let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
     let key = PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap();
     DeviceIdentity {
-        device_id: device.id,
+        device_id,
         backend: DeviceIdentityBackend::Tpm,
         public_key_der: key.public_key_to_der().unwrap(),
         apple_sign_count: None,
@@ -3200,25 +3207,18 @@ async fn test_posture_connection_requires_a_fresh_proof_for_the_same_posture(
     .await
     .unwrap();
 
-    let PostureCheckOutcome::ChallengeRequired { challenge } = server
-        .handle_posture_check(request.clone(), device_info())
-        .await
-        .unwrap()
-    else {
-        panic!("expected a challenge instead of a VPN session")
-    };
-    assert!(gateway_rx.try_recv().is_err());
-    assert!(
-        VpnClientSession::get_all_active_device_sessions_in_location(&pool, location.id, device.id)
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    key
+}
 
-    let mut signer = OpenSslSigner::new(MessageDigest::sha256(), &key).unwrap();
+fn sign_posture_challenge(
+    key: &PKey<Private>,
+    device_id: Id,
+    challenge: PossessionChallenge,
+) -> PossessionChallengeSolution {
+    let mut signer = OpenSslSigner::new(MessageDigest::sha256(), key).unwrap();
     signer.update(&challenge.data).unwrap();
-    request.possession_challenge_solution = Some(PossessionChallengeSolution {
-        identity_id: device.id.to_string(),
+    PossessionChallengeSolution {
+        identity_id: device_id.to_string(),
         challenge_id: challenge.challenge_id,
         result: Some(possession_challenge_solution::Result::Signature(
             Signature {
@@ -3226,7 +3226,63 @@ async fn test_posture_connection_requires_a_fresh_proof_for_the_same_posture(
                 signature: signer.sign_to_vec().unwrap(),
             },
         )),
-    });
+    }
+}
+
+async fn request_posture_challenge(
+    server: &ClientMfaServer,
+    request: &DevicePostureCheckRequest,
+) -> PossessionChallenge {
+    let PostureCheckOutcome::ChallengeRequired { challenge } = server
+        .handle_posture_check(request.clone(), device_info())
+        .await
+        .unwrap()
+    else {
+        panic!("expected a challenge instead of a VPN session")
+    };
+    challenge
+}
+
+#[sqlx::test]
+async fn test_posture_connection_requires_a_fresh_proof_for_the_same_posture(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let PostureProofFixture {
+        pool,
+        server,
+        mut gateway_rx,
+        mut request,
+        device_id,
+        ..
+    } = setup_posture_proof(options, false).await;
+    assert!(matches!(
+        server.handle_posture_check(request.clone(), device_info()).await.unwrap(),
+        PostureCheckOutcome::Rejected { failed_checks }
+            if failed_checks == ["device attestation is required"]
+    ));
+    assert!(matches!(
+        gateway_rx.try_recv().expect("expected deauthorization after posture rejection"),
+        GatewayCommand::VpnSessionDeauthorized(location_id, rejected_device)
+            if location_id == request.location_id && rejected_device.id == device_id
+    ));
+
+    let key = enroll_posture_identity(&pool, device_id).await;
+    let challenge = request_posture_challenge(&server, &request).await;
+    assert!(gateway_rx.try_recv().is_err());
+    assert!(
+        VpnClientSession::get_all_active_device_sessions_in_location(
+            &pool,
+            request.location_id,
+            device_id
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+
+    request.possession_challenge_solution =
+        Some(sign_posture_challenge(&key, device_id, challenge));
     let mut changed_posture = request.clone();
     changed_posture
         .device_posture_data
@@ -3243,11 +3299,113 @@ async fn test_posture_connection_requires_a_fresh_proof_for_the_same_posture(
         PostureCheckOutcome::Approved { preshared_key } if !preshared_key.is_empty()
     ));
     assert!(
-        matches!(gateway_rx.try_recv().unwrap(), GatewayCommand::VpnSessionAuthorized(id, device, _) if id == location.id && device.wireguard_pubkey == request.pubkey)
+        matches!(gateway_rx.try_recv().unwrap(), GatewayCommand::VpnSessionAuthorized(id, device, _) if id == request.location_id && device.wireguard_pubkey == request.pubkey)
     );
     assert!(matches!(
         server.handle_posture_check(request, device_info()).await,
         Err(status) if status.code() == Code::PermissionDenied
     ));
     assert!(gateway_rx.try_recv().is_err());
+}
+
+#[sqlx::test]
+async fn test_posture_rejects_attested_device_without_required_ownership_verification(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let PostureProofFixture {
+        pool,
+        server,
+        request,
+        device_id,
+        ..
+    } = setup_posture_proof(options, true).await;
+    enroll_posture_identity(&pool, device_id).await;
+
+    assert!(matches!(
+        server.handle_posture_check(request, device_info()).await.unwrap(),
+        PostureCheckOutcome::Rejected { failed_checks }
+            if failed_checks == ["device ownership verification is required"]
+    ));
+}
+
+#[sqlx::test]
+async fn test_posture_rejects_proof_signed_with_another_key(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let PostureProofFixture {
+        pool,
+        server,
+        mut gateway_rx,
+        mut request,
+        device_id,
+        ..
+    } = setup_posture_proof(options, false).await;
+    enroll_posture_identity(&pool, device_id).await;
+    let challenge = request_posture_challenge(&server, &request).await;
+    let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
+    let wrong_key = PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap();
+    request.possession_challenge_solution =
+        Some(sign_posture_challenge(&wrong_key, device_id, challenge));
+    let location_id = request.location_id;
+
+    assert!(
+        matches!(server.handle_posture_check(request, device_info()).await,
+        Err(status) if status.code() == Code::PermissionDenied)
+    );
+    assert!(gateway_rx.try_recv().is_err());
+    assert!(
+        VpnClientSession::get_all_active_device_sessions_in_location(&pool, location_id, device_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test]
+async fn test_posture_can_reuse_proof_after_session_write_rolls_back(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let PostureProofFixture {
+        pool,
+        server,
+        mut gateway_rx,
+        mut request,
+        device_id,
+        ..
+    } = setup_posture_proof(options, false).await;
+    let key = enroll_posture_identity(&pool, device_id).await;
+    let challenge = request_posture_challenge(&server, &request).await;
+    request.possession_challenge_solution =
+        Some(sign_posture_challenge(&key, device_id, challenge));
+
+    // Force the insert to fail after proof verification. The retry uses the exact same proof.
+    sqlx::query("ALTER TABLE vpn_client_session ADD CONSTRAINT reject_session_write CHECK (false) NOT VALID")
+        .execute(&pool).await.unwrap();
+    assert!(
+        matches!(server.handle_posture_check(request.clone(), device_info()).await,
+        Err(status) if status.code() == Code::Internal)
+    );
+    assert!(gateway_rx.try_recv().is_err());
+    assert!(
+        VpnClientSession::get_all_active_device_sessions_in_location(
+            &pool,
+            request.location_id,
+            device_id
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+
+    sqlx::query("ALTER TABLE vpn_client_session DROP CONSTRAINT reject_session_write")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        matches!(server.handle_posture_check(request, device_info()).await.unwrap(),
+        PostureCheckOutcome::Approved { preshared_key } if !preshared_key.is_empty())
+    );
 }
