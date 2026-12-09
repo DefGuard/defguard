@@ -13,6 +13,7 @@ pub(super) async fn verify_and_advance(
     conn: &mut PgConnection,
     identity: &DeviceIdentity,
     location_id: Id,
+    purpose: DeviceIdentityChallengePurpose,
     data: &[u8],
     assertion: &AppleAssertion,
 ) -> Result<bool, Status> {
@@ -24,7 +25,7 @@ pub(super) async fn verify_and_advance(
     ) {
         Ok(counter) => counter,
         Err(error) => {
-            warn!(%error, device_id = identity.device_id, "Rejected App Attest posture assertion");
+            warn!(%error, device_id = identity.device_id, location_id, ?purpose, "Rejected App Attest assertion");
             return Ok(false);
         }
     };
@@ -32,7 +33,10 @@ pub(super) async fn verify_and_advance(
     let Ok(counter) = i32::try_from(counter) else {
         warn!(
             device_id = identity.device_id,
-            counter, "Rejected App Attest posture assertion: counter does not fit the database"
+            location_id,
+            ?purpose,
+            counter,
+            "Rejected App Attest assertion: counter does not fit the database"
         );
         return Ok(false);
     };
@@ -46,22 +50,16 @@ pub(super) async fn verify_and_advance(
     )
     .execute(conn)
     .await
-    .map_err(|error| {
-        database_error(
-            error,
-            identity.device_id,
-            location_id,
-            DeviceIdentityChallengePurpose::PostureConnection,
-            "verify",
-        )
-    })?;
+    .map_err(|error| database_error(error, identity.device_id, location_id, purpose, "verify"))?;
     let advanced = result.rows_affected() == 1;
     if !advanced {
         warn!(
             device_id = identity.device_id,
+            location_id,
+            ?purpose,
             stored_counter = ?identity.apple_sign_count,
             counter,
-            "Rejected App Attest posture assertion: counter did not advance or the key changed"
+            "Rejected App Attest assertion: counter did not advance or the key changed"
         );
     }
     Ok(advanced)

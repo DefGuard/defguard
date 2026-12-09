@@ -103,19 +103,10 @@ async fn identity<'e>(
     purpose: DeviceIdentityChallengePurpose,
     stage: &str,
 ) -> Result<DeviceIdentity, Status> {
-    let identity = DeviceIdentity::find_by_device_id(executor, device_id)
+    DeviceIdentity::find_by_device_id(executor, device_id)
         .await
         .map_err(|error| database_error(error, device_id, location_id, purpose, stage))?
-        .ok_or_else(|| Status::failed_precondition("device attestation is required"))?;
-    // App Attest clients can answer posture-only challenges. MFA Start still supports TPM only.
-    if purpose == DeviceIdentityChallengePurpose::MfaStart
-        && identity.backend != DeviceIdentityBackend::Tpm
-    {
-        return Err(Status::failed_precondition(
-            "device identity backend does not support MFA possession",
-        ));
-    }
-    Ok(identity)
+        .ok_or_else(|| Status::failed_precondition("device attestation is required"))
 }
 
 /// Stores a short-lived posture challenge and returns the exact bytes the client must sign.
@@ -225,8 +216,15 @@ pub(crate) async fn verify_and_consume(
                 )
         }
         (DeviceIdentityBackend::AppleAppAttest, Some(Proof::AppleAppAttest(assertion))) => {
-            app_attest::verify_and_advance(conn, &identity, location_id, &challenge.data, assertion)
-                .await?
+            app_attest::verify_and_advance(
+                conn,
+                &identity,
+                location_id,
+                purpose,
+                &challenge.data,
+                assertion,
+            )
+            .await?
         }
         _ => false,
     };
