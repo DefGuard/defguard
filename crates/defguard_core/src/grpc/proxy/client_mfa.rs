@@ -643,7 +643,8 @@ impl ClientMfaServer {
                 // Starting MFA here could initiate the first factor and supersede an active attempt.
                 let challenge =
                     possession::issue(&self.pool, &device, location.id, posture, connection)
-                        .await?;
+                        .await
+                        .map_err(MfaStartRejection::from_possession_status)?;
                 return Ok(MfaFlowStartResponse {
                     outcome: Some(mfa_flow_start_response::Outcome::PossessionChallenge(
                         challenge,
@@ -653,7 +654,7 @@ impl ClientMfaServer {
 
             let mut transaction = self.pool.begin().await.map_err(|error| {
                 error!(device_id = device.id, user_id = user.id, location_id = location.id, %error, "Failed to begin MFA start proof transaction");
-                Status::internal("could not verify MFA start proof")
+                MfaStartRejection::LoggedFailure(Status::internal("could not verify MFA start proof"))
             })?;
             possession::verify_and_consume(
                 &mut transaction,
@@ -663,12 +664,13 @@ impl ClientMfaServer {
                 connection,
                 solution,
             )
-            .await?;
+            .await
+            .map_err(MfaStartRejection::from_possession_status)?;
             // Commit consumption before the engine can send a code or start an external factor.
             // Those effects cannot be rolled back, so a failed start requires a fresh proof.
             transaction.commit().await.map_err(|error| {
                 error!(device_id = device.id, user_id = user.id, location_id = location.id, %error, "Failed to commit MFA start proof consumption");
-                Status::internal("could not verify MFA start proof")
+                MfaStartRejection::LoggedFailure(Status::internal("could not verify MFA start proof"))
             })?;
             info!(
                 device_id = device.id,
@@ -897,6 +899,7 @@ impl ClientMfaServer {
                     posture_identity_failures(&device, &requirements)
                 }
             };
+            // A definitive policy rejection revokes access. A pending proof has no outcome yet.
             if !failures.is_empty() {
                 let context = BidiRequestContext::new(
                     user.id,
@@ -1992,8 +1995,23 @@ pub enum PostureCheckOutcome {
 
 #[derive(Debug)]
 pub enum MfaStartRejection {
-    PostureFailed { failed_checks: Vec<String> },
+    PostureFailed {
+        failed_checks: Vec<String>,
+    },
     Status(Status),
+    /// A failure already logged at its source. Forward the status without logging it again.
+    LoggedFailure(Status),
+}
+
+impl MfaStartRejection {
+    fn from_possession_status(status: Status) -> Self {
+        // The possession module logs its internal failures before returning a status.
+        if status.code() == Code::Internal {
+            Self::LoggedFailure(status)
+        } else {
+            Self::Status(status)
+        }
+    }
 }
 
 impl From<Status> for MfaStartRejection {

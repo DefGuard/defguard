@@ -84,6 +84,7 @@ use tonic::transport::Endpoint;
 use tonic::{
     Code, Request, Streaming, service::interceptor::InterceptedService, transport::Channel,
 };
+use tracing::Instrument;
 
 #[cfg(test)]
 use crate::ProxyManagerTestSupport;
@@ -941,7 +942,13 @@ impl ProxyHandler {
                 match boxed(
                     services
                         .client_mfa
-                        .legacy_mfa_start(request, received.device_info),
+                        .legacy_mfa_start(request, received.device_info)
+                        .instrument(tracing::info_span!(
+                            "client_mfa_start",
+                            request_id = received.id,
+                            location_id,
+                            flow = "legacy"
+                        )),
                 )
                 .await
                 {
@@ -953,6 +960,9 @@ impl ProxyHandler {
                             failed_posture_checks: failed_checks,
                         }),
                     ),
+                    Err(MfaStartRejection::LoggedFailure(err)) => {
+                        Some(core_response::Payload::CoreError(err.into()))
+                    }
                     Err(MfaStartRejection::Status(err)) => {
                         Self::log_mfa_start_error(received.id, location_id, "legacy", &err);
                         Some(core_response::Payload::CoreError(err.into()))
@@ -965,7 +975,13 @@ impl ProxyHandler {
                 match boxed(
                     services
                         .client_mfa
-                        .mfa_flow_start(request, received.device_info),
+                        .mfa_flow_start(request, received.device_info)
+                        .instrument(tracing::info_span!(
+                            "client_mfa_start",
+                            request_id = received.id,
+                            location_id,
+                            flow = "multi_step"
+                        )),
                 )
                 .await
                 {
@@ -975,6 +991,9 @@ impl ProxyHandler {
                             failed_posture_checks: failed_checks,
                         }),
                     ),
+                    Err(MfaStartRejection::LoggedFailure(err)) => {
+                        Some(core_response::Payload::CoreError(err.into()))
+                    }
                     Err(MfaStartRejection::Status(err)) => {
                         Self::log_mfa_start_error(received.id, location_id, "multi_step", &err);
                         Some(core_response::Payload::CoreError(err.into()))
