@@ -28,6 +28,10 @@ pub(super) async fn verify_and_advance(
     };
     // The column is a non-negative i32, so a larger counter cannot be stored.
     let Ok(counter) = i32::try_from(counter) else {
+        warn!(
+            device_id = identity.device_id,
+            counter, "Rejected App Attest posture assertion: counter does not fit the database"
+        );
         return Ok(false);
     };
     // The row lock makes a concurrent proof with the same counter, or a replaced key, match no row.
@@ -41,5 +45,14 @@ pub(super) async fn verify_and_advance(
     .execute(conn)
     .await
     .map_err(|error| database_error(error, identity.device_id, location_id, "verify"))?;
-    Ok(result.rows_affected() == 1)
+    let advanced = result.rows_affected() == 1;
+    if !advanced {
+        warn!(
+            device_id = identity.device_id,
+            stored_counter = ?identity.apple_sign_count,
+            counter,
+            "Rejected App Attest posture assertion: counter did not advance or the key changed"
+        );
+    }
+    Ok(advanced)
 }
