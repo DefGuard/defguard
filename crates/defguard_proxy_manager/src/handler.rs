@@ -648,6 +648,32 @@ impl ProxyHandler {
         Self::send_error(tx, request_id, Code::Internal, "internal server error");
     }
 
+    fn log_mfa_start_error(request_id: u64, location_id: Id, flow: &str, status: &tonic::Status) {
+        let code = status.code();
+        match code {
+            Code::InvalidArgument
+            | Code::Unauthenticated
+            | Code::PermissionDenied
+            | Code::FailedPrecondition
+            | Code::ResourceExhausted => {
+                warn!(
+                    request_id,
+                    location_id,
+                    flow,
+                    ?code,
+                    "Client MFA start rejected"
+                );
+            }
+            _ => error!(
+                request_id,
+                location_id,
+                flow,
+                ?code,
+                "Client MFA start failed"
+            ),
+        }
+    }
+
     async fn handle_request(
         pool: PgPool,
         received: CoreRequest,
@@ -911,6 +937,7 @@ impl ProxyHandler {
             }
             // rpc ClientMfaStart (ClientMfaStartRequest) returns (ClientMfaStartResponse)
             Some(core_request::Payload::ClientMfaStart(request)) => {
+                let location_id = request.location_id;
                 match boxed(
                     services
                         .client_mfa
@@ -927,13 +954,14 @@ impl ProxyHandler {
                         }),
                     ),
                     Err(MfaStartRejection::Status(err)) => {
-                        error!("client MFA start error {err}");
+                        Self::log_mfa_start_error(received.id, location_id, "legacy", &err);
                         Some(core_response::Payload::CoreError(err.into()))
                     }
                 }
             }
             // rpc MfaFlowStart (MfaFlowStartRequest) returns (MfaFlowStartResponse)
             Some(core_request::Payload::MfaFlowStart(request)) => {
+                let location_id = request.location_id;
                 match boxed(
                     services
                         .client_mfa
@@ -948,7 +976,7 @@ impl ProxyHandler {
                         }),
                     ),
                     Err(MfaStartRejection::Status(err)) => {
-                        error!("client MFA flow start error {err}");
+                        Self::log_mfa_start_error(received.id, location_id, "multi_step", &err);
                         Some(core_response::Payload::CoreError(err.into()))
                     }
                 }

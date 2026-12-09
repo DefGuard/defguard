@@ -82,8 +82,14 @@ fn binding(
 }
 
 /// Keeps database diagnostics in server logs and sends a generic error to the client.
-fn database_error(error: sqlx::Error, device_id: Id, location_id: Id, stage: &str) -> Status {
-    error!(%error, device_id, location_id, stage, "Posture possession database operation failed");
+fn database_error(
+    error: sqlx::Error,
+    device_id: Id,
+    location_id: Id,
+    purpose: DeviceIdentityChallengePurpose,
+    stage: &str,
+) -> Status {
+    error!(%error, device_id, location_id, ?purpose, stage, "Connection possession database operation failed");
     Status::internal("posture possession database operation failed")
 }
 
@@ -92,11 +98,12 @@ async fn identity<'e>(
     executor: impl sqlx::PgExecutor<'e>,
     device_id: Id,
     location_id: Id,
+    purpose: DeviceIdentityChallengePurpose,
     stage: &str,
 ) -> Result<DeviceIdentity, Status> {
     let identity = DeviceIdentity::find_by_device_id(executor, device_id)
         .await
-        .map_err(|error| database_error(error, device_id, location_id, stage))?
+        .map_err(|error| database_error(error, device_id, location_id, purpose, stage))?
         .ok_or_else(|| Status::failed_precondition("device attestation is required"))?;
     if identity.backend != DeviceIdentityBackend::Tpm {
         return Err(Status::failed_precondition(
@@ -114,15 +121,18 @@ pub(crate) async fn issue(
     posture: &DevicePostureData,
     connection: Connection<'_>,
 ) -> Result<PossessionChallenge, Status> {
+    let purpose = connection.purpose();
     debug!(
         device_id = device.id,
-        location_id, purpose = ?connection.purpose(), "Issuing connection possession challenge"
+        location_id,
+        ?purpose,
+        "Issuing connection possession challenge"
     );
-    let identity = identity(pool, device.id, location_id, "issue").await?;
+    let identity = identity(pool, device.id, location_id, purpose, "issue").await?;
     // Append a nonce from the OS CSPRNG so identical requests still get distinct signed bytes.
     let mut nonce = [0; NONCE_LEN];
     OsRng.try_fill_bytes(&mut nonce).map_err(|error| {
-        error!(%error, device_id = device.id, location_id, "Failed to generate posture challenge nonce");
+        error!(%error, device_id = device.id, location_id, ?purpose, "Failed to generate connection challenge nonce");
         Status::internal("failed to generate posture challenge nonce")
     })?;
     let mut data = binding(device, location_id, &identity, posture, connection);
@@ -130,7 +140,7 @@ pub(crate) async fn issue(
     let now = now_utc();
     let challenge = DeviceIdentityChallenge {
         id: NoId,
-        purpose: connection.purpose(),
+        purpose,
         device_id: device.id,
         location_id: Some(location_id),
         mfa_session_id: None,
@@ -142,10 +152,12 @@ pub(crate) async fn issue(
     }
     .save(pool)
     .await
-    .map_err(|error| database_error(error, device.id, location_id, "issue"))?;
+    .map_err(|error| database_error(error, device.id, location_id, purpose, "issue"))?;
     info!(
         device_id = device.id,
-        location_id, purpose = ?connection.purpose(), "Issued connection possession challenge"
+        location_id,
+        ?purpose,
+        "Issued connection possession challenge"
     );
     Ok(PossessionChallenge {
         challenge_id: challenge.id.to_string(),
@@ -164,9 +176,12 @@ pub(crate) async fn verify_and_consume(
     connection: Connection<'_>,
     solution: &PossessionChallengeSolution,
 ) -> Result<(), Status> {
+    let purpose = connection.purpose();
     debug!(
         device_id = device.id,
-        location_id, purpose = ?connection.purpose(), "Verifying connection possession proof"
+        location_id,
+        ?purpose,
+        "Verifying connection possession proof"
     );
     let invalid = || Status::permission_denied("invalid posture possession proof");
     let id = solution.challenge_id.parse().map_err(|_| invalid())?;
@@ -179,18 +194,18 @@ pub(crate) async fn verify_and_consume(
         return Err(invalid());
     }
     let conn: &mut PgConnection = transaction;
-    let identity = identity(&mut *conn, device.id, location_id, "verify").await?;
+    let identity = identity(&mut *conn, device.id, location_id, purpose, "verify").await?;
     // The scoped update admits at most one successful connection for this challenge.
     let challenge = DeviceIdentityChallenge::consume(
         &mut *conn,
         id,
         device.id,
-        connection.purpose(),
+        purpose,
         Some(location_id),
         None,
     )
     .await
-    .map_err(|error| database_error(error, device.id, location_id, "verify"))?
+    .map_err(|error| database_error(error, device.id, location_id, purpose, "verify"))?
     .ok_or_else(invalid)?;
     // Recompute the binding from the current identity and request. The stored bytes
     // must contain that binding followed by exactly one nonce.

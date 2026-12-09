@@ -518,6 +518,8 @@ impl ClientMfaServer {
     ) -> Result<ClientMfaStartResponse, MfaStartRejection> {
         debug!(
             location_id = request.location_id,
+            requested_method = request.method,
+            has_posture_data = request.posture_data.is_some(),
             "Starting legacy client MFA"
         );
         let selected_client_method = parse_mfa_method(request.method)?;
@@ -545,6 +547,14 @@ impl ClientMfaServer {
                 return Err(MfaStartRejection::PostureFailed { failed_checks });
             }
         };
+
+        debug!(
+            device_id = device.id,
+            user_id = user.id,
+            location_id = location.id,
+            method = ?selected_client_method,
+            "Resolved device and owner for legacy client MFA"
+        );
 
         if proof_required {
             return Err(MfaStartRejection::PostureFailed {
@@ -577,6 +587,9 @@ impl ClientMfaServer {
     ) -> Result<MfaFlowStartResponse, MfaStartRejection> {
         debug!(
             location_id = request.location_id,
+            method_count = request.selected_methods.len(),
+            has_posture_data = request.posture_data.is_some(),
+            has_possession_proof = request.possession_challenge_solution.is_some(),
             "Starting multi-step client MFA"
         );
         if request.selected_methods.is_empty() {
@@ -612,6 +625,13 @@ impl ClientMfaServer {
             }
         };
 
+        debug!(
+            device_id = device.id,
+            user_id = user.id,
+            location_id = location.id,
+            "Resolved device and owner for multi-step client MFA"
+        );
+
         if proof_required {
             let posture = request.posture_data.as_ref().ok_or_else(|| {
                 Status::invalid_argument("posture data is required for device identity proof")
@@ -632,7 +652,7 @@ impl ClientMfaServer {
             };
 
             let mut transaction = self.pool.begin().await.map_err(|error| {
-                error!(device_id = device.id, location_id = location.id, %error, "Failed to begin MFA start proof transaction");
+                error!(device_id = device.id, user_id = user.id, location_id = location.id, %error, "Failed to begin MFA start proof transaction");
                 Status::internal("could not verify MFA start proof")
             })?;
             possession::verify_and_consume(
@@ -647,11 +667,12 @@ impl ClientMfaServer {
             // Commit consumption before the engine can send a code or start an external factor.
             // Those effects cannot be rolled back, so a failed start requires a fresh proof.
             transaction.commit().await.map_err(|error| {
-                error!(device_id = device.id, location_id = location.id, %error, "Failed to commit MFA start proof consumption");
+                error!(device_id = device.id, user_id = user.id, location_id = location.id, %error, "Failed to commit MFA start proof consumption");
                 Status::internal("could not verify MFA start proof")
             })?;
             info!(
                 device_id = device.id,
+                user_id = user.id,
                 location_id = location.id,
                 "Verified MFA start proof"
             );
@@ -682,11 +703,6 @@ impl ClientMfaServer {
             .map_err(Status::from)?
         {
             StartResult::Accepted(start_outcome) => {
-                info!(
-                    device_id = device.id,
-                    location_id = location.id,
-                    "Started multi-step client MFA"
-                );
                 let MultiStepStartOutcome {
                     token,
                     step_attempt_id,
@@ -703,6 +719,12 @@ impl ClientMfaServer {
                 )?;
                 let first_step =
                     encode_step_started(first_method, step_attempt_id, challenge, credential_ids)?;
+                info!(
+                    device_id = device.id,
+                    user_id = user.id,
+                    location_id = location.id,
+                    "Started multi-step client MFA"
+                );
                 Ok(MfaFlowStartResponse {
                     outcome: Some(mfa_flow_start_response::Outcome::Accepted(
                         MfaFlowStartAccepted {
@@ -714,8 +736,11 @@ impl ClientMfaServer {
             }
             StartResult::Rejected(rejections) => {
                 info!(
-                    "MFA plan rejected for user {} at location {}: {rejections:?}",
-                    user.username, location.name
+                    device_id = device.id,
+                    user_id = user.id,
+                    location_id = location.id,
+                    ?rejections,
+                    "MFA plan rejected"
                 );
                 Ok(MfaFlowStartResponse {
                     outcome: Some(mfa_flow_start_response::Outcome::Rejected(
@@ -745,8 +770,10 @@ impl ClientMfaServer {
         )?;
 
         info!(
-            "Desktop client MFA login started for {} at location {}",
-            user.username, location.name
+            device_id = device.id,
+            user_id = user.id,
+            location_id = location.id,
+            "Started legacy client MFA"
         );
 
         Ok(ClientMfaStartResponse {
