@@ -10,6 +10,7 @@ import { useAddUserDeviceModal } from '../../../../../../../shared/components/mo
 import { useTableLayout } from '../../../../../../../shared/components/table/hooks/useTableLayout';
 import { useTableState } from '../../../../../../../shared/components/table/hooks/useTableState';
 import { TableLayout } from '../../../../../../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../../../../../../shared/components/table/tableIds';
 import { Badge } from '../../../../../../../shared/defguard-ui/components/Badge/Badge';
 import type { ButtonProps } from '../../../../../../../shared/defguard-ui/components/Button/types';
 import { Icon } from '../../../../../../../shared/defguard-ui/components/Icon';
@@ -332,7 +333,11 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
     [],
   );
 
-  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const tableState = useTableState({
+    id: TableId.ProfileDevices,
+    scope: username,
+    initialSorting: [{ id: 'name', desc: false }],
+  });
   const layout = useTableLayout({
     data: rowData,
     columns: tableColumns,

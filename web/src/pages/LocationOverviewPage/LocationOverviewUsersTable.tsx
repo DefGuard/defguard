@@ -9,6 +9,7 @@ import { TableValuesListCell } from '../../shared/components/TableValuesListCell
 import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
 import { useTableState } from '../../shared/components/table/hooks/useTableState';
 import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../shared/components/table/tableIds';
 import { Avatar } from '../../shared/defguard-ui/components/Avatar/Avatar';
 import { Icon } from '../../shared/defguard-ui/components/Icon';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
@@ -164,6 +165,8 @@ export const LocationOverviewUsersTable = () => {
   const pagination = lastItem ? lastItem.pagination : null;
 
   const tableState = useTableState({
+    id: TableId.LocationOverviewUsers,
+    scope: locationId,
     initialSorting: [{ id: 'full_name', desc: false }],
   });
 

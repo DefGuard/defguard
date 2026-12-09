@@ -1,3 +1,4 @@
+use defguard_common::db::Id;
 use defguard_proto::enterprise::attestation::AppleAssertion;
 use sqlx::PgConnection;
 use tonic::Status;
@@ -9,6 +10,7 @@ use crate::enterprise::db::models::device_identity::DeviceIdentity;
 pub(super) async fn verify_and_advance(
     conn: &mut PgConnection,
     identity: &DeviceIdentity,
+    location_id: Id,
     data: &[u8],
     assertion: &AppleAssertion,
 ) -> Result<bool, Status> {
@@ -38,6 +40,6 @@ pub(super) async fn verify_and_advance(
     )
     .execute(conn)
     .await
-    .map_err(database_error)?;
+    .map_err(|error| database_error(error, identity.device_id, location_id, "verify"))?;
     Ok(result.rows_affected() == 1)
 }

@@ -60,9 +60,7 @@ const DrawerContent = ({ device, onClose }: ContentProps) => {
       },
       {
         label: m.devices_col_system(),
-        value: isPresent(osType)
-          ? systemText(osType, device.os_version)
-          : m.devices_unknown(),
+        value: isPresent(osType) ? systemText(osType, device) : m.devices_unknown(),
       },
       {
         label: m.devices_col_client_version(),

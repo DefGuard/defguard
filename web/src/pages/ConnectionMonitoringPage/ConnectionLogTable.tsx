@@ -236,6 +236,7 @@ export const ConnectionLogTable = ({
           enableHiding: false,
           meta: {
             lockPosition: 'end',
+            filler: true,
           },
           cell: () => (
             <TableCell flex>

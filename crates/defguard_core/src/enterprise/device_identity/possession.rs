@@ -50,8 +50,8 @@ fn binding(
 }
 
 /// Keeps database diagnostics in server logs and sends a generic error to the client.
-fn database_error(error: sqlx::Error) -> Status {
-    error!(%error, "Posture possession database operation failed");
+fn database_error(error: sqlx::Error, device_id: Id, location_id: Id, stage: &str) -> Status {
+    error!(%error, device_id, location_id, stage, "Posture possession database operation failed");
     Status::internal("posture possession database operation failed")
 }
 
@@ -59,10 +59,12 @@ fn database_error(error: sqlx::Error) -> Status {
 async fn identity<'e>(
     executor: impl sqlx::PgExecutor<'e>,
     device_id: Id,
+    location_id: Id,
+    stage: &str,
 ) -> Result<DeviceIdentity, Status> {
     DeviceIdentity::find_by_device_id(executor, device_id)
         .await
-        .map_err(database_error)?
+        .map_err(|error| database_error(error, device_id, location_id, stage))?
         .ok_or_else(|| Status::failed_precondition("device attestation is required"))
 }
 
@@ -77,7 +79,7 @@ pub(crate) async fn issue(
         device_id = device.id,
         location_id, "Issuing posture possession challenge"
     );
-    let identity = identity(pool, device.id).await?;
+    let identity = identity(pool, device.id, location_id, "issue").await?;
     // Append a nonce from the OS CSPRNG so identical requests still get distinct signed bytes.
     let mut nonce = [0; NONCE_LEN];
     OsRng.try_fill_bytes(&mut nonce).map_err(|error| {
@@ -101,7 +103,7 @@ pub(crate) async fn issue(
     }
     .save(pool)
     .await
-    .map_err(database_error)?;
+    .map_err(|error| database_error(error, device.id, location_id, "issue"))?;
     info!(
         device_id = device.id,
         location_id, "Issued posture possession challenge"
@@ -132,7 +134,7 @@ pub(crate) async fn verify_and_consume(
         return Err(invalid());
     }
     let conn: &mut PgConnection = transaction;
-    let identity = identity(&mut *conn, device.id).await?;
+    let identity = identity(&mut *conn, device.id, location_id, "verify").await?;
     // The scoped update admits at most one successful connection for this challenge.
     let challenge = DeviceIdentityChallenge::consume(
         &mut *conn,
@@ -143,7 +145,7 @@ pub(crate) async fn verify_and_consume(
         None,
     )
     .await
-    .map_err(database_error)?
+    .map_err(|error| database_error(error, device.id, location_id, "verify"))?
     .ok_or_else(invalid)?;
     // Recompute the binding from the current identity and request. The stored bytes
     // must contain that binding followed by exactly one nonce.
@@ -163,7 +165,8 @@ pub(crate) async fn verify_and_consume(
                 )
         }
         (DeviceIdentityBackend::AppleAppAttest, Some(Proof::AppleAppAttest(assertion))) => {
-            app_attest::verify_and_advance(conn, &identity, &challenge.data, assertion).await?
+            app_attest::verify_and_advance(conn, &identity, location_id, &challenge.data, assertion)
+                .await?
         }
         _ => false,
     };
