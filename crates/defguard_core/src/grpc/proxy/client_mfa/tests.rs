@@ -95,7 +95,7 @@ use crate::{
     },
 };
 
-mod app_attest_posture;
+mod app_attest;
 
 const REPLACEMENT_MFA_PRESHARED_KEY: &str = "replacement-mfa-psk";
 const NEW_MFA_PRESHARED_KEY: &str = "new-psk";
@@ -3107,12 +3107,14 @@ fn passing_linux_posture_data() -> DevicePostureData {
 }
 
 async fn save_linux_posture_policy(pool: &PgPool, location_id: Id) {
-    save_linux_posture_policy_with_identity_requirements(pool, location_id, false, false).await;
+    save_posture_policy_with_identity_requirements(pool, location_id, OsType::Linux, false, false)
+        .await;
 }
 
-async fn save_linux_posture_policy_with_identity_requirements(
+async fn save_posture_policy_with_identity_requirements(
     pool: &PgPool,
     location_id: Id,
+    os_type: OsType,
     desktop_attestation: bool,
     desktop_verification: bool,
 ) {
@@ -3135,7 +3137,7 @@ async fn save_linux_posture_policy_with_identity_requirements(
     DevicePostureOsRule {
         id: defguard_common::db::NoId,
         posture_id: policy.id,
-        os_type: OsType::Linux,
+        os_type,
         min_os_version: None,
         disk_encryption_required: Some(true),
         antivirus_required: None,
@@ -3172,8 +3174,14 @@ async fn setup_posture_proof(options: PgConnectOptions, verification: bool) -> P
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool).await.unwrap();
     let location = create_non_mfa_location(&pool).await;
-    save_linux_posture_policy_with_identity_requirements(&pool, location.id, true, verification)
-        .await;
+    save_posture_policy_with_identity_requirements(
+        &pool,
+        location.id,
+        OsType::Linux,
+        true,
+        verification,
+    )
+    .await;
     let user = create_user(&pool).await;
     let device = create_device(&pool, user.id).await;
     attach_device_to_location(&pool, location.id, device.id).await;
@@ -3444,7 +3452,8 @@ async fn test_mfa_start_requires_proof_before_replacing_a_session(
     let Some(mfa_flow_start_response::Outcome::Accepted(previous)) = previous.outcome else {
         panic!("expected a session before attaching the policy");
     };
-    save_linux_posture_policy_with_identity_requirements(&pool, location_id, true, false).await;
+    save_posture_policy_with_identity_requirements(&pool, location_id, OsType::Linux, true, false)
+        .await;
     assert!(matches!(
         server.mfa_flow_start(request.clone(), device_info()).await,
         Err(MfaStartRejection::PostureFailed { failed_checks })
@@ -3573,7 +3582,8 @@ async fn test_legacy_mfa_start_rejects_a_location_requiring_proof(
         .await
         .unwrap()
         .unwrap();
-    save_linux_posture_policy_with_identity_requirements(&pool, location_id, true, false).await;
+    save_posture_policy_with_identity_requirements(&pool, location_id, OsType::Linux, true, false)
+        .await;
     enroll_posture_identity(&pool, device.id).await;
 
     assert!(matches!(server.legacy_mfa_start(ClientMfaStartRequest {
@@ -3593,7 +3603,8 @@ async fn test_mfa_start_consumes_proof_even_when_session_write_fails(
         .await
         .unwrap()
         .unwrap();
-    save_linux_posture_policy_with_identity_requirements(&pool, location_id, true, false).await;
+    save_posture_policy_with_identity_requirements(&pool, location_id, OsType::Linux, true, false)
+        .await;
     let key = enroll_posture_identity(&pool, device.id).await;
     let mut request = MfaFlowStartRequest {
         location_id,
