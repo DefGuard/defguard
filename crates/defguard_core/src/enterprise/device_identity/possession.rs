@@ -1,4 +1,4 @@
-//! Issues and verifies possession challenges for posture-only VPN connections.
+//! Issues and verifies possession challenges before authorizing VPN connections or starting MFA.
 
 use defguard_common::{
     datetime::now_utc,
@@ -27,7 +27,31 @@ mod app_attest;
 
 const TTL: Duration = Duration::minutes(2);
 const NONCE_LEN: usize = 32;
-const DOMAIN: &[u8] = b"defguard.posture-connection.v1\0";
+const POSTURE_DOMAIN: &[u8] = b"defguard.posture-connection.v1\0";
+const MFA_START_DOMAIN: &[u8] = b"defguard.mfa-start.v1\0";
+
+/// The connection operation and any additional data that its proof must cover.
+#[derive(Clone, Copy)]
+pub(crate) enum Connection<'a> {
+    PostureOnly,
+    MfaStart { selected_methods: &'a [i32] },
+}
+
+impl Connection<'_> {
+    fn purpose(self) -> DeviceIdentityChallengePurpose {
+        match self {
+            Self::PostureOnly => DeviceIdentityChallengePurpose::PostureConnection,
+            Self::MfaStart { .. } => DeviceIdentityChallengePurpose::MfaStart,
+        }
+    }
+
+    fn domain(self) -> &'static [u8] {
+        match self {
+            Self::PostureOnly => POSTURE_DOMAIN,
+            Self::MfaStart { .. } => MFA_START_DOMAIN,
+        }
+    }
+}
 
 /// Binds the challenge to the current registered key and the posture data evaluated for this request.
 fn binding(
@@ -35,37 +59,63 @@ fn binding(
     location_id: Id,
     identity: &DeviceIdentity,
     posture: &DevicePostureData,
+    connection: Connection<'_>,
 ) -> Vec<u8> {
     // Separate posture proofs from other operations. Hash the variable-length keys and
     // posture data with SHA-256 so the signed context has unambiguous field boundaries.
-    [
-        DOMAIN,
+    let mut data = [
+        connection.domain(),
         &device.id.to_be_bytes(),
         &location_id.to_be_bytes(),
         &Sha256::digest(device.wireguard_pubkey.as_bytes()),
         &Sha256::digest(&identity.public_key_der),
         &Sha256::digest(posture.encode_to_vec()),
     ]
-    .concat()
+    .concat();
+    if let Connection::MfaStart { selected_methods } = connection {
+        // Each method occupies four bytes. Hash them in request order to bind the step plan.
+        let mut methods = Sha256::new();
+        for method in selected_methods {
+            methods.update(method.to_be_bytes());
+        }
+        data.extend_from_slice(&methods.finalize());
+    }
+    data
 }
 
 /// Keeps database diagnostics in server logs and sends a generic error to the client.
-fn database_error(error: sqlx::Error, device_id: Id, location_id: Id, stage: &str) -> Status {
-    error!(%error, device_id, location_id, stage, "Posture possession database operation failed");
+fn database_error(
+    error: sqlx::Error,
+    device_id: Id,
+    location_id: Id,
+    purpose: DeviceIdentityChallengePurpose,
+    stage: &str,
+) -> Status {
+    error!(%error, device_id, location_id, ?purpose, stage, "Connection possession database operation failed");
     Status::internal("posture possession database operation failed")
 }
 
-/// Loads the registered key for this device.
+/// Loads the registered key and checks that its backend supports this operation.
 async fn identity<'e>(
     executor: impl sqlx::PgExecutor<'e>,
     device_id: Id,
     location_id: Id,
+    purpose: DeviceIdentityChallengePurpose,
     stage: &str,
 ) -> Result<DeviceIdentity, Status> {
-    DeviceIdentity::find_by_device_id(executor, device_id)
+    let identity = DeviceIdentity::find_by_device_id(executor, device_id)
         .await
-        .map_err(|error| database_error(error, device_id, location_id, stage))?
-        .ok_or_else(|| Status::failed_precondition("device attestation is required"))
+        .map_err(|error| database_error(error, device_id, location_id, purpose, stage))?
+        .ok_or_else(|| Status::failed_precondition("device attestation is required"))?;
+    // App Attest clients can answer posture-only challenges. MFA Start still supports TPM only.
+    if purpose == DeviceIdentityChallengePurpose::MfaStart
+        && identity.backend != DeviceIdentityBackend::Tpm
+    {
+        return Err(Status::failed_precondition(
+            "device identity backend does not support MFA possession",
+        ));
+    }
+    Ok(identity)
 }
 
 /// Stores a short-lived posture challenge and returns the exact bytes the client must sign.
@@ -74,24 +124,28 @@ pub(crate) async fn issue(
     device: &Device<Id>,
     location_id: Id,
     posture: &DevicePostureData,
+    connection: Connection<'_>,
 ) -> Result<PossessionChallenge, Status> {
+    let purpose = connection.purpose();
     debug!(
         device_id = device.id,
-        location_id, "Issuing posture possession challenge"
+        location_id,
+        ?purpose,
+        "Issuing connection possession challenge"
     );
-    let identity = identity(pool, device.id, location_id, "issue").await?;
+    let identity = identity(pool, device.id, location_id, purpose, "issue").await?;
     // Append a nonce from the OS CSPRNG so identical requests still get distinct signed bytes.
     let mut nonce = [0; NONCE_LEN];
     OsRng.try_fill_bytes(&mut nonce).map_err(|error| {
-        error!(%error, device_id = device.id, location_id, "Failed to generate posture challenge nonce");
+        error!(%error, device_id = device.id, location_id, ?purpose, "Failed to generate connection challenge nonce");
         Status::internal("failed to generate posture challenge nonce")
     })?;
-    let mut data = binding(device, location_id, &identity, posture);
+    let mut data = binding(device, location_id, &identity, posture, connection);
     data.extend_from_slice(&nonce);
     let now = now_utc();
     let challenge = DeviceIdentityChallenge {
         id: NoId,
-        purpose: DeviceIdentityChallengePurpose::PostureConnection,
+        purpose,
         device_id: device.id,
         location_id: Some(location_id),
         mfa_session_id: None,
@@ -103,10 +157,12 @@ pub(crate) async fn issue(
     }
     .save(pool)
     .await
-    .map_err(|error| database_error(error, device.id, location_id, "issue"))?;
+    .map_err(|error| database_error(error, device.id, location_id, purpose, "issue"))?;
     info!(
         device_id = device.id,
-        location_id, "Issued posture possession challenge"
+        location_id,
+        ?purpose,
+        "Issued connection possession challenge"
     );
     Ok(PossessionChallenge {
         challenge_id: challenge.id.to_string(),
@@ -122,11 +178,15 @@ pub(crate) async fn verify_and_consume(
     device: &Device<Id>,
     location_id: Id,
     posture: &DevicePostureData,
+    connection: Connection<'_>,
     solution: &PossessionChallengeSolution,
 ) -> Result<(), Status> {
+    let purpose = connection.purpose();
     debug!(
         device_id = device.id,
-        location_id, "Verifying posture possession proof"
+        location_id,
+        ?purpose,
+        "Verifying connection possession proof"
     );
     let invalid = || Status::permission_denied("invalid posture possession proof");
     let id = solution.challenge_id.parse().map_err(|_| invalid())?;
@@ -134,22 +194,22 @@ pub(crate) async fn verify_and_consume(
         return Err(invalid());
     }
     let conn: &mut PgConnection = transaction;
-    let identity = identity(&mut *conn, device.id, location_id, "verify").await?;
+    let identity = identity(&mut *conn, device.id, location_id, purpose, "verify").await?;
     // The scoped update admits at most one successful connection for this challenge.
     let challenge = DeviceIdentityChallenge::consume(
         &mut *conn,
         id,
         device.id,
-        DeviceIdentityChallengePurpose::PostureConnection,
+        purpose,
         Some(location_id),
         None,
     )
     .await
-    .map_err(|error| database_error(error, device.id, location_id, "verify"))?
+    .map_err(|error| database_error(error, device.id, location_id, purpose, "verify"))?
     .ok_or_else(invalid)?;
     // Recompute the binding from the current identity and request. The stored bytes
     // must contain that binding followed by exactly one nonce.
-    let expected = binding(device, location_id, &identity, posture);
+    let expected = binding(device, location_id, &identity, posture, connection);
     if challenge.data.len() != expected.len() + NONCE_LEN || !challenge.data.starts_with(&expected)
     {
         return Err(invalid());

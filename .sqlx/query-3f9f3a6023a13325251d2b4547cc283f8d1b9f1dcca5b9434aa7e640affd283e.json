@@ -13,7 +13,8 @@
               "Enum": [
                 "polling",
                 "posture_connection",
-                "mfa_connection"
+                "mfa_connection",
+                "mfa_start"
               ]
             }
           }

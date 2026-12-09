@@ -4,7 +4,9 @@ use sqlx::PgConnection;
 use tonic::Status;
 
 use super::{super::apple, database_error};
-use crate::enterprise::db::models::device_identity::DeviceIdentity;
+use crate::enterprise::db::models::device_identity::{
+    DeviceIdentity, DeviceIdentityChallengePurpose,
+};
 
 /// Returns `false` for an invalid assertion or a counter at or below the stored one.
 pub(super) async fn verify_and_advance(
@@ -44,7 +46,15 @@ pub(super) async fn verify_and_advance(
     )
     .execute(conn)
     .await
-    .map_err(|error| database_error(error, identity.device_id, location_id, "verify"))?;
+    .map_err(|error| {
+        database_error(
+            error,
+            identity.device_id,
+            location_id,
+            DeviceIdentityChallengePurpose::PostureConnection,
+            "verify",
+        )
+    })?;
     let advanced = result.rows_affected() == 1;
     if !advanced {
         warn!(

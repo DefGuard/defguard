@@ -69,9 +69,15 @@ async fn setup(options: PgConnectOptions) -> Setup {
 
 impl Setup {
     async fn challenge(&self) -> PossessionChallenge {
-        possession::issue(&self.pool, &self.device, self.location_id, &self.posture)
-            .await
-            .unwrap()
+        possession::issue(
+            &self.pool,
+            &self.device,
+            self.location_id,
+            &self.posture,
+            possession::Connection::PostureOnly,
+        )
+        .await
+        .unwrap()
     }
 
     async fn prove(
@@ -91,6 +97,7 @@ impl Setup {
             &self.device,
             self.location_id,
             &self.posture,
+            possession::Connection::PostureOnly,
             &solution,
         )
         .await
