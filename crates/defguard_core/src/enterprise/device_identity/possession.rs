@@ -7,7 +7,7 @@ use defguard_common::{
 use defguard_proto::enterprise::{
     attestation::{
         PossessionChallenge, PossessionChallengeSolution, SignatureAlgorithm,
-        possession_challenge_solution,
+        possession_challenge_solution::Result as Proof,
     },
     posture::DevicePostureData,
 };
@@ -22,6 +22,8 @@ use tonic::Status;
 use crate::enterprise::db::models::device_identity::{
     DeviceIdentity, DeviceIdentityBackend, DeviceIdentityChallenge, DeviceIdentityChallengePurpose,
 };
+
+mod app_attest;
 
 const TTL: Duration = Duration::minutes(2);
 const NONCE_LEN: usize = 32;
@@ -53,23 +55,17 @@ fn database_error(error: sqlx::Error, device_id: Id, location_id: Id, stage: &st
     Status::internal("posture possession database operation failed")
 }
 
-/// Loads the registered key for this device. Only TPM identities can answer posture challenges here.
+/// Loads the registered key for this device.
 async fn identity<'e>(
     executor: impl sqlx::PgExecutor<'e>,
     device_id: Id,
     location_id: Id,
     stage: &str,
 ) -> Result<DeviceIdentity, Status> {
-    let identity = DeviceIdentity::find_by_device_id(executor, device_id)
+    DeviceIdentity::find_by_device_id(executor, device_id)
         .await
         .map_err(|error| database_error(error, device_id, location_id, stage))?
-        .ok_or_else(|| Status::failed_precondition("device attestation is required"))?;
-    if identity.backend != DeviceIdentityBackend::Tpm {
-        return Err(Status::failed_precondition(
-            "device identity backend does not support posture possession",
-        ));
-    }
-    Ok(identity)
+        .ok_or_else(|| Status::failed_precondition("device attestation is required"))
 }
 
 /// Stores a short-lived posture challenge and returns the exact bytes the client must sign.
@@ -134,12 +130,7 @@ pub(crate) async fn verify_and_consume(
     );
     let invalid = || Status::permission_denied("invalid posture possession proof");
     let id = solution.challenge_id.parse().map_err(|_| invalid())?;
-    let Some(possession_challenge_solution::Result::Signature(signature)) = &solution.result else {
-        return Err(invalid());
-    };
-    if solution.identity_id != device.id.to_string()
-        || signature.algorithm != SignatureAlgorithm::EcdsaSha256 as i32
-    {
+    if solution.identity_id != device.id.to_string() {
         return Err(invalid());
     }
     let conn: &mut PgConnection = transaction;
@@ -163,18 +154,39 @@ pub(crate) async fn verify_and_consume(
     {
         return Err(invalid());
     }
-    // Decode the registered DER public key and enforce the supported P-256 profile
-    // before using it to verify the signature.
-    let key = PKey::public_key_from_der(&identity.public_key_der).map_err(|_| invalid())?;
-    if key.ec_key().ok().and_then(|key| key.group().curve_name()) != Some(Nid::X9_62_PRIME256V1) {
-        return Err(invalid());
-    }
-    // Verify the ECDSA signature over SHA-256 of the original challenge bytes.
-    // Re-encoding the context would change the message the client signed.
-    let mut verifier = Verifier::new(MessageDigest::sha256(), &key).map_err(|_| invalid())?;
-    verifier.update(&challenge.data).map_err(|_| invalid())?;
-    if !verifier.verify(&signature.signature).unwrap_or(false) {
+    // Match on the stored backend so the client cannot pick the kind of proof.
+    let verified = match (identity.backend, &solution.result) {
+        (DeviceIdentityBackend::Tpm, Some(Proof::Signature(signature))) => {
+            signature.algorithm == SignatureAlgorithm::EcdsaSha256 as i32
+                && verify_signature(
+                    &identity.public_key_der,
+                    &challenge.data,
+                    &signature.signature,
+                )
+        }
+        (DeviceIdentityBackend::AppleAppAttest, Some(Proof::AppleAppAttest(assertion))) => {
+            app_attest::verify_and_advance(conn, &identity, location_id, &challenge.data, assertion)
+                .await?
+        }
+        _ => false,
+    };
+    if !verified {
         return Err(invalid());
     }
     Ok(())
+}
+
+fn verify_signature(public_key_der: &[u8], data: &[u8], signature: &[u8]) -> bool {
+    let Ok(key) = PKey::public_key_from_der(public_key_der) else {
+        return false;
+    };
+    if key.ec_key().ok().and_then(|key| key.group().curve_name()) != Some(Nid::X9_62_PRIME256V1) {
+        return false;
+    }
+    Verifier::new(MessageDigest::sha256(), &key)
+        .and_then(|mut verifier| {
+            verifier.update(data)?;
+            verifier.verify(signature)
+        })
+        .unwrap_or(false)
 }

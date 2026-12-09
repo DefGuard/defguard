@@ -84,9 +84,33 @@ fn test_attestation_is_rejected_when_any_apple_check_fails() {
             |data| data.truncate(54),
             "truncated App Attest authenticator data",
         ),
+        (
+            |data| data.push(0),
+            "malformed App Attest authenticator data",
+        ),
     ] {
         let object = evidence.attest(DATA, edit);
         assert_eq!(rejection(&evidence, DATA, &object, trust()), expected);
+    }
+}
+
+#[test]
+fn test_attestation_accepts_only_testflight_app_store_and_developer_id_builds() {
+    let mut evidence = Evidence::new();
+    for category in [2, 4, 6] {
+        evidence.category = Some(category);
+        let object = evidence.attest(DATA, |_| {});
+        let result = verify_attestation(&evidence.key_id, DATA, &object, trust());
+        assert!(result.is_ok(), "category {category}");
+    }
+    for category in [None, Some(0), Some(3), Some(7), Some(8), Some(10)] {
+        evidence.category = category;
+        let object = evidence.attest(DATA, |_| {});
+        assert_eq!(
+            rejection(&evidence, DATA, &object, trust()),
+            "App Attest key is not from a TestFlight, App Store or Developer ID build",
+            "category {category:?}"
+        );
     }
 }
 
