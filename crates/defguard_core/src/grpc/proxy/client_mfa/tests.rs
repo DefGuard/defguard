@@ -95,6 +95,8 @@ use crate::{
     },
 };
 
+mod app_attest_posture;
+
 const REPLACEMENT_MFA_PRESHARED_KEY: &str = "replacement-mfa-psk";
 const NEW_MFA_PRESHARED_KEY: &str = "new-psk";
 const DEVICE_INFO_IP: &str = "10.0.0.7";

@@ -46,15 +46,6 @@ fn oid(dotted: &str) -> Vec<u64> {
     dotted.split('.').map(|arc| arc.parse().unwrap()).collect()
 }
 
-/// Matches a real ad hoc Mac: signing category 8, no bundle version.
-fn extensions() -> Vec<u8> {
-    serde_cbor::to_vec(&Value::Map(BTreeMap::from([(
-        Value::Text("apple_validation_category_01".into()),
-        Value::Bytes(vec![8, 0, 0, 0]),
-    )])))
-    .unwrap()
-}
-
 fn ca_params(name: &str) -> CertificateParams {
     let mut params = CertificateParams::default();
     params.distinguished_name.push(DnType::CommonName, name);
@@ -67,6 +58,8 @@ pub struct Evidence {
     pub public_key_der: Vec<u8>,
     /// The credential certificate's key access policy, omitted when `None`.
     pub acl_blob: Option<Vec<u8>>,
+    /// The signing category extension (6 for Developer ID), omitted when `None`.
+    pub category: Option<u32>,
     key: KeyPair,
 }
 
@@ -78,8 +71,24 @@ impl Evidence {
             key_id: BASE64_STANDARD.encode(Sha256::digest(key.public_key_raw())),
             public_key_der: key.subject_public_key_info(),
             acl_blob: Some(BASE64_STANDARD.decode(FULL_SECURITY_ACL_BLOB).unwrap()),
+            category: Some(6),
             key,
         }
+    }
+
+    /// Matches the extensions of a real Developer ID build with the default category.
+    fn extensions(&self) -> Vec<u8> {
+        let mut extensions = BTreeMap::from([(
+            Value::Text("apple_bundle_version_01".into()),
+            Value::Text("359".into()),
+        )]);
+        if let Some(category) = self.category {
+            extensions.insert(
+                Value::Text("apple_validation_category_01".into()),
+                Value::Bytes(category.to_le_bytes().into()),
+            );
+        }
+        serde_cbor::to_vec(&Value::Map(extensions)).unwrap()
     }
 
     /// Applies `edit` before hashing the authenticator data into the nonce.
@@ -95,7 +104,7 @@ impl Evidence {
             &[0, 32],
             &key_id,
             &serde_cbor::to_vec(&cose).unwrap(),
-            &extensions(),
+            &self.extensions(),
         ]
         .concat();
         edit(&mut auth_data);
@@ -135,7 +144,7 @@ impl Evidence {
             &Sha256::digest(APP_ID)[..],
             &[0xc0],
             &counter.to_be_bytes(),
-            &extensions(),
+            &self.extensions(),
         ]
         .concat();
         edit(&mut auth_data);

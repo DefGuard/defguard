@@ -139,7 +139,7 @@ pub fn verify_attestation(
     if Sha256::digest(&public_key.subject_public_key.data)[..] != key_id {
         return Err(invalid("App Attest key ID does not match the certificate"));
     }
-    check_auth_data(&auth_data, &key_id, trust.app_id)?;
+    auth_data::check_auth_data(&auth_data, &key_id, trust.app_id)?;
     Ok(public_key.raw.to_vec())
 }
 
@@ -162,36 +162,8 @@ fn verify_chain(leaf: &[u8], intermediates: &[Vec<u8>], root_pem: &[u8]) -> Resu
     Ok(())
 }
 
-/// Reads the RP ID hash (32 bytes), flags (1), counter (4), AAGUID (16), credential ID length
-/// (2), and credential ID. shortcut: the extensions (signing category, bundle version) are not
-/// checked; add the check once a Developer ID attestation confirms Apple's category values.
-fn check_auth_data(auth_data: &[u8], key_id: &[u8; 32], app_id: &str) -> Result<()> {
-    let Some((header, rest)) = auth_data.split_first_chunk::<55>() else {
-        return Err(invalid("truncated App Attest authenticator data"));
-    };
-    if header[..32] != Sha256::digest(app_id)[..] {
-        return Err(invalid("App Attest key belongs to another app"));
-    }
-    if header[32] & ATTESTED_CREDENTIAL_DATA == 0 {
-        return Err(invalid("missing App Attest credential data"));
-    }
-    if header[33..37] != [0; 4] {
-        return Err(invalid("App Attest counter must start at zero"));
-    }
-    if header[37..53] != PRODUCTION_AAGUID[..] {
-        return Err(invalid(
-            "App Attest key is not from the production environment",
-        ));
-    }
-    if header[53..55] != [0, 32] || rest.get(..32) != Some(&key_id[..]) {
-        return Err(invalid(
-            "App Attest credential ID does not match the key ID",
-        ));
-    }
-    Ok(())
-}
-
 pub mod assertion;
+mod auth_data;
 
 #[cfg(test)]
 mod tests;

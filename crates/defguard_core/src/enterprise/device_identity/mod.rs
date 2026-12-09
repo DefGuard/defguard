@@ -45,6 +45,9 @@ fn apple_error(error: AppleError) -> Status {
 }
 
 #[cfg(test)]
+pub(crate) use apple::test_support::Evidence as AppleEvidence;
+
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
