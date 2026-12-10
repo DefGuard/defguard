@@ -2,7 +2,7 @@ use defguard_common::{
     db::{
         Id,
         models::{
-            Device, MFAMethod, Settings, User, biometric_auth::BiometricChallenge,
+            Device, MFAMethod, Settings, ThrottleScope, User, biometric_auth::BiometricChallenge,
             polling_token::PollingToken, vpn_client_session::VpnClientMfaMethod,
         },
     },
@@ -40,6 +40,17 @@ use tokio::sync::mpsc::UnboundedSender;
 use tonic::Status;
 
 use super::mfa_setup::{RecoveryCodesPolicy, finalize_mfa_factor};
+
+const MFA_CONFIG_CODE_ATTEMPT_LIMIT_MESSAGE: &str =
+    "MFA configuration code attempt limit reached; try again after the 15-minute window expires";
+
+fn mfa_config_code_attempt_key(user_id: Id, method: MfaMethod) -> String {
+    format!("{user_id}:{}", method as i32)
+}
+
+fn mfa_config_code_attempt_limit_status() -> Status {
+    Status::failed_precondition(MFA_CONFIG_CODE_ATTEMPT_LIMIT_MESSAGE)
+}
 
 /// An unauthorized MFA configuration session and its user's current factor state.
 struct MfaConfigSession {
@@ -404,12 +415,24 @@ impl MfaConfigServer {
             return Err(Status::permission_denied("method not configured"));
         }
 
-        let code = user.generate_email_mfa_code().map_err(|err| {
-            error!("MFA config send code: failed to generate email code: {err}");
-            Status::internal("unexpected error")
-        })?;
         let mut conn = self.pool.acquire().await.map_err(|err| {
             error!("MFA config send code: failed to acquire connection: {err}");
+            Status::internal("unexpected error")
+        })?;
+        let throttle_key = mfa_config_code_attempt_key(user.id, MfaMethod::Email);
+        if ThrottleScope::MfaConfigCode
+            .is_blocked(&mut *conn, &throttle_key)
+            .await
+            .map_err(|err| {
+                error!("MFA config send code: failed to check code attempt limit: {err}");
+                Status::internal("unexpected error")
+            })?
+        {
+            return Err(mfa_config_code_attempt_limit_status());
+        }
+
+        let code = user.generate_email_mfa_code().map_err(|err| {
+            error!("MFA config send code: failed to generate email code: {err}");
             Status::internal("unexpected error")
         })?;
         mfa_code_mail(&user.email, &mut conn, &user.first_name, &code, None, true)
@@ -528,6 +551,38 @@ impl MfaConfigServer {
             return Err(Status::permission_denied("method not configured"));
         }
 
+        let code_attempt_key = matches!(method, MfaMethod::Totp | MfaMethod::Email)
+            .then(|| mfa_config_code_attempt_key(user.id, method));
+        let mut code_attempt = if code_attempt_key.is_some() {
+            Some(self.pool.begin().await.map_err(|err| {
+                error!("MFA config authorize: failed to begin attempt transaction: {err}");
+                Status::internal("unexpected error")
+            })?)
+        } else {
+            None
+        };
+        let code_attempt_blocked =
+            if let (Some(key), Some(transaction)) = (&code_attempt_key, code_attempt.as_mut()) {
+                !ThrottleScope::MfaConfigCode
+                    .hit(&mut **transaction, key)
+                    .await
+                    .map_err(|err| {
+                        error!("MFA config authorize: failed to charge code attempt: {err}");
+                        Status::internal("unexpected error")
+                    })?
+            } else {
+                false
+            };
+        if code_attempt_blocked {
+            if let Some(transaction) = code_attempt.take() {
+                transaction.commit().await.map_err(|err| {
+                    error!("MFA config authorize: failed to commit blocked attempt: {err}");
+                    Status::internal("unexpected error")
+                })?;
+            }
+            return Err(mfa_config_code_attempt_limit_status());
+        }
+
         let valid = match method {
             MfaMethod::Totp => user.verify_totp_code(&request.code),
             MfaMethod::Fido2 => {
@@ -578,6 +633,21 @@ impl MfaConfigServer {
             }
             _ => user.verify_email_mfa_code(&request.code),
         };
+        if let (Some(mut transaction), Some(key)) = (code_attempt.take(), &code_attempt_key) {
+            if valid {
+                ThrottleScope::MfaConfigCode
+                    .refund(&mut *transaction, key)
+                    .await
+                    .map_err(|err| {
+                        error!("MFA config authorize: failed to refund code attempt: {err}");
+                        Status::internal("unexpected error")
+                    })?;
+            }
+            transaction.commit().await.map_err(|err| {
+                error!("MFA config authorize: failed to commit code attempt: {err}");
+                Status::internal("unexpected error")
+            })?;
+        }
         if !valid {
             error!(
                 "MFA config authorize: invalid {method} code for user {}",

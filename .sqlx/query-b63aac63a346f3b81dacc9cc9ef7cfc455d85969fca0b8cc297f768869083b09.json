@@ -12,7 +12,8 @@
               "Enum": [
                 "web_login",
                 "vpn_mfa_code",
-                "vpn_mfa_initiate"
+                "vpn_mfa_initiate",
+                "mfa_config_code"
               ]
             }
           }
