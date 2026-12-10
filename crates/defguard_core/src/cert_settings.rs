@@ -446,13 +446,15 @@ mod tests {
         CertificateAuthority, Csr, DnType, ExtendedKeyUsagePurpose, PemLabel, der_to_pem,
         generate_key_pair,
     };
-    use defguard_common::datetime::now_utc;
-    use defguard_common::db::{
-        models::{
-            Certificates, CoreCertSource, ProxyCertSource, Settings,
-            settings::{initialize_current_settings, set_settings},
+    use defguard_common::{
+        datetime::now_utc,
+        db::{
+            models::{
+                Certificates, CoreCertSource, ProxyCertSource, Settings,
+                settings::{initialize_current_settings, set_settings},
+            },
+            setup_pool,
         },
-        setup_pool,
     };
     use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 

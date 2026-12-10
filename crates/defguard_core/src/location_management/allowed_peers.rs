@@ -114,9 +114,8 @@ pub async fn get_location_allowed_peers(
 mod test {
     use std::{net::IpAddr, str::FromStr};
 
-    use defguard_common::datetime::now_utc;
-
     use defguard_common::{
+        datetime::now_utc,
         db::{
             models::{
                 Device, DeviceState, DeviceType, WireguardNetwork, device::WireguardNetworkDevice,

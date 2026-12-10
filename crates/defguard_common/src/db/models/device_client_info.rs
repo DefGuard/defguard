@@ -89,7 +89,6 @@ impl DeviceClientInfo {
 #[cfg(test)]
 mod tests {
     use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-
     use time::macros::datetime;
 
     use super::{DeviceClientInfo, OsType};
