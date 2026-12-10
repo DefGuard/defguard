@@ -4,8 +4,7 @@ use std::fmt;
 
 use time::{
     OffsetDateTime, PrimitiveDateTime, UtcOffset,
-    format_description::BorrowedFormatItem,
-    format_description::well_known::Rfc3339,
+    format_description::{BorrowedFormatItem, well_known::Rfc3339},
     macros::{datetime, format_description},
 };
 

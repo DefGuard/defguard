@@ -8,14 +8,13 @@ mod credential;
 pub(super) mod ek_trust;
 mod public;
 
+pub use attestation::verify_attestation;
+pub use credential::create_challenge;
 use defguard_proto::enterprise::attestation::CredentialChallenge;
 use openssl::error::ErrorStack;
 use thiserror::Error;
 
 use crate::enterprise::db::models::device_identity::DeviceAttestationChallenge;
-
-pub use attestation::verify_attestation;
-pub use credential::create_challenge;
 
 const MAX_PUBLIC_SIZE: usize = 1024;
 const MAX_ATTEST_SIZE: usize = 1024;

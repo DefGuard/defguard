@@ -1,8 +1,7 @@
-use defguard_common::datetime::format_rfc3339;
 use std::net::{IpAddr, Ipv4Addr};
 
 use defguard_common::{
-    datetime::now_utc,
+    datetime::{format_rfc3339, now_utc},
     db::{
         Id, NoId,
         models::{

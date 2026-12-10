@@ -1,4 +1,3 @@
-use defguard_common::datetime::now_utc;
 use std::sync::{Arc, Mutex};
 
 use axum::{Extension, Json, http::HeaderMap};
@@ -12,7 +11,7 @@ use axum_extra::{
 };
 use defguard_certs::{CertificateInfo, der_to_pem, parse_pem_certificate};
 use defguard_common::{
-    datetime::format_naive,
+    datetime::{format_naive, now_utc},
     db::models::{
         Certificates, Session, SessionState, Settings, User,
         group::Group,

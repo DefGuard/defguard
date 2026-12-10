@@ -102,12 +102,6 @@ pub mod client_common {
     pub use crate::generated::defguard::client_common::v2::*;
 }
 
-use self::{
-    client_types::MfaMethod,
-    enterprise::monitor::{Direction, Status as ConnStatus},
-    proxy::{CoreError, CoreErrorCode},
-};
-use crate::gateway::Configuration;
 use defguard_common::{
     db::{
         Id,
@@ -121,6 +115,13 @@ use defguard_common::{
 };
 use serde::Serialize;
 use tonic::{Code, Status};
+
+use self::{
+    client_types::MfaMethod,
+    enterprise::monitor::{Direction, Status as ConnStatus},
+    proxy::{CoreError, CoreErrorCode},
+};
+use crate::gateway::Configuration;
 
 // Client MFA methods
 impl fmt::Display for MfaMethod {
