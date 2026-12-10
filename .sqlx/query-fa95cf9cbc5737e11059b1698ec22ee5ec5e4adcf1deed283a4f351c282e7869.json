@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT date_trunc($1, collected_at) \"collected_at: PrimitiveDateTime\", cast(sum(upload_diff) AS bigint) upload, cast(sum(download_diff) AS bigint) download FROM vpn_session_stats JOIN vpn_client_session s ON session_id = s.id WHERE collected_at >= $2 AND s.location_id = $3 GROUP BY 1 ORDER BY 1 LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "collected_at: PrimitiveDateTime",
+        "type_info": "Timestamp",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "upload",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "download",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamp",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "fa95cf9cbc5737e11059b1698ec22ee5ec5e4adcf1deed283a4f351c282e7869"
+}

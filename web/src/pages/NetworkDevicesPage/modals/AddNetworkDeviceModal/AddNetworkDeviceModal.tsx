@@ -9,7 +9,7 @@ import { Modal } from '../../../../shared/defguard-ui/components/Modal/Modal';
 import { SectionSelect } from '../../../../shared/defguard-ui/components/SectionSelect/SectionSelect';
 import type {
   SelectOption,
-  SelectSingleValue,
+  SelectValue,
 } from '../../../../shared/defguard-ui/components/Select/types';
 import { isPresent } from '../../../../shared/defguard-ui/utils/isPresent';
 import {
@@ -23,17 +23,20 @@ import { useStore } from '@tanstack/react-form';
 import { useMutation } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { m } from '../../../../paraglide/messages';
+import { CopyButton } from '../../../../shared/components/CopyButton/CopyButton';
 import { DescriptionBlock } from '../../../../shared/components/DescriptionBlock/DescriptionBlock';
+import { DownloadButton } from '../../../../shared/components/DownloadButton/DownloadButton';
 import { AppText } from '../../../../shared/defguard-ui/components/AppText/AppText';
-import { Button } from '../../../../shared/defguard-ui/components/Button/Button';
 import { CodeBox } from '../../../../shared/defguard-ui/components/CodeBox/CodeBox';
 import { CopyField } from '../../../../shared/defguard-ui/components/CopyField/CopyField';
+import { Divider } from '../../../../shared/defguard-ui/components/Divider/Divider';
+import { EvenSplit } from '../../../../shared/defguard-ui/components/EvenSplit/EvenSplit';
+import { Fold } from '../../../../shared/defguard-ui/components/Fold/Fold';
 import { IconKind } from '../../../../shared/defguard-ui/components/Icon';
 import { InfoBanner } from '../../../../shared/defguard-ui/components/InfoBanner/InfoBanner';
 import { ModalControls } from '../../../../shared/defguard-ui/components/ModalControls/ModalControls';
 import { Select } from '../../../../shared/defguard-ui/components/Select/Select';
 import { SizedBox } from '../../../../shared/defguard-ui/components/SizedBox/SizedBox';
-import { useClipboard } from '../../../../shared/defguard-ui/hooks/useClipboard';
 import {
   TextStyle,
   ThemeSpacing,
@@ -44,7 +47,13 @@ import { formChangeLogic } from '../../../../shared/formLogic';
 import { patternValidWireguardKey } from '../../../../shared/patterns';
 import { downloadText } from '../../../../shared/utils/download';
 import { formatFileName } from '../../../../shared/utils/formatFileName';
+import { generatePresharedKey } from '../../../../shared/utils/generatePresharedKey';
 import { generateWGKeys } from '../../../../shared/utils/generateWGKeys';
+import {
+  PresharedKeyFields,
+  presharedKeyFieldNames,
+  refinePresharedKey,
+} from '../../components/PresharedKeyFields/PresharedKeyFields';
 
 const modalNameValue = ModalName.AddNetworkDevice;
 
@@ -61,6 +70,7 @@ interface ModalState {
   manualDevice?: AddNetworkDeviceResponse;
   cliDevice?: StartEnrollmentResponse;
   privateKey?: string;
+  presharedKey?: string;
 }
 
 interface StepProps {
@@ -74,6 +84,7 @@ const defaultModalState: ModalState = {
   initialAvailableIps: [],
   locationOptions: [],
   privateKey: undefined,
+  presharedKey: undefined,
   cliDevice: undefined,
   manualDevice: undefined,
 };
@@ -126,12 +137,16 @@ export const AddNetworkDeviceModal = () => {
             <FormStep setModalState={handleStepStateChange} {...modalState} />
           )}
           {modalState.step === 'cli-finish' && isPresent(modalState.cliDevice) && (
-            <CliStep data={modalState.cliDevice} />
+            <CliStep
+              data={modalState.cliDevice}
+              presharedKeySet={isPresent(modalState.presharedKey)}
+            />
           )}
           {modalState.step === 'show-config' && (
             <ManualStep
               manualDevice={modalState.manualDevice}
               privateKey={modalState.privateKey}
+              presharedKey={modalState.presharedKey}
             />
           )}
         </>
@@ -143,16 +158,19 @@ export const AddNetworkDeviceModal = () => {
 const ManualStep = ({
   manualDevice,
   privateKey,
-}: Pick<ModalState, 'manualDevice' | 'privateKey'>) => {
-  const { writeToClipboard } = useClipboard();
+  presharedKey,
+}: Pick<ModalState, 'manualDevice' | 'privateKey' | 'presharedKey'>) => {
   const config = useMemo(() => {
     if (!isPresent(manualDevice)) return null;
     let res = manualDevice.config.config;
     if (isPresent(privateKey)) {
       res = res.replace('YOUR_PRIVATE_KEY', privateKey);
     }
+    if (isPresent(presharedKey)) {
+      res = res.replace('YOUR_PRESHARED_KEY', presharedKey);
+    }
     return res;
-  }, [manualDevice, privateKey]);
+  }, [manualDevice, privateKey, presharedKey]);
 
   if (!config || !manualDevice) return null;
 
@@ -171,24 +189,14 @@ const ManualStep = ({
       <CodeBox text={config.replaceAll('\n', '<br/>')} markdown />
       <SizedBox height={ThemeSpacing.Xl2} />
       <div className="box-controls">
-        <Button
-          variant="outlined"
+        <DownloadButton
           text={m.modal_network_device_manual_config_download()}
-          iconLeft="download"
           testId="download-config"
-          onClick={() => {
+          onDownload={() => {
             downloadText(config, formatFileName(manualDevice.device.name), 'conf');
           }}
         />
-        <Button
-          variant="outlined"
-          text={m.controls_copy_clipboard()}
-          iconLeft="copy"
-          testId="copy-config"
-          onClick={() => {
-            writeToClipboard(config);
-          }}
-        />
+        <CopyButton value={config} testId="copy-config" />
       </div>
       <ModalControls
         submitProps={{
@@ -203,10 +211,26 @@ const ManualStep = ({
   );
 };
 
-const CliStep = ({ data }: { data: StartEnrollmentResponse }) => {
+const CliStep = ({
+  data,
+  presharedKeySet,
+}: {
+  data: StartEnrollmentResponse;
+  presharedKeySet: boolean;
+}) => {
   const command = `dg enroll -u ${data.enrollment_url} -t ${data.enrollment_token}`;
   return (
     <>
+      {presharedKeySet && (
+        <>
+          <InfoBanner
+            variant="warning"
+            icon={IconKind.WarningOutlined}
+            text={m.modal_network_device_psk_cli_version_warning()}
+          />
+          <SizedBox height={ThemeSpacing.Xl} />
+        </>
+      )}
       <AppText font={TextStyle.TBodySm500}>
         {m.modal_network_device_cli_step_title()}
       </AppText>
@@ -292,7 +316,7 @@ const FormStep = ({
     mutationFn: api.network_device.addCliDevice,
     meta: mutationMeta,
   });
-  const [selected, setSelected] = useState<SelectSingleValue<number>>(locationOptions[0]);
+  const [selected, setSelected] = useState<SelectValue<number>>(locationOptions[0]);
   const [availableIps, setAvailableIps] =
     useState<AvailableLocationIP[]>(initialAvailableIps);
 
@@ -314,8 +338,14 @@ const FormStep = ({
           ),
           generateKeys: z.boolean(),
           wireguard_pubkey: z.string().trim().nullable(),
+          usePresharedKey: z.boolean(),
+          generatePresharedKey: z.boolean(),
+          preshared_key: z.string().trim().nullable().optional(),
         })
         .superRefine((values, ctx) => {
+          if (values.usePresharedKey) {
+            refinePresharedKey(values, ctx);
+          }
           if (!values.generateKeys) {
             const result = z
               .string(m.form_error_required())
@@ -342,6 +372,9 @@ const FormStep = ({
       modifiableIpParts: initialAvailableIps.map((item) => item.modifiable_part),
       description: null,
       wireguard_pubkey: null,
+      usePresharedKey: false,
+      generatePresharedKey: true,
+      preshared_key: null,
     }),
     [initialAvailableIps],
   );
@@ -385,6 +418,12 @@ const FormStep = ({
         privateKey = keys.privateKey;
         publicKey = keys.publicKey;
       }
+      let presharedKey: string | undefined;
+      if (value.usePresharedKey) {
+        presharedKey = value.generatePresharedKey
+          ? generatePresharedKey()
+          : value.preshared_key?.trim();
+      }
 
       if (useCli) {
         const { data: enrollment } = await startCli({
@@ -393,10 +432,12 @@ const FormStep = ({
           name: value.name,
           description: value.description,
           wireguard_pubkey: publicKey,
+          preshared_key: presharedKey,
         });
         setModalState({
           step: 'cli-finish',
           cliDevice: enrollment,
+          presharedKey,
         });
       } else {
         const { data: createdDevice } = await addDevice({
@@ -405,11 +446,13 @@ const FormStep = ({
           name: value.name,
           description: value.description,
           wireguard_pubkey: publicKey,
+          preshared_key: presharedKey,
         });
         setModalState({
           step: 'show-config',
           manualDevice: createdDevice,
           privateKey,
+          presharedKey,
         });
       }
     },
@@ -420,7 +463,7 @@ const FormStep = ({
   const isSubmitting = useStore(form.store, (s) => s.isSubmitting);
 
   const handleLocationChange = useCallback(
-    async (option: SelectSingleValue<number>) => {
+    async (option: SelectValue<number>) => {
       setSelected(option);
       const { data: newIpSuggestions } = await api.network_device.getAvailableIp(
         option.value,
@@ -453,23 +496,25 @@ const FormStep = ({
         />
         <SizedBox height={ThemeSpacing.Xl} />
         <div className="fields">
-          <Select
-            options={locationOptions}
-            value={selected}
-            onChange={handleLocationChange}
-            label={m.form_label_location()}
-            helper={m.form_helper_location()}
-            required
-          />
-          <form.AppField name="name">
-            {(field) => (
-              <field.FormInput
-                required
-                label={m.form_label_device_name()}
-                helper={m.form_helper_device_name()}
-              />
-            )}
-          </form.AppField>
+          <EvenSplit parts={2}>
+            <Select
+              options={locationOptions}
+              value={selected}
+              onChange={handleLocationChange}
+              label={m.form_label_location()}
+              helper={m.form_helper_location()}
+              required
+            />
+            <form.AppField name="name">
+              {(field) => (
+                <field.FormInput
+                  required
+                  label={m.form_label_device_name()}
+                  helper={m.form_helper_device_name()}
+                />
+              )}
+            </form.AppField>
+          </EvenSplit>
           <form.AppField name="description">
             {(field) => (
               <field.FormInput
@@ -495,7 +540,6 @@ const FormStep = ({
             }
           </form.AppField>
         </div>
-        {/* Gen options only for manual flow */}
         {!useCli && (
           <>
             <SizedBox height={ThemeSpacing.Xl3} />
@@ -534,8 +578,33 @@ const FormStep = ({
                 </form.AppField>
               </>
             )}
+            <Divider spacing={ThemeSpacing.Xl} />
           </>
         )}
+        {useCli && <SizedBox height={ThemeSpacing.Xl} />}
+        <form.AppField name="usePresharedKey">
+          {(field) => (
+            <field.FormInteractiveBlock
+              variant="toggle"
+              data-testid="field-usePresharedKey"
+              title={m.modal_network_device_psk_title()}
+              content={
+                useCli
+                  ? m.modal_network_device_psk_cli_content()
+                  : m.modal_network_device_psk_content()
+              }
+            >
+              <form.Subscribe selector={(s) => s.values.usePresharedKey}>
+                {(usePresharedKey) => (
+                  <Fold open={usePresharedKey}>
+                    <SizedBox height={ThemeSpacing.Lg} />
+                    <PresharedKeyFields form={form} fields={presharedKeyFieldNames} />
+                  </Fold>
+                )}
+              </form.Subscribe>
+            </field.FormInteractiveBlock>
+          )}
+        </form.AppField>
         <ModalControls
           cancelProps={{
             disabled: isSubmitting,

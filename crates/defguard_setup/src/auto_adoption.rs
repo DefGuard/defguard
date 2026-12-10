@@ -12,6 +12,7 @@ use defguard_common::{
     VERSION,
     auth::claims::{Claims, ClaimsType},
     config::DefGuardConfig,
+    datetime::now_utc,
     db::models::{
         Certificates, WireguardNetwork,
         gateway::Gateway,
@@ -933,7 +934,7 @@ async fn process_startup_auto_adoption(
         AutoAdoptionComponentResult {
             success: status,
             logs: logs_to_persist(status, logs),
-            updated_at: chrono::Utc::now().naive_utc(),
+            updated_at: now_utc(),
         },
     );
     auto_state.save(pool).await?;
@@ -1135,7 +1136,7 @@ pub async fn attempt_auto_adoption(
                 AutoAdoptionComponentResult {
                     success: false,
                     logs: vec![format!("Startup auto-adoption failed: {err}")],
-                    updated_at: chrono::Utc::now().naive_utc(),
+                    updated_at: now_utc(),
                 },
             );
             auto_state.save(pool).await?;
@@ -1162,7 +1163,7 @@ pub async fn attempt_auto_adoption(
                 AutoAdoptionComponentResult {
                     success: false,
                     logs: vec![format!("Startup auto-adoption failed: {err}")],
-                    updated_at: chrono::Utc::now().naive_utc(),
+                    updated_at: now_utc(),
                 },
             );
             auto_state.save(pool).await?;

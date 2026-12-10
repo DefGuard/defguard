@@ -1,12 +1,4 @@
 import './style.scss';
-import {
-  type ColumnFiltersState,
-  createColumnHelper,
-  getCoreRowModel,
-  type OnChangeFn,
-  type SortingState,
-  useReactTable,
-} from '@tanstack/react-table';
 import { useMemo } from 'react';
 import { m } from '../../paraglide/messages';
 import {
@@ -19,13 +11,11 @@ import {
 } from '../../shared/api/activity-log-types';
 import type { ActivityLogEvent } from '../../shared/api/types';
 import type { SelectionOption } from '../../shared/components/SelectionSection/type';
-import { DateInput } from '../../shared/defguard-ui/components/DateInput/DateInput';
-import type { DateRange } from '../../shared/defguard-ui/components/DateInput/types';
-import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
-import { Search } from '../../shared/defguard-ui/components/Search/Search';
-import { TableBody } from '../../shared/defguard-ui/components/table/TableBody/TableBody';
+import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
+import type { TableLayoutState } from '../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
 import { TableCell } from '../../shared/defguard-ui/components/table/TableCell/TableCell';
-import { TableTop } from '../../shared/defguard-ui/components/table/TableTop/TableTop';
+import { createDgColumnHelper } from '../../shared/defguard-ui/components/table/tableFeatures';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { displayDate } from '../../shared/utils/displayDate';
 import { formatIpForDisplay } from '../../shared/utils/formatIpForDisplay';
@@ -33,7 +23,7 @@ import { hasLogDetails, missingValuePlaceholder } from './logDetails';
 
 type RowData = ActivityLogEvent;
 
-const columnHelper = createColumnHelper<RowData>();
+const columnHelper = createDgColumnHelper<RowData>();
 const activityLogTimestampFormat = 'DD/MM/YYYY | HH:mm:ss';
 
 const eventFilterOptions: SelectionOption<ActivityLogEventTypeValue>[] = Object.values(
@@ -65,239 +55,177 @@ const renderOptionalTableValue = (
 
 interface Props {
   data: RowData[];
+  loading: boolean;
   hasNextPage: boolean;
   loadingNextPage: boolean;
   onNextPage: () => void;
-  search: string;
-  onSearchChange: (val: string) => void;
-  sortingState: SortingState;
-  onSortingChange: OnChangeFn<SortingState>;
-  columnFilters: ColumnFiltersState;
-  onColumnFiltersChange: OnChangeFn<ColumnFiltersState>;
+  tableState: TableLayoutState;
   locationFilterOptions: SelectionOption<string>[];
-  dateRange: DateRange | null;
-  onDateRangeChange: (value: DateRange | null) => void;
   onRowClick: (row: RowData) => void;
 }
 
 export const ActivityLogTable = ({
   data,
+  loading,
   loadingNextPage,
   hasNextPage,
   onNextPage,
-  search,
-  onSearchChange,
-  sortingState,
-  onSortingChange,
-  columnFilters,
-  onColumnFiltersChange,
+  tableState,
   locationFilterOptions,
-  dateRange,
-  onDateRangeChange,
   onRowClick,
 }: Props) => {
-  const tableFilterMessages = useMemo(
-    () => ({
-      searchPlaceholder: m.controls_search(),
-      clearButton: m.controls_reset(),
-      applyButton: m.controls_submit(),
-      emptyState: m.search_empty_common_title(),
-    }),
-    [],
-  );
   const columns = useMemo(
-    () => [
-      columnHelper.accessor('event', {
-        header: m.activity_log_col_event(),
-        enableSorting: true,
-        enableColumnFilter: true,
-        minSize: 190,
-        meta: {
-          filterOptions: eventFilterOptions,
-        },
-        cell: (info) => {
-          const event = info.getValue();
-          const label = getActivityLogEventLabel(event);
-          return (
+    () =>
+      columnHelper.columns([
+        columnHelper.accessor('event', {
+          header: m.activity_log_col_event(),
+          enableSorting: true,
+          enableColumnFilter: true,
+          size: 190,
+          meta: {
+            filterOptions: eventFilterOptions,
+          },
+          cell: (info) => {
+            const event = info.getValue();
+            const label = getActivityLogEventLabel(event);
+            const withDetails = hasLogDetails(event);
+            return (
+              <TableCell>
+                {withDetails && (
+                  <button
+                    type="button"
+                    className="activity-log-details-link"
+                    onClick={() => {
+                      onRowClick(info.row.original);
+                    }}
+                  >
+                    {label}
+                  </button>
+                )}
+                {!withDetails && <span>{label}</span>}
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.accessor('timestamp', {
+          header: m.activity_log_col_date(),
+          enableSorting: true,
+          size: 180,
+          cell: (info) => {
+            const data = info.getValue();
+            const formatted = displayDate(data, activityLogTimestampFormat);
+            return (
+              <TableCell>
+                <span>{formatted}</span>
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.accessor('username', {
+          header: m.activity_log_col_user(),
+          enableSorting: true,
+          cell: (info) => (
             <TableCell>
-              {hasLogDetails(event) ? (
-                <button
-                  type="button"
-                  className="activity-log-details-link"
-                  onClick={() => {
-                    onRowClick(info.row.original);
-                  }}
-                >
-                  {label}
-                </button>
-              ) : (
-                <span>{label}</span>
-              )}
+              <span>{info.getValue()}</span>
             </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('timestamp', {
-        header: m.activity_log_col_date(),
-        enableSorting: true,
-        minSize: 180,
-        cell: (info) => {
-          const data = info.getValue();
-          const formatted = displayDate(data, activityLogTimestampFormat);
-          return (
-            <TableCell>
-              <span>{formatted}</span>
+          ),
+        }),
+        columnHelper.accessor('ip', {
+          header: m.activity_log_col_ip(),
+          enableSorting: true,
+          cell: (info) => {
+            const value = info.getValue();
+            const displayValue = isPresent(value) ? formatIpForDisplay(value) : value;
+            return (
+              <TableCell>
+                {renderOptionalTableValue(displayValue, m.activity_log_missing_ip())}
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.accessor('location', {
+          header: m.activity_log_col_location(),
+          enableSorting: true,
+          enableColumnFilter: true,
+          meta: {
+            filterOptions: locationFilterOptions,
+          },
+          cell: (info) => {
+            const value = info.getValue();
+            return (
+              <TableCell>
+                {renderOptionalTableValue(value, m.activity_log_missing_location())}
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.accessor('module', {
+          header: m.activity_log_col_module(),
+          enableSorting: true,
+          enableColumnFilter: true,
+          meta: {
+            filterOptions: moduleFilterOptions,
+          },
+          cell: (info) => {
+            const value = info.getValue();
+            return (
+              <TableCell>
+                <span>{value}</span>
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.accessor('description', {
+          header: m.activity_log_col_description(),
+          size: 300,
+          enableResizing: true,
+          meta: {
+            flex: true,
+          },
+          cell: (info) => {
+            const value = info.getValue();
+            return (
+              <TableCell>
+                <span>{value}</span>
+              </TableCell>
+            );
+          },
+        }),
+        columnHelper.display({
+          id: 'fill',
+          size: 40,
+          enableResizing: false,
+          enableHiding: false,
+          meta: {
+            lockPosition: 'end',
+            filler: true,
+          },
+          cell: () => (
+            <TableCell flex>
+              <span></span>
             </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('username', {
-        header: m.activity_log_col_user(),
-        enableSorting: true,
-        minSize: 150,
-        cell: (info) => (
-          <TableCell>
-            <span>{info.getValue()}</span>
-          </TableCell>
-        ),
-      }),
-      columnHelper.accessor('ip', {
-        header: m.activity_log_col_ip(),
-        enableSorting: true,
-        minSize: 150,
-        cell: (info) => {
-          const value = info.getValue();
-          const displayValue = isPresent(value) ? formatIpForDisplay(value) : value;
-          return (
-            <TableCell>
-              {renderOptionalTableValue(displayValue, m.activity_log_missing_ip())}
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('location', {
-        header: m.activity_log_col_location(),
-        enableSorting: true,
-        enableColumnFilter: true,
-        minSize: 130,
-        meta: {
-          filterOptions: locationFilterOptions,
-        },
-        cell: (info) => {
-          const value = info.getValue();
-          return (
-            <TableCell>
-              {renderOptionalTableValue(value, m.activity_log_missing_location())}
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('module', {
-        header: m.activity_log_col_module(),
-        enableSorting: true,
-        enableColumnFilter: true,
-        minSize: 120,
-        meta: {
-          filterOptions: moduleFilterOptions,
-        },
-        cell: (info) => {
-          const value = info.getValue();
-          return (
-            <TableCell>
-              <span>{value}</span>
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.accessor('description', {
-        header: m.activity_log_col_description(),
-        minSize: 300,
-        size: 300,
-        enableResizing: true,
-        meta: {
-          flex: true,
-        },
-        cell: (info) => {
-          const value = info.getValue();
-          return (
-            <TableCell>
-              <span>{value}</span>
-            </TableCell>
-          );
-        },
-      }),
-      columnHelper.display({
-        id: 'fill',
-        minSize: 40,
-        size: 40,
-        enableResizing: false,
-        cell: () => (
-          <TableCell flex>
-            <span></span>
-          </TableCell>
-        ),
-      }),
-    ],
+          ),
+        }),
+      ]),
     [locationFilterOptions, onRowClick],
   );
 
-  const table = useReactTable({
-    state: {
-      sorting: sortingState,
-      columnFilters,
-    },
+  const layout = useTableLayout({
     data,
     columns,
-    columnResizeMode: 'onChange',
-    getCoreRowModel: getCoreRowModel(),
-    enableRowSelection: false,
-    enableExpanding: false,
-    enableSorting: true,
-    manualSorting: true,
-    enableSortingRemoval: false,
-    onSortingChange,
-    manualFiltering: true,
-    onColumnFiltersChange,
-    meta: {
-      filterMessages: tableFilterMessages,
-    },
+    state: tableState,
+    serverSide: true,
+    search: true,
+    dateRange: true,
   });
 
   return (
-    <>
-      <TableTop text={m.activity_log_table_title()}>
-        <Search
-          placeholder={m.controls_search()}
-          initialValue={search}
-          onChange={onSearchChange}
-        />
-        <DateInput
-          placeholder={m.activity_log_date_range_placeholder()}
-          testId="date-input"
-          labels={{
-            start: m.activity_log_date_range_start(),
-            end: m.activity_log_date_range_end(),
-            reset: m.controls_reset(),
-            cancel: m.controls_cancel(),
-            apply: m.controls_apply(),
-          }}
-          value={dateRange}
-          onChange={onDateRangeChange}
-        />
-      </TableTop>
-      <TableBody
-        table={table}
-        hasNextPage={hasNextPage}
-        onNextPage={onNextPage}
-        loadingNextPage={loadingNextPage}
-      />
-      {data.length === 0 && (
-        <EmptyStateFlexible
-          icon="log"
-          title={m.activity_log_empty_title()}
-          subtitle={m.activity_log_empty_subtitle()}
-        />
-      )}
-    </>
+    <TableLayout
+      layout={layout}
+      title={m.activity_log_table_title()}
+      testId="activity-log-table"
+      loading={loading}
+      bodyProps={{ hasNextPage, onNextPage, loadingNextPage }}
+    />
   );
 };

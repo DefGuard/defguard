@@ -1,18 +1,23 @@
-use chrono::{TimeDelta, Utc};
 use serde::Deserialize;
+use time::{Duration, OffsetDateTime};
 use tokio::time::sleep;
 
 use super::{
     DirectoryGroup, DirectorySync, DirectorySyncError, DirectoryUser, REQUEST_PAGINATION_SLOWDOWN,
     make_get_request, parse_response,
 };
-use crate::enterprise::directory_sync::{DirectoryUserDetails, REQUEST_TIMEOUT};
+use crate::enterprise::{
+    client_assertion::{CLIENT_ASSERTION_TYPE, client_assertion},
+    directory_sync::{DirectoryUserDetails, REQUEST_TIMEOUT},
+};
 
 pub(crate) struct MicrosoftDirectorySync {
     access_token: Option<String>,
-    token_expiry: Option<chrono::DateTime<Utc>>,
+    token_expiry: Option<OffsetDateTime>,
     client_id: String,
     client_secret: String,
+    // (certificate PEM, private key PEM)
+    client_certificate: Option<(String, String)>,
     url: String,
     group_filter: Vec<String>,
     #[cfg(test)]
@@ -152,7 +157,6 @@ let user_details = if let ( Some(first_name), Some(last_name)) = ( user.given_na
 	None
 };
 
-
                 if let Some(email) = user.mail {
                     Some(DirectoryUser { email, active: user.account_enabled, id: Some(user.id), user_details })
                 } else if let Some(email) = user.other_mails.into_iter().next() {
@@ -188,6 +192,7 @@ impl MicrosoftDirectorySync {
             access_token: None,
             client_id,
             client_secret,
+            client_certificate: None,
             url,
             token_expiry: None,
             group_filter: match_groups,
@@ -196,6 +201,11 @@ impl MicrosoftDirectorySync {
             #[cfg(test)]
             graph_base_url_override: None,
         }
+    }
+
+    pub(crate) fn with_certificate(mut self, cert_pem: String, key_pem: String) -> Self {
+        self.client_certificate = Some((cert_pem, key_pem));
+        self
     }
 
     /// Overrides the Microsoft API URLs so tests can point them at a mock server.
@@ -224,9 +234,9 @@ impl MicrosoftDirectorySync {
     async fn refresh_access_token(&mut self) -> Result<(), DirectorySyncError> {
         debug!("Refreshing Microsoft directory sync access token.");
         let token_response = self.query_access_token().await?;
-        let expires_in = TimeDelta::seconds(token_response.expires_in);
+        let expires_in = Duration::seconds(token_response.expires_in);
         self.access_token = Some(token_response.token);
-        self.token_expiry = Some(Utc::now() + expires_in);
+        self.token_expiry = Some(OffsetDateTime::now_utc() + expires_in);
         debug!(
             "Microsoft directory sync access token refreshed, the new token expires at: {:?}",
             self.token_expiry
@@ -239,7 +249,9 @@ impl MicrosoftDirectorySync {
             "Checking if Microsoft directory sync token is expired, expiry date: {:?}",
             self.token_expiry
         );
-        let result = self.token_expiry.is_none_or(|expiry| expiry < Utc::now());
+        let result = self
+            .token_expiry
+            .is_none_or(|expiry| expiry < OffsetDateTime::now_utc());
         debug!("Token expiry check result: {result}");
         result
     }
@@ -290,15 +302,24 @@ impl MicrosoftDirectorySync {
                 ACCESS_TOKEN_URL.replace("{tenant_id}", &tenant_id)
             }
         };
+        let mut form = vec![
+            ("client_id", self.client_id.clone()),
+            ("scope", MICROSOFT_DEFAULT_SCOPE.to_owned()),
+            ("grant_type", GRANT_TYPE.to_owned()),
+        ];
+        if let Some((cert_pem, key_pem)) = &self.client_certificate {
+            form.push(("client_assertion_type", CLIENT_ASSERTION_TYPE.to_owned()));
+            form.push((
+                "client_assertion",
+                client_assertion(&self.client_id, cert_pem, key_pem, &token_url)?,
+            ));
+        } else {
+            form.push(("client_secret", self.client_secret.clone()));
+        }
         let client = reqwest::Client::new();
         let response = client
             .post(&token_url)
-            .form(&[
-                ("client_id", &self.client_id),
-                ("client_secret", &self.client_secret),
-                ("scope", &MICROSOFT_DEFAULT_SCOPE.to_owned()),
-                ("grant_type", &GRANT_TYPE.to_owned()),
-            ])
+            .form(&form)
             .timeout(REQUEST_TIMEOUT)
             .send()
             .await?;
@@ -735,7 +756,7 @@ pub(crate) fn dirsync_with_mock_server(
     )
     .with_urls(&format!("{}/token", mock_server.uri()), &mock_server.uri());
     dirsync.access_token = Some("test_token".into());
-    dirsync.token_expiry = Some(Utc::now() + TimeDelta::seconds(3600));
+    dirsync.token_expiry = Some(OffsetDateTime::now_utc() + Duration::seconds(3600));
     dirsync
 }
 

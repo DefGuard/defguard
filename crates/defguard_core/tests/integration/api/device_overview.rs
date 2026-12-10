@@ -1,16 +1,18 @@
 use std::net::{IpAddr, Ipv4Addr};
 
-use chrono::{NaiveDate, Utc};
-use defguard_common::db::{
-    Id,
-    models::{
-        Device, DeviceState, DeviceType, DeviceVerification, User, WireguardNetwork,
-        device::WireguardNetworkDevice,
-        device_client_info::{DeviceClientInfo, OsType},
-        device_identity::DeviceAttestationStatus,
-        gateway::Gateway,
-        vpn_client_session::{VpnClientSession, VpnClientSessionState},
-        vpn_session_stats::VpnSessionStats,
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id,
+        models::{
+            Device, DeviceState, DeviceType, DeviceVerificationStatus, User, WireguardNetwork,
+            device::WireguardNetworkDevice,
+            device_client_info::{DeviceClientInfo, OsType},
+            device_identity::DeviceAttestationStatus,
+            gateway::Gateway,
+            vpn_client_session::{VpnClientSession, VpnClientSessionState},
+            vpn_session_stats::VpnSessionStats,
+        },
     },
 };
 use defguard_core::{events::ApiEventType, grpc::GatewayCommand, handlers::Auth};
@@ -20,6 +22,7 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
+use time::macros::datetime;
 
 use super::common::{
     client::TestClient, make_network, make_test_client, set_enterprise_license, setup_pool,
@@ -58,10 +61,10 @@ async fn test_devices_overview(_: PgPoolOptions, options: PgConnectOptions) {
     DeviceClientInfo {
         device_id: user_device.id,
         client_version: Some("2.3.0".to_owned()),
-        os_type: OsType::Ios,
-        os_version: "27.1".to_owned(),
-        os_edition: None,
-        updated_at: Utc::now().naive_utc(),
+        os_type: OsType::Windows,
+        os_version: "10.0.26200".to_owned(),
+        os_edition: Some("Windows 11 Professional".to_owned()),
+        updated_at: now_utc(),
     }
     .upsert(&client_state.pool)
     .await
@@ -78,15 +81,21 @@ async fn test_devices_overview(_: PgPoolOptions, options: PgConnectOptions) {
     let response = client.post("/api/v1/auth").json(&auth).send().await;
     assert_eq!(response.status(), StatusCode::OK);
 
-    let network: WireguardNetwork<Id> = make_network(&client, "network").await.json().await;
-    let earlier_connected_at = NaiveDate::from_ymd_opt(2026, 1, 2)
-        .unwrap()
-        .and_hms_opt(3, 4, 5)
-        .unwrap();
-    let latest_connected_at = NaiveDate::from_ymd_opt(2026, 1, 3)
-        .unwrap()
-        .and_hms_opt(4, 5, 6)
-        .unwrap();
+    let response = client.get("/api/v1/device/overview").send().await;
+    let body: Value = response.json().await;
+    assert_eq!(body["data"][0]["config_available"], false);
+
+    let mut network: WireguardNetwork<Id> = make_network(&client, "network").await.json().await;
+    WireguardNetworkDevice::new(
+        network.id,
+        user_device.id,
+        vec![IpAddr::V4(Ipv4Addr::new(10, 1, 1, 2))],
+    )
+    .insert(&client_state.pool)
+    .await
+    .unwrap();
+    let earlier_connected_at = datetime!(2026-01-02 3:04:05);
+    let latest_connected_at = datetime!(2026-01-03 4:05:06);
     let mut disconnected_session = VpnClientSession::new(
         network.id,
         client_state.test_user.id,
@@ -142,13 +151,36 @@ async fn test_devices_overview(_: PgPoolOptions, options: PgConnectOptions) {
     assert_eq!(data[0]["attestation_status"], "not_attested");
     assert_eq!(data[0]["user_id"], client_state.test_user.id);
     assert_eq!(data[0]["username"], client_state.test_user.username);
-    assert_eq!(data[0]["os_type"], "ios");
-    assert_eq!(data[0]["os_version"], "27.1");
+    assert_eq!(data[0]["os_type"], "windows");
+    assert_eq!(data[0]["os_version"], "10.0.26200");
+    assert_eq!(data[0]["os_edition"], "Windows 11 Professional");
     assert_eq!(data[0]["client_version"], "2.3.0");
     assert_eq!(data[0]["connected"], true);
     assert_eq!(data[0]["last_connected_at"], "2026-01-03T04:05:06");
     assert_eq!(data[0]["last_connected_ip"], "2001:db8::1");
     assert_eq!(data[0]["last_connected_location"], "network");
+    assert_eq!(data[0]["config_available"], true);
+
+    network.mfa_enabled = true;
+    network.save(&client_state.pool).await.unwrap();
+    let response = client.get("/api/v1/device/overview").send().await;
+    let body: Value = response.json().await;
+    assert_eq!(body["data"][0]["config_available"], false);
+
+    network.mfa_enabled = false;
+    network.save(&client_state.pool).await.unwrap();
+    sqlx::query(
+        "WITH posture AS (INSERT INTO device_posture (name) VALUES ('posture') RETURNING id) \
+        INSERT INTO device_posture_location (posture_id, location_id) \
+        SELECT id, $1 FROM posture",
+    )
+    .bind(network.id)
+    .execute(&client_state.pool)
+    .await
+    .unwrap();
+    let response = client.get("/api/v1/device/overview").send().await;
+    let body: Value = response.json().await;
+    assert_eq!(body["data"][0]["config_available"], false);
 
     let response = client
         .get("/api/v1/device/overview?search=LAPTOP&page=1&per_page=1")
@@ -204,7 +236,7 @@ async fn test_devices_overview_filters_and_sorting(_: PgPoolOptions, options: Pg
     .id;
 
     let mut phone = make_device(pool, "a-phone", harry).await;
-    phone.verification = DeviceVerification::Verified;
+    phone.verification = DeviceVerificationStatus::Verified;
     phone.save(pool).await.unwrap();
     let mut laptop = make_device(pool, "b-laptop", albus).await;
     laptop.attestation_status = DeviceAttestationStatus::Attested;
@@ -231,23 +263,17 @@ async fn test_devices_overview_filters_and_sorting(_: PgPoolOptions, options: Pg
             os_type,
             os_version: "1".to_owned(),
             os_edition: None,
-            updated_at: Utc::now().naive_utc(),
+            updated_at: now_utc(),
         }
         .upsert(pool)
         .await
         .unwrap();
     }
     let network: WireguardNetwork<Id> = make_network(&client, "network").await.json().await;
-    VpnClientSession::new(
-        network.id,
-        harry,
-        phone.id,
-        Some(Utc::now().naive_utc()),
-        false,
-    )
-    .save(pool)
-    .await
-    .unwrap();
+    VpnClientSession::new(network.id, harry, phone.id, Some(now_utc()), false)
+        .save(pool)
+        .await
+        .unwrap();
 
     let (a, b, d) = (phone.id, laptop.id, desktop.id);
     let cases: &[(&str, Vec<Id>)] = &[
@@ -335,7 +361,7 @@ async fn test_devices_bulk_actions(_: PgPoolOptions, options: PgConnectOptions) 
     .unwrap();
     let second = make_device(pool, "second", user_id).await;
     let mut verified = make_device(pool, "verified", user_id).await;
-    verified.verification = DeviceVerification::Verified;
+    verified.verification = DeviceVerificationStatus::Verified;
     verified.save(pool).await.unwrap();
     let ids = json!({"devices": [first.id, second.id, verified.id]});
 
@@ -358,7 +384,7 @@ async fn test_devices_bulk_actions(_: PgPoolOptions, options: PgConnectOptions) 
         .await;
     assert_eq!(response.status(), StatusCode::OK);
     let first_after = Device::find_by_id(pool, first.id).await.unwrap().unwrap();
-    assert_eq!(first_after.verification, DeviceVerification::Verified);
+    assert_eq!(first_after.verification, DeviceVerificationStatus::Verified);
     assert_eq!(
         first_after.attestation_status,
         DeviceAttestationStatus::NotAttested
@@ -380,10 +406,13 @@ async fn test_devices_bulk_actions(_: PgPoolOptions, options: PgConnectOptions) 
     assert_eq!(response.status(), StatusCode::OK);
     for id in [first.id, verified.id] {
         let device = Device::find_by_id(pool, id).await.unwrap().unwrap();
-        assert_eq!(device.verification, DeviceVerification::Unverified);
+        assert_eq!(device.verification, DeviceVerificationStatus::Unverified);
     }
     let second_after = Device::find_by_id(pool, second.id).await.unwrap().unwrap();
-    assert_eq!(second_after.verification, DeviceVerification::Verified);
+    assert_eq!(
+        second_after.verification,
+        DeviceVerificationStatus::Verified
+    );
     let events = client.drain_all_events();
     assert_eq!(events.len(), 2);
     assert!(
@@ -495,7 +524,7 @@ async fn test_devices_overview_business_license(_: PgPoolOptions, options: PgCon
     client.login_user("admin", "pass123").await;
 
     let mut verified = make_device(pool, "a-verified", user_id).await;
-    verified.verification = DeviceVerification::Verified;
+    verified.verification = DeviceVerificationStatus::Verified;
     verified.save(pool).await.unwrap();
     let mut attested = make_device(pool, "b-attested", user_id).await;
     attested.attestation_status = DeviceAttestationStatus::Attested;
@@ -525,7 +554,10 @@ async fn test_devices_overview_business_license(_: PgPoolOptions, options: PgCon
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "action: {action}");
     }
     let plain_after = Device::find_by_id(pool, plain.id).await.unwrap().unwrap();
-    assert_eq!(plain_after.verification, DeviceVerification::Unverified);
+    assert_eq!(
+        plain_after.verification,
+        DeviceVerificationStatus::Unverified
+    );
 
     for action in ["block", "delete"] {
         let response = client

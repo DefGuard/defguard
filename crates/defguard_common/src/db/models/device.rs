@@ -1,7 +1,10 @@
-use std::{collections::HashSet, fmt, net::IpAddr};
+use std::{
+    collections::{HashMap, HashSet},
+    fmt,
+    net::IpAddr,
+};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
-use chrono::{NaiveDate, NaiveDateTime, Timelike, Utc};
 use ipnetwork::IpNetwork;
 use model_derive::Model;
 use rand::{
@@ -12,10 +15,12 @@ use rand::{
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgExecutor, PgPool, Type, query, query_as, query_scalar};
 use thiserror::Error;
+use time::{Date, Month, PrimitiveDateTime, Time};
 use tracing::{debug, error, info};
 
 use crate::{
     KEY_LENGTH,
+    datetime::now_utc,
     db::{
         Id, NoId,
         models::{
@@ -60,6 +65,9 @@ pub struct DeviceConfig {
     /// when the location has MFA disabled or no flow resolves for the user.
     #[serde(skip)]
     pub steps: Vec<MfaFlowStep<Id>>,
+    // sent to Defguard CLI over gRPC only, never in REST responses
+    #[serde(skip)]
+    pub preshared_key: Option<SecretStringWrapper>,
 }
 
 // The type of a device:
@@ -86,9 +94,9 @@ pub enum DeviceState {
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
-#[sqlx(type_name = "device_verification", rename_all = "snake_case")]
+#[sqlx(type_name = "device_verification_status", rename_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
-pub enum DeviceVerification {
+pub enum DeviceVerificationStatus {
     Verified,
     #[default]
     Unverified,
@@ -118,7 +126,8 @@ pub struct Device<I = NoId> {
     pub name: String,
     pub wireguard_pubkey: String,
     pub user_id: Id,
-    pub created: NaiveDateTime,
+    #[serde(with = "crate::datetime::serde_naive")]
+    pub created: PrimitiveDateTime,
     #[model(enum)]
     pub device_type: DeviceType,
     pub description: Option<String>,
@@ -129,13 +138,14 @@ pub struct Device<I = NoId> {
     #[model(enum)]
     #[serde(default)]
     pub attestation_status: DeviceAttestationStatus,
-    pub attested_at: Option<NaiveDateTime>,
+    #[serde(default, with = "crate::datetime::serde_naive::option")]
+    pub attested_at: Option<PrimitiveDateTime>,
     #[model(enum)]
     #[serde(default)]
     pub state: DeviceState,
     #[model(enum)]
     #[serde(default)]
-    pub verification: DeviceVerification,
+    pub verification: DeviceVerificationStatus,
 }
 
 impl fmt::Display for Device<NoId> {
@@ -157,18 +167,20 @@ impl Distribution<Device> for Standard {
             name: Alphanumeric.sample_string(rng, 8),
             wireguard_pubkey: Alphanumeric.sample_string(rng, 32),
             user_id: rng.r#gen(),
-            created: NaiveDate::from_ymd_opt(
-                rng.gen_range(2000..2026),
-                rng.gen_range(1..13),
-                rng.gen_range(1..29),
-            )
-            .unwrap()
-            .and_hms_opt(
-                rng.gen_range(1..24),
-                rng.gen_range(1..60),
-                rng.gen_range(1..60),
-            )
-            .unwrap(),
+            created: PrimitiveDateTime::new(
+                Date::from_calendar_date(
+                    rng.gen_range(2000..2026),
+                    Month::try_from(rng.gen_range(1..13)).unwrap(),
+                    rng.gen_range(1..29),
+                )
+                .unwrap(),
+                Time::from_hms(
+                    rng.gen_range(1..24),
+                    rng.gen_range(1..60),
+                    rng.gen_range(1..60),
+                )
+                .unwrap(),
+            ),
             device_type: match rng.gen_range(0..2) {
                 0 => DeviceType::Network,
                 _ => DeviceType::User,
@@ -180,7 +192,7 @@ impl Distribution<Device> for Standard {
             attestation_status: DeviceAttestationStatus::NotAttested,
             attested_at: None,
             state: DeviceState::Enabled,
-            verification: DeviceVerification::Unverified,
+            verification: DeviceVerificationStatus::Unverified,
         }
     }
 }
@@ -232,8 +244,11 @@ impl DeviceInfo {
             "SELECT wnd.wireguard_network_id network_id, \
                 wnd.wireguard_ips \"device_wireguard_ips: Vec<IpAddr>\", \
                 CASE \
-                    WHEN NOT n.mfa_enabled THEN NULL::text \
-                    ELSE active_session.preshared_key \
+                    WHEN n.mfa_enabled THEN active_session.preshared_key \
+                    WHEN EXISTS ( \
+                        SELECT 1 FROM device_posture_location dpl WHERE dpl.location_id = n.id \
+                    ) THEN NULL::text \
+                    ELSE d.preshared_key \
                 END \"preshared_key?: _\", \
                 CASE \
                     WHEN NOT n.mfa_enabled THEN TRUE \
@@ -241,6 +256,7 @@ impl DeviceInfo {
                 END \"is_authorized!\" \
             FROM wireguard_network_device wnd \
             JOIN wireguard_network n ON n.id = wnd.wireguard_network_id \
+            JOIN device d ON d.id = wnd.device_id \
             LEFT JOIN LATERAL ( \
                 SELECT id, preshared_key \
                 FROM vpn_client_session \
@@ -282,7 +298,8 @@ pub struct UserDeviceNetworkInfo {
     pub network_gateway_ip: String,
     pub device_wireguard_ips: Vec<String>,
     pub last_connected_ip: Option<String>,
-    pub last_connected_at: Option<NaiveDateTime>,
+    #[serde(default, with = "crate::datetime::serde_naive::option")]
+    pub last_connected_at: Option<PrimitiveDateTime>,
     pub is_active: bool,
     pub mfa_enabled: bool,
 }
@@ -406,13 +423,14 @@ impl WireguardNetworkDevice {
         &self,
         network: &WireguardNetwork<Id>,
         active_session: Option<&VpnClientSession<Id>>,
+        static_preshared_key: Option<&SecretStringWrapper>,
     ) -> DeviceNetworkInfo {
         let (preshared_key, is_authorized) = if network.mfa_enabled {
             let preshared_key = active_session.and_then(|session| session.preshared_key.clone());
             let is_authorized = preshared_key.is_some();
             (preshared_key, is_authorized)
         } else {
-            (None, true)
+            (static_preshared_key.cloned(), true)
         };
 
         DeviceNetworkInfo {
@@ -431,9 +449,15 @@ impl WireguardNetworkDevice {
     where
         E: PgExecutor<'e>,
     {
-        let active_session = Self::latest_active_session(executor, network, self.device_id).await?;
+        if network.mfa_enabled {
+            let active_session =
+                Self::latest_active_session(executor, network, self.device_id).await?;
+            return Ok(self.to_device_network_info(network, active_session.as_ref(), None));
+        }
 
-        Ok(self.to_device_network_info(network, active_session.as_ref()))
+        let static_preshared_key =
+            Device::find_static_preshared_key(executor, self.device_id, network.id).await?;
+        Ok(self.to_device_network_info(network, None, static_preshared_key.as_ref()))
     }
 
     #[must_use]
@@ -672,13 +696,8 @@ impl Device {
         description: Option<String>,
         configured: bool,
     ) -> Self {
-        // FIXME: this is a workaround for reducing timestamp precision.
-        // `chrono` has nanosecond precision by default, while Postgres only does microseconds.
-        // It avoids issues when comparing to objects fetched from DB.
-        let created = Utc::now().naive_utc();
-        let created = created
-            .with_nanosecond((created.nanosecond() / 1_000) * 1_000)
-            .expect("failed to truncate timestamp precision");
+        // Postgres keeps microseconds only; match it so values compare equal after a round-trip.
+        let created = now_utc().truncate_to_microsecond();
 
         Self {
             id: NoId,
@@ -692,16 +711,36 @@ impl Device {
             attestation_status: DeviceAttestationStatus::NotAttested,
             attested_at: None,
             state: DeviceState::Enabled,
-            verification: DeviceVerification::Unverified,
+            verification: DeviceVerificationStatus::Unverified,
         }
     }
 }
 
 impl Device<Id> {
-    pub fn update_from(&mut self, other: ModifyDevice) {
-        self.name = other.name;
-        self.wireguard_pubkey = other.wireguard_pubkey;
-        self.description = other.description;
+    /// Updates only the user-editable fields and returns the resulting device record.
+    /// A full-row save could overwrite attestation state committed since the device was read.
+    /// Returns `None` for a key change on an attested device, as its identity is bound to that
+    /// key and only enrollment can attest again. A key change resets verification, which vouched
+    /// for the peer using the old key.
+    pub async fn update_details<'e, E: PgExecutor<'e>>(
+        executor: E,
+        id: Id,
+        details: ModifyDevice,
+    ) -> sqlx::Result<Option<Self>> {
+        query_as(
+            "UPDATE device SET name = $1, wireguard_pubkey = $2, description = $3, \
+             verification = CASE WHEN wireguard_pubkey = $2 THEN verification \
+             ELSE 'unverified' END \
+             WHERE id = $4 AND (wireguard_pubkey = $2 \
+             OR attestation_status NOT IN ('attested', 'attested_manually')) \
+             RETURNING *",
+        )
+        .bind(details.name)
+        .bind(details.wireguard_pubkey)
+        .bind(details.description)
+        .bind(id)
+        .fetch_optional(executor)
+        .await
     }
 
     pub async fn find_by_ip<'e, E>(
@@ -918,6 +957,112 @@ impl Device<Id> {
         Err(format!("{pubkey} is not a valid pubkey"))
     }
 
+    #[must_use]
+    pub fn is_valid_preshared_key(preshared_key: &SecretStringWrapper) -> bool {
+        BASE64_STANDARD
+            .decode(preshared_key.expose_secret())
+            .is_ok_and(|key| key.len() == KEY_LENGTH)
+    }
+
+    pub async fn find_preshared_key<'e, E>(
+        executor: E,
+        device_id: Id,
+    ) -> sqlx::Result<Option<SecretStringWrapper>>
+    where
+        E: PgExecutor<'e>,
+    {
+        query_scalar!(
+            "SELECT preshared_key \"preshared_key: SecretStringWrapper\" FROM device WHERE id = $1",
+            device_id
+        )
+        .fetch_optional(executor)
+        .await
+        .map(Option::flatten)
+    }
+
+    /// Static preshared keys are only used in locations without MFA and posture checks, since
+    /// those require a runtime preshared key from an authorized VPN session.
+    pub async fn find_static_preshared_key<'e, E>(
+        executor: E,
+        device_id: Id,
+        location_id: Id,
+    ) -> sqlx::Result<Option<SecretStringWrapper>>
+    where
+        E: PgExecutor<'e>,
+    {
+        query_scalar!(
+            "SELECT preshared_key \"preshared_key: SecretStringWrapper\" FROM device \
+            WHERE id = $1 \
+                AND NOT EXISTS ( \
+                    SELECT 1 FROM device_posture_location WHERE location_id = $2 \
+                )",
+            device_id,
+            location_id
+        )
+        .fetch_optional(executor)
+        .await
+        .map(Option::flatten)
+    }
+
+    pub async fn has_preshared_key<'e, E>(executor: E, device_id: Id) -> sqlx::Result<bool>
+    where
+        E: PgExecutor<'e>,
+    {
+        query_scalar!(
+            "SELECT EXISTS (SELECT 1 FROM device WHERE id = $1 AND preshared_key IS NOT NULL) \
+            \"exists!\"",
+            device_id
+        )
+        .fetch_one(executor)
+        .await
+    }
+
+    pub async fn set_preshared_key<'e, E>(
+        &self,
+        executor: E,
+        preshared_key: Option<&SecretStringWrapper>,
+    ) -> sqlx::Result<()>
+    where
+        E: PgExecutor<'e>,
+    {
+        query!(
+            "UPDATE device SET preshared_key = $2 WHERE id = $1",
+            self.id,
+            preshared_key.map(SecretStringWrapper::expose_secret),
+        )
+        .execute(executor)
+        .await?;
+
+        Ok(())
+    }
+
+    pub async fn preshared_keys_for_network<'e, E>(
+        executor: E,
+        network_id: Id,
+    ) -> sqlx::Result<HashMap<Id, SecretStringWrapper>>
+    where
+        E: PgExecutor<'e>,
+    {
+        let rows = query!(
+            "SELECT d.id, d.preshared_key \"preshared_key!: SecretStringWrapper\" \
+            FROM device d \
+            JOIN wireguard_network_device wnd ON wnd.device_id = d.id \
+            WHERE wnd.wireguard_network_id = $1 \
+                AND d.preshared_key IS NOT NULL \
+                AND NOT EXISTS ( \
+                    SELECT 1 FROM device_posture_location WHERE location_id = $1 \
+                )",
+            network_id
+        )
+        .fetch_all(executor)
+        .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| (row.id, row.preshared_key))
+            .collect())
+    }
+
     pub async fn find_by_type<'e, E>(
         executor: E,
         device_type: DeviceType,
@@ -1018,7 +1163,7 @@ impl Device<Id> {
         &self,
         executor: E,
         location_id: Id,
-    ) -> sqlx::Result<Option<NaiveDateTime>> {
+    ) -> sqlx::Result<Option<PrimitiveDateTime>> {
         query_scalar!(
             "SELECT connected_at \"connected_at!\" FROM vpn_client_session \
     		WHERE location_id = $1 AND device_id = $2 AND connected_at IS NOT NULL \

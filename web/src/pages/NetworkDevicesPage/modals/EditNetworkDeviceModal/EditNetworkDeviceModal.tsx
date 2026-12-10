@@ -15,10 +15,21 @@ import { useStore } from '@tanstack/react-form';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import api from '../../../../shared/api/api';
+import type { NetworkDevice } from '../../../../shared/api/types';
+import { DescriptionBlock } from '../../../../shared/components/DescriptionBlock/DescriptionBlock';
+import { CopyField } from '../../../../shared/defguard-ui/components/CopyField/CopyField';
+import { EvenSplit } from '../../../../shared/defguard-ui/components/EvenSplit/EvenSplit';
+import { Fold } from '../../../../shared/defguard-ui/components/Fold/Fold';
+import { IconKind } from '../../../../shared/defguard-ui/components/Icon';
+import { InfoBanner } from '../../../../shared/defguard-ui/components/InfoBanner/InfoBanner';
 import { Select } from '../../../../shared/defguard-ui/components/Select/Select';
-import type { SelectSingleValue } from '../../../../shared/defguard-ui/components/Select/types';
+import type { SelectValue } from '../../../../shared/defguard-ui/components/Select/types';
+import { SizedBox } from '../../../../shared/defguard-ui/components/SizedBox/SizedBox';
+import { ThemeSpacing } from '../../../../shared/defguard-ui/types';
 import { useAppForm } from '../../../../shared/form';
 import { formChangeLogic } from '../../../../shared/formLogic';
+import { generatePresharedKey } from '../../../../shared/utils/generatePresharedKey';
+import { refinePresharedKey } from '../../components/PresharedKeyFields/PresharedKeyFields';
 
 const modalNameValue = ModalName.EditNetworkDevice;
 
@@ -55,17 +66,43 @@ export const EditNetworkDeviceModal = () => {
   );
 };
 
+type PresharedKeyFormValues = {
+  usePresharedKey: boolean;
+  generatePresharedKey: boolean;
+  preshared_key?: string | null;
+};
+
+const isPresharedKeyChanged = (
+  device: NetworkDevice,
+  values: PresharedKeyFormValues,
+): boolean => {
+  if (!values.usePresharedKey) return false;
+  const keyTyped = (values.preshared_key?.trim().length ?? 0) > 0;
+  return values.generatePresharedKey || !device.preshared_key_set || keyTyped;
+};
+
+const presharedKeyRequestValue = (
+  device: NetworkDevice,
+  values: PresharedKeyFormValues,
+): string | null | undefined => {
+  if (!values.usePresharedKey) {
+    return device.preshared_key_set ? null : undefined;
+  }
+  if (!isPresharedKeyChanged(device, values)) return undefined;
+  return values.generatePresharedKey
+    ? generatePresharedKey()
+    : values.preshared_key?.trim();
+};
+
 const ModalContent = ({ device, reservedNames }: ModalData) => {
+  const [generatedPresharedKey, setGeneratedPresharedKey] = useState<string | null>(null);
   const { mutateAsync: editDevice } = useMutation({
     mutationFn: api.network_device.editDevice,
     meta: {
       invalidate: [['device', 'network'], ['network']],
     },
-    onSuccess: () => {
-      closeModal(modalNameValue);
-    },
   });
-  const locationOption: SelectSingleValue<number> = {
+  const locationOption: SelectValue<number> = {
     key: device.location.id,
     label: device.location.name,
     value: device.location.id,
@@ -73,21 +110,30 @@ const ModalContent = ({ device, reservedNames }: ModalData) => {
 
   const formSchema = useMemo(
     () =>
-      z.object({
-        name: z
-          .string(m.form_error_required())
-          .trim()
-          .min(1, m.form_error_required())
-          .refine((value) => {
-            if (value === device.name) return true;
-            return !reservedNames.includes(value);
-          }, m.form_error_name_reserved()),
-        description: z.string().trim().nullable(),
-        modifiableIpParts: z.array(
-          z.string(m.form_error_required()).trim().min(1, m.form_error_required()),
-        ),
-      }),
-    [device.name, reservedNames],
+      z
+        .object({
+          name: z
+            .string(m.form_error_required())
+            .trim()
+            .min(1, m.form_error_required())
+            .refine((value) => {
+              if (value === device.name) return true;
+              return !reservedNames.includes(value);
+            }, m.form_error_name_reserved()),
+          description: z.string().trim().nullable(),
+          modifiableIpParts: z.array(
+            z.string(m.form_error_required()).trim().min(1, m.form_error_required()),
+          ),
+          usePresharedKey: z.boolean(),
+          generatePresharedKey: z.boolean(),
+          preshared_key: z.string().trim().nullable().optional(),
+        })
+        .superRefine((values, ctx) => {
+          if (isPresharedKeyChanged(device, values)) {
+            refinePresharedKey(values, ctx);
+          }
+        }),
+    [device, reservedNames],
   );
 
   type FormFields = z.infer<typeof formSchema>;
@@ -97,6 +143,9 @@ const ModalContent = ({ device, reservedNames }: ModalData) => {
       name: device.name,
       description: device.description ?? null,
       modifiableIpParts: device.split_ips.map((item) => item.modifiable_part),
+      usePresharedKey: device.preshared_key_set,
+      generatePresharedKey: false,
+      preshared_key: device.preshared_key_set ? undefined : null,
     }),
     [device],
   );
@@ -137,16 +186,27 @@ const ModalContent = ({ device, reservedNames }: ModalData) => {
       const assignedIps = value.modifiableIpParts.map(
         (part, index) => device.split_ips[index].network_part + part,
       );
+      const presharedKey = presharedKeyRequestValue(device, value);
       await editDevice({
         id: device.id,
         assigned_ips: assignedIps,
         name: value.name,
         description: value.description ?? undefined,
+        preshared_key: presharedKey,
       });
+      if (isPresharedKeyChanged(device, value) && value.generatePresharedKey) {
+        setGeneratedPresharedKey(presharedKey ?? null);
+      } else {
+        closeModal(modalNameValue);
+      }
     },
   });
 
   const isSubmitting = useStore(form.store, (s) => s.isSubmitting);
+
+  if (isPresent(generatedPresharedKey)) {
+    return <GeneratedPresharedKeyStep presharedKey={generatedPresharedKey} />;
+  }
 
   return (
     <>
@@ -157,29 +217,30 @@ const ModalContent = ({ device, reservedNames }: ModalData) => {
           form.handleSubmit();
         }}
       >
-        <Select
-          label={m.form_label_location()}
-          helper={m.form_helper_location()}
-          value={locationOption}
-          options={[locationOption]}
-          onChange={() => {}}
-          required
-          disabled
-        />
         <form.AppForm>
-          <form.AppField name="name">
-            {(field) => (
-              <field.FormInput
-                required
-                label={m.form_label_device_name()}
-                helper={m.form_helper_device_name()}
-              />
-            )}
-          </form.AppField>
+          <EvenSplit parts={2}>
+            <Select
+              label={m.form_label_location()}
+              helper={m.form_helper_location()}
+              value={locationOption}
+              options={[locationOption]}
+              onChange={() => {}}
+              required
+              disabled
+            />
+            <form.AppField name="name">
+              {(field) => (
+                <field.FormInput
+                  required
+                  label={m.form_label_device_name()}
+                  helper={m.form_helper_device_name()}
+                />
+              )}
+            </form.AppField>
+          </EvenSplit>
           <form.AppField name="description">
             {(field) => (
               <field.FormInput
-                required
                 label={m.form_label_description()}
                 helper={m.form_helper_description()}
               />
@@ -201,6 +262,69 @@ const ModalContent = ({ device, reservedNames }: ModalData) => {
               ))
             }
           </form.AppField>
+          <form.AppField name="usePresharedKey">
+            {(field) => (
+              <field.FormInteractiveBlock
+                variant="toggle"
+                data-testid="field-usePresharedKey"
+                title={m.modal_network_device_psk_title()}
+                content={m.modal_network_device_psk_content()}
+              >
+                <form.Subscribe
+                  selector={(s) => ({
+                    usePresharedKey: s.values.usePresharedKey,
+                    generatePresharedKey: s.values.generatePresharedKey,
+                    keyChanged: isPresharedKeyChanged(device, s.values),
+                  })}
+                >
+                  {({ usePresharedKey, generatePresharedKey, keyChanged }) => (
+                    <Fold open={usePresharedKey}>
+                      <SizedBox height={ThemeSpacing.Lg} />
+                      <form.AppField name="preshared_key">
+                        {(field) => (
+                          <field.FormSecretInput
+                            required
+                            stored={device.preshared_key_set}
+                            disabled={generatePresharedKey}
+                            label={m.form_label_preshared_key()}
+                          />
+                        )}
+                      </form.AppField>
+                      <SizedBox height={ThemeSpacing.Lg} />
+                      <form.AppField name="generatePresharedKey">
+                        {(field) => (
+                          <field.FormCheckbox
+                            text={m.modal_network_device_psk_generate_new()}
+                          />
+                        )}
+                      </form.AppField>
+                      <Fold open={keyChanged}>
+                        <SizedBox height={ThemeSpacing.Xl} />
+                        <InfoBanner
+                          variant="warning"
+                          icon={IconKind.WarningOutlined}
+                          text={m.modal_network_device_psk_edit_warning()}
+                        />
+                      </Fold>
+                    </Fold>
+                  )}
+                </form.Subscribe>
+              </field.FormInteractiveBlock>
+            )}
+          </form.AppField>
+          {device.preshared_key_set && (
+            <form.Subscribe selector={(s) => s.values.usePresharedKey}>
+              {(usePresharedKey) =>
+                !usePresharedKey && (
+                  <InfoBanner
+                    variant="warning"
+                    icon={IconKind.WarningOutlined}
+                    text={m.modal_network_device_psk_remove_warning()}
+                  />
+                )
+              }
+            </form.Subscribe>
+          )}
         </form.AppForm>
       </form>
       <ModalControls
@@ -216,6 +340,35 @@ const ModalContent = ({ device, reservedNames }: ModalData) => {
           loading: isSubmitting,
           onClick: () => {
             form.handleSubmit();
+          },
+        }}
+      />
+    </>
+  );
+};
+
+type Props = {
+  presharedKey: string;
+};
+
+const GeneratedPresharedKeyStep = ({ presharedKey }: Props) => {
+  return (
+    <>
+      <DescriptionBlock title={m.modal_network_device_psk_generated_title()}>
+        <p>{m.modal_network_device_psk_generated_content()}</p>
+      </DescriptionBlock>
+      <SizedBox height={ThemeSpacing.Xl2} />
+      <CopyField
+        label={m.form_label_preshared_key()}
+        text={presharedKey}
+        copyTooltip={m.misc_clipboard_copy()}
+      />
+      <ModalControls
+        submitProps={{
+          testId: 'finish',
+          text: m.controls_finish(),
+          onClick: () => {
+            closeModal(modalNameValue);
           },
         }}
       />

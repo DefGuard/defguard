@@ -14,6 +14,10 @@ ladle-build
 .direnv/
 *.pem
 !tools/defguard_fido_mds/globalsign_root_r3.pem
+!crates/defguard_core/src/enterprise/device_identity/apple/app_attest_root_ca.pem
+!tools/defguard_tpm_ca/*.pem
+!tools/defguard_tpm_ca/extras/*.pem
+!crates/defguard_common/testdata/*.pem
 result/
 .aider*
 .env

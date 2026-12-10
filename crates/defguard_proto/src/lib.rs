@@ -23,6 +23,11 @@ mod generated {
         }
 
         pub mod enterprise {
+            pub mod attestation {
+                pub mod v2 {
+                    tonic::include_proto!("defguard.enterprise.attestation.v2");
+                }
+            }
             pub mod firewall {
                 pub mod v2 {
                     tonic::include_proto!("defguard.enterprise.firewall.v2");
@@ -49,6 +54,12 @@ mod generated {
                 tonic::include_proto!("defguard.common.v2");
             }
         }
+
+        pub mod client_common {
+            pub mod v2 {
+                tonic::include_proto!("defguard.client_common.v2");
+            }
+        }
     }
 }
 
@@ -65,6 +76,9 @@ pub mod worker {
 }
 
 pub mod enterprise {
+    pub mod attestation {
+        pub use crate::generated::defguard::enterprise::attestation::v2::*;
+    }
     pub mod firewall {
         pub use crate::generated::defguard::enterprise::firewall::v2::*;
     }
@@ -82,6 +96,10 @@ pub mod client_types {
 
 pub mod common {
     pub use crate::generated::defguard::common::v2::*;
+}
+
+pub mod client_common {
+    pub use crate::generated::defguard::client_common::v2::*;
 }
 
 use self::{
@@ -249,6 +267,22 @@ impl CoreError {
             ..Default::default()
         }
     }
+
+    pub fn permission_denied(message: impl Into<String>) -> Self {
+        Self {
+            status_code: tonic::Code::PermissionDenied.into(),
+            message: message.into(),
+            ..Default::default()
+        }
+    }
+
+    pub fn aborted(message: impl Into<String>) -> Self {
+        Self {
+            status_code: tonic::Code::Aborted.into(),
+            message: message.into(),
+            ..Default::default()
+        }
+    }
 }
 
 impl From<Device<Id>> for client_types::Device {
@@ -258,7 +292,7 @@ impl From<Device<Id>> for client_types::Device {
             name: device.name,
             pubkey: device.wireguard_pubkey,
             user_id: device.user_id,
-            created_at: device.created.and_utc().timestamp(),
+            created_at: device.created.assume_utc().unix_timestamp(),
         }
     }
 }

@@ -26,7 +26,7 @@ use defguard_proto::{
     proxy::{CoreRequest, CoreResponse, core_request, core_response},
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use tokio::{task, time::timeout};
+use tokio::time::timeout;
 use tonic::Code;
 
 use super::support::{
@@ -53,6 +53,7 @@ async fn send_flow_start(
         id,
         device_info: Some(make_device_info()),
         payload: Some(core_request::Payload::MfaFlowStart(MfaFlowStartRequest {
+            possession_challenge_solution: None,
             location_id,
             pubkey: pubkey.to_owned(),
             posture_data: None,
@@ -2153,7 +2154,7 @@ async fn test_parked_mobile_approval_completes_final_step(
             step_attempt_id: attempt_id.clone(),
         })),
     });
-    task::yield_now().await;
+    context.wait_for_remote_mfa_waiter().await;
 
     let stale_response = send_flow_approve(
         &mut context,
@@ -2291,7 +2292,7 @@ async fn test_parked_mobile_approval_advances_non_final_step(
             step_attempt_id: attempt_id.clone(),
         })),
     });
-    task::yield_now().await;
+    context.wait_for_remote_mfa_waiter().await;
     context.mock_proxy().send_request(CoreRequest {
         id: 7102,
         device_info: Some(make_device_info()),

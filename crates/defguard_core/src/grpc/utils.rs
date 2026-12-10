@@ -58,13 +58,12 @@ pub async fn build_device_config_response(
             error!("User not found: {}", device.user_id);
             Status::internal("unexpected error")
         })?;
-    let instance_info =
-        InstanceInfo::build(pool, &settings, &user, openid_provider, Some(device.id))
-            .await
-            .map_err(|err| {
-                error!("Failed to build instance info: {err}");
-                Status::internal(format!("unexpected error: {err}"))
-            })?;
+    let instance_info = InstanceInfo::build(pool, &settings, &user, openid_provider, Some(&device))
+        .await
+        .map_err(|err| {
+            error!("Failed to build instance info: {err}");
+            Status::internal(format!("unexpected error: {err}"))
+        })?;
     if device.device_type == DeviceType::Network {
         let wireguard_network_device = WireguardNetworkDevice::find_first(pool, device.id)
             .await
@@ -230,6 +229,8 @@ pub async fn build_device_config_response(
         configs,
         instance: Some(instance_info.into()),
         token,
+        identity_state: None,
+        possession_challenge: None,
     })
 }
 
@@ -317,6 +318,9 @@ pub fn to_wire_device_config(
         ),
         posture_check_required: Some(device_config.posture_check_required),
         steps,
+        preshared_key: device_config
+            .preshared_key
+            .map(|preshared_key| preshared_key.expose_secret().to_owned()),
     })
 }
 

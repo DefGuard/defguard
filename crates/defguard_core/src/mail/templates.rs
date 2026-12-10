@@ -1,8 +1,9 @@
 use std::{collections::HashMap, time::Duration};
 
-use chrono::{Datelike, NaiveDateTime, Utc};
 use defguard_common::{
     VERSION,
+    config::SERVER_CONFIG,
+    datetime::now_utc,
     db::models::{Session, Settings, user::MFAMethod},
     types::UrlParseError,
 };
@@ -13,6 +14,11 @@ use serde_json::Value;
 use sqlx::PgConnection;
 use tera::{Context, Function, Tera};
 use thiserror::Error;
+use time::{
+    OffsetDateTime, PrimitiveDateTime, format_description::BorrowedFormatItem,
+    macros::format_description,
+};
+use time_tz::{Offset, OffsetDateTimeExt, TimeZone, Tz, timezones};
 use tracing::{debug, warn};
 
 use super::{Attachment, Mail, MailError, MailMessage};
@@ -23,7 +29,35 @@ pub static SUPPORT_EMAIL_ADDRESS: &str = "support@defguard.net";
 
 static BASE_MJML: &str = include_str!("templates/base.mjml");
 static MACROS_MJML: &str = include_str!("templates/macros.mjml");
-static MAIL_DATETIME_FORMAT: &str = "%A, %B %d, %Y at %r";
+const MAIL_DATETIME_FORMAT: &[BorrowedFormatItem<'_>] = format_description!(
+    "[weekday], [month repr:long] [day], [year] at [hour repr:12]:[minute]:[second] [period]"
+);
+
+/// Time zone in which timestamps are rendered in e-mails.
+///
+/// Configured with `DEFGUARD_MAIL_TIMEZONE`; falls back to UTC if the server
+/// configuration has not been initialized yet.
+fn mail_timezone() -> &'static Tz {
+    SERVER_CONFIG
+        .get()
+        .map_or(timezones::db::UTC, |config| config.mail_timezone)
+}
+
+/// Format a timestamp for display in e-mails in the given time zone,
+/// e.g. `Thursday, September 10, 2026 at 08:51:50 AM JST`.
+fn mail_datetime_in(datetime: OffsetDateTime, timezone: &Tz) -> String {
+    let offset = timezone.get_offset_utc(&datetime);
+    let formatted = datetime
+        .to_timezone(timezone)
+        .format(MAIL_DATETIME_FORMAT)
+        .unwrap_or_default();
+    format!("{formatted} {}", offset.name())
+}
+
+/// Format a UTC timestamp for display in e-mails in the configured time zone.
+fn mail_datetime(datetime: PrimitiveDateTime) -> String {
+    mail_datetime_in(datetime.assume_utc(), mail_timezone())
+}
 
 #[derive(Debug, Error)]
 pub enum TemplateError {
@@ -85,9 +119,13 @@ fn get_base_tera_mjml(
     tera.add_raw_template("macros.mjml", MACROS_MJML)?;
     // Supply context for the base template.
     context.insert("application_version", &VERSION);
-    let now = Utc::now();
-    context.insert("current_year", &now.year().to_string());
-    context.insert("date_now", &now.format(MAIL_DATETIME_FORMAT).to_string());
+    let now = OffsetDateTime::now_utc();
+    let timezone = mail_timezone();
+    context.insert(
+        "current_year",
+        &now.to_timezone(timezone).year().to_string(),
+    );
+    context.insert("date_now", &mail_datetime_in(now, timezone));
 
     if let Some(current_session) = session {
         let device_info = &current_session.device_info;
@@ -487,11 +525,11 @@ pub async fn new_device_login_mail(
     to: &str,
     conn: &mut PgConnection,
     session: Option<&SessionContext>,
-    created: NaiveDateTime,
+    created: PrimitiveDateTime,
 ) -> Result<(), TemplateError> {
     let (mut tera, mut context) = get_base_tera_mjml(Context::new(), session, None, None)?;
 
-    context.insert("created", &created.format(MAIL_DATETIME_FORMAT).to_string());
+    context.insert("created", &mail_datetime(created));
 
     let message = MailMessage::NewDeviceLogin;
     message.fill_context(conn, &mut context).await?;
@@ -552,7 +590,7 @@ pub async fn letsencrypt_cert_refresh_failed_mail(
     let (mut tera, mut context) = get_base_tera_mjml(Context::new(), None, None, None)?;
     context.insert("error_message", error_message);
 
-    let now = Utc::now();
+    let now = OffsetDateTime::now_utc();
     let attachment = Attachment::new(
         format!("defguard-letsencrypt-refresh-logs-{now}.txt"),
         logs.into(),
@@ -604,10 +642,7 @@ pub async fn mfa_activation_mail(
     context.insert("code", code);
     context.insert("timeout", &timeout.to_string());
     context.insert("username", first_name);
-    context.insert(
-        "datetime",
-        &Utc::now().format(MAIL_DATETIME_FORMAT).to_string(),
-    );
+    context.insert("datetime", &mail_datetime(now_utc()));
 
     let message = MailMessage::MFAActivation;
     message.fill_context(conn, &mut context).await?;
@@ -636,10 +671,7 @@ pub async fn mfa_code_mail(
     context.insert("code", code);
     context.insert("timeout", &timeout.to_string());
     context.insert("username", first_name);
-    context.insert(
-        "datetime",
-        &Utc::now().format(MAIL_DATETIME_FORMAT).to_string(),
-    );
+    context.insert("datetime", &mail_datetime(now_utc()));
 
     let message = MailMessage::MFACode;
     message.fill_context(conn, &mut context).await?;
@@ -721,15 +753,12 @@ pub async fn certificate_expiration_mail(
     to: &str,
     conn: &mut PgConnection,
     certificate_type: &str,
-    expiration: NaiveDateTime,
+    expiration: PrimitiveDateTime,
 ) -> Result<(), TemplateError> {
     let (mut tera, mut context) = get_base_tera_mjml(Context::new(), None, None, None)?;
 
     context.insert("cert_type", certificate_type);
-    context.insert(
-        "exp_date",
-        &expiration.format(MAIL_DATETIME_FORMAT).to_string(),
-    );
+    context.insert("exp_date", &mail_datetime(expiration));
 
     let message = MailMessage::CertificateExpiration;
     message.fill_context(conn, &mut context).await?;
@@ -743,15 +772,12 @@ pub async fn certificate_expired_mail(
     to: &str,
     conn: &mut PgConnection,
     certificate_type: &str,
-    expiration: NaiveDateTime,
+    expiration: PrimitiveDateTime,
 ) -> Result<(), TemplateError> {
     let (mut tera, mut context) = get_base_tera_mjml(Context::new(), None, None, None)?;
 
     context.insert("cert_type", certificate_type);
-    context.insert(
-        "exp_date",
-        &expiration.format(MAIL_DATETIME_FORMAT).to_string(),
-    );
+    context.insert("exp_date", &mail_datetime(expiration));
 
     let message = MailMessage::CertificateExpired;
     message.fill_context(conn, &mut context).await?;
@@ -764,7 +790,31 @@ pub async fn certificate_expired_mail(
 mod tests {
     use std::time::Duration;
 
-    use super::format_timeout;
+    use time::macros::datetime;
+    use time_tz::timezones;
+
+    use super::{format_timeout, mail_datetime_in};
+
+    #[test]
+    fn test_formats_datetime_in_utc() {
+        assert_eq!(
+            mail_datetime_in(datetime!(2026-09-09 23:51:50 UTC), timezones::db::UTC),
+            "Wednesday, September 09, 2026 at 11:51:50 PM UTC"
+        );
+    }
+
+    #[test]
+    fn test_formats_datetime_in_configured_timezone() {
+        let datetime = datetime!(2026-09-09 23:51:50 UTC);
+        assert_eq!(
+            mail_datetime_in(datetime, timezones::db::asia::TOKYO),
+            "Thursday, September 10, 2026 at 08:51:50 AM JST"
+        );
+        assert_eq!(
+            mail_datetime_in(datetime, timezones::db::europe::WARSAW),
+            "Thursday, September 10, 2026 at 01:51:50 AM CEST"
+        );
+    }
 
     #[test]
     fn test_formats_weeks() {

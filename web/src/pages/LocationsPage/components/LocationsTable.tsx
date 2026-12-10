@@ -1,12 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import {
-  createColumnHelper,
-  getCoreRowModel,
-  getSortedRowModel,
-  useReactTable,
-} from '@tanstack/react-table';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { m } from '../../../paraglide/messages';
 import api from '../../../shared/api/api';
 import {
@@ -16,21 +10,21 @@ import {
 } from '../../../shared/api/types';
 import { GatewaysStatusBadge } from '../../../shared/components/GatewaysStatusBadge/GatewaysStatusBadge';
 import { TableValuesListCell } from '../../../shared/components/TableValuesListCell/TableValuesListCell';
+import { useTableLayout } from '../../../shared/components/table/hooks/useTableLayout';
+import { useTableState } from '../../../shared/components/table/hooks/useTableState';
+import { TableLayout } from '../../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../../shared/components/table/tableIds';
+import { matchesSearch } from '../../../shared/components/table/utils/matchesSearch';
 import { Badge } from '../../../shared/defguard-ui/components/Badge/Badge';
-import { Button } from '../../../shared/defguard-ui/components/Button/Button';
 import type { ButtonProps } from '../../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { Helper } from '../../../shared/defguard-ui/components/Helper/Helper';
 import { Icon } from '../../../shared/defguard-ui/components/Icon';
-import { Search } from '../../../shared/defguard-ui/components/Search/Search';
-import { SizedBox } from '../../../shared/defguard-ui/components/SizedBox/SizedBox';
 import { tableEditColumnSize } from '../../../shared/defguard-ui/components/table/consts';
-import { TableBody } from '../../../shared/defguard-ui/components/table/TableBody/TableBody';
 import { TableCell } from '../../../shared/defguard-ui/components/table/TableCell/TableCell';
 import { TableEditCell } from '../../../shared/defguard-ui/components/table/TableEditCell/TableEditCell';
-import { TableTop } from '../../../shared/defguard-ui/components/table/TableTop/TableTop';
+import { createDgColumnHelper } from '../../../shared/defguard-ui/components/table/tableFeatures';
 import { Snackbar } from '../../../shared/defguard-ui/providers/snackbar/snackbar';
-import { ThemeSpacing, ThemeVariable } from '../../../shared/defguard-ui/types';
+import { ThemeVariable } from '../../../shared/defguard-ui/types';
 import { isPresent } from '../../../shared/defguard-ui/utils/isPresent';
 import { openModal } from '../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../shared/hooks/modalControls/modalTypes';
@@ -38,7 +32,6 @@ import {
   getLicenseInfoQueryOptions,
   getLocationsQueryOptions,
 } from '../../../shared/query';
-import { tableSortingFns } from '../../../shared/utils/dateSortingFn';
 import {
   canUseBusinessFeature,
   canUseEnterpriseFeature,
@@ -50,24 +43,19 @@ import { useGatewayWizardStore } from '../../GatewaySetupPage/useGatewayWizardSt
 
 type RowData = NetworkLocation;
 
-const columnHelper = createColumnHelper<RowData>();
+const columnHelper = createDgColumnHelper<RowData>();
+
+const searchLocation = (location: RowData, query: string) =>
+  matchesSearch(query, location.name);
 
 export const LocationsTable = () => {
   const { data: locations } = useSuspenseQuery(getLocationsQueryOptions);
   const { data: license } = useSuspenseQuery(getLicenseInfoQueryOptions);
   const navigate = useNavigate();
-  const [search, setSearch] = useState('');
-
-  const transformedData = useMemo(() => {
-    let res = locations;
-
-    if (search && search.length > 0) {
-      res = res.filter((location) =>
-        location.name.toLowerCase().includes(search.toLowerCase()),
-      );
-    }
-    return res;
-  }, [locations, search]);
+  const tableState = useTableState({
+    id: TableId.Locations,
+    initialSorting: [{ id: 'name', desc: false }],
+  });
 
   const addButtonProps = useMemo(
     (): ButtonProps => ({
@@ -124,12 +112,12 @@ export const LocationsTable = () => {
       });
     };
 
-    return [
+    return columnHelper.columns([
       columnHelper.accessor('name', {
         header: m.form_label_name(),
         enableSorting: true,
-        sortingFn: 'text',
-        minSize: 200,
+        sortFn: 'text',
+        size: 200,
         meta: {
           flex: true,
         },
@@ -160,7 +148,6 @@ export const LocationsTable = () => {
       columnHelper.accessor('endpoint', {
         header: m.location_col_gateway_ip(),
         size: 200,
-        minSize: 200,
         cell: (info) => {
           return (
             <TableCell>
@@ -171,7 +158,6 @@ export const LocationsTable = () => {
       }),
       columnHelper.accessor('acl_enabled', {
         header: m.cmp_nav_group_firewall(),
-        minSize: 100,
         cell: (info) => (
           <TableCell className="cell-with-check-icons">
             {info.getValue() && canUseBusinessFeature(license).result ? (
@@ -184,12 +170,11 @@ export const LocationsTable = () => {
       }),
       columnHelper.accessor('address', {
         header: m.location_col_vpn_network(),
-        minSize: 250,
+        size: 250,
         cell: (info) => <TableValuesListCell values={info.getValue()} />,
       }),
       columnHelper.accessor('mfa_enabled', {
         header: m.location_col_mfa(),
-        minSize: 100,
         cell: (info) => (
           <TableCell className="cell-with-check-icons">
             {info.getValue() ? (
@@ -202,9 +187,8 @@ export const LocationsTable = () => {
       }),
       columnHelper.accessor('service_location_mode', {
         header: m.location_col_type(),
-        minSize: 100,
         enableSorting: true,
-        sortingFn: 'text',
+        sortFn: 'text',
         cell: (info) => {
           switch (info.getValue()) {
             case 'disabled':
@@ -230,7 +214,6 @@ export const LocationsTable = () => {
       }),
       columnHelper.accessor('fwmark', {
         header: m.location_col_fwmark(),
-        minSize: 75,
         cell: (info) => (
           <TableCell>
             <span>0x{info.getValue().toString(16)}</span>
@@ -239,7 +222,6 @@ export const LocationsTable = () => {
       }),
       columnHelper.accessor('mtu', {
         header: m.location_col_mtu(),
-        minSize: 75,
         cell: (info) => (
           <TableCell>
             <span>{info.getValue()}</span>
@@ -274,6 +256,10 @@ export const LocationsTable = () => {
         size: tableEditColumnSize,
         header: '',
         enableResizing: false,
+        enableHiding: false,
+        meta: {
+          lockPosition: 'end',
+        },
         cell: (info) => {
           const row = info.row.original;
           return (
@@ -305,7 +291,7 @@ export const LocationsTable = () => {
                       icon: 'network-settings',
                       text: m.location_action_gateway_setup(),
                       onClick: async () => {
-                        // allow 1 gateway per location if below business tier
+                        // more than 1 gateway per location requires the enterprise HA feature
                         const action = () => {
                           useGatewayWizardStore.getState().start({ network_id: row.id });
                           navigate({
@@ -354,57 +340,23 @@ export const LocationsTable = () => {
           );
         },
       }),
-    ];
+    ]);
   }, [navigate, license]);
 
-  const table = useReactTable({
-    data: transformedData,
-    columns: columns,
-    initialState: {
-      sorting: [
-        {
-          id: 'name',
-          desc: false,
-        },
-      ],
-    },
-    sortingFns: tableSortingFns,
-    enableRowSelection: false,
-    columnResizeMode: 'onChange',
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
+  const layout = useTableLayout({
+    data: locations,
+    columns,
+    state: tableState,
+    search: true,
+    searchFn: searchLocation,
   });
 
   return (
-    <>
-      {locations.length > 0 && (
-        <>
-          <SizedBox height={ThemeSpacing.Xl3} />
-          <TableTop text={m.locations_management_title()}>
-            <Search
-              placeholder={m.controls_search()}
-              onChange={setSearch}
-              initialValue={search}
-            />
-            <Button {...addButtonProps} />
-          </TableTop>
-          {transformedData.length > 0 && <TableBody table={table} />}
-          {transformedData.length === 0 && (
-            <EmptyStateFlexible
-              icon="search"
-              title={m.search_empty_common_title()}
-              subtitle={m.search_empty_common_subtitle()}
-            />
-          )}
-        </>
-      )}
-      {locations.length === 0 && (
-        <EmptyStateFlexible
-          title={m.locations_empty_title()}
-          subtitle={m.locations_empty_subtitle()}
-          primaryAction={addButtonProps}
-        />
-      )}
-    </>
+    <TableLayout
+      layout={layout}
+      title={m.locations_management_title()}
+      primaryAction={addButtonProps}
+      testId="locations-table"
+    />
   );
 };

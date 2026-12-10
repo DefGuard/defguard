@@ -3,6 +3,7 @@ import { Browser, expect, Locator, Page } from '@playwright/test';
 import { routes } from '../../../config';
 import { EditNetworkDeviceForm, NetworkDeviceForm, User } from '../../../types';
 import { getPageClipboard } from '../../getPageClipboard';
+import { getRow, getTable } from '../../table';
 import { waitForRoute } from '../../waitForRoute';
 import { loginBasic } from '../login';
 
@@ -59,7 +60,7 @@ export const createNetworkCLIDevice = async (
   }
   await page.getByTestId('submit').click();
   await page.getByTestId('finish').click();
-  const deviceRow = page.locator('.virtual-row').filter({ hasText: device.name });
+  const deviceRow = getRow(getTable(page, 'network-devices-table'), device.name);
   await expect(deviceRow).toContainText('Awaiting Setup');
   await context.close();
 };
@@ -84,13 +85,20 @@ export const startNetworkDeviceEnrollment = async (
     await page.getByTestId('field-generateKeys-false').click();
     await page.getByTestId('field-wireguard_pubkey').fill(device.pubKey);
   }
+  if (device.presharedKey || device.generatePresharedKey) {
+    await page.getByTestId('field-usePresharedKey').locator('.interactive').click();
+    if (device.presharedKey) {
+      await page.getByTestId('field-generatePresharedKey-false').click();
+      await page.getByTestId('field-preshared_key').fill(device.presharedKey);
+    }
+  }
   await page.getByTestId('submit').click();
   await page.getByTestId('copy-config').waitFor({ state: 'visible' });
   await page.getByTestId('copy-config').click();
 
   await page.getByTestId('finish').click();
 
-  const deviceRow = page.locator('.virtual-row').filter({ hasText: device.name });
+  const deviceRow = getRow(getTable(page, 'network-devices-table'), device.name);
   await expect(deviceRow).toContainText('Ready');
 
   const tokenCommand = await getPageClipboard(page);

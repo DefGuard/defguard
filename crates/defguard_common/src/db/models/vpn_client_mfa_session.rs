@@ -1,16 +1,17 @@
 use std::{collections::HashSet, time::Duration};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use chrono::{NaiveDateTime, TimeDelta, Utc};
 use model_derive::Model;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{
     Connection, PgConnection, PgExecutor, PgPool, Type, query, query_as, query_scalar, types::Json,
 };
+use time::PrimitiveDateTime;
 use tracing::debug;
 
 use crate::{
+    datetime::now_utc,
     db::{
         Id, NoId,
         models::{
@@ -143,9 +144,11 @@ pub struct VpnClientMfaSession<I = NoId> {
     /// Same `#[model(json)]` treatment as `steps_snapshot`, for a nullable `jsonb` column.
     #[model(json)]
     pub ephemeral_state: Option<Json<EphemeralState>>,
+    /// Set atomically with challenge consumption after successful identity-key proof verification.
+    pub possession_verified: bool,
     pub failed_attempts: i32,
-    pub created_at: NaiveDateTime,
-    pub expires_at: NaiveDateTime,
+    pub created_at: PrimitiveDateTime,
+    pub expires_at: PrimitiveDateTime,
 }
 
 /// Hash an opaque token for storage and lookup: base64url-nopad SHA-256.
@@ -235,8 +238,8 @@ impl VpnClientMfaSession<Id> {
         let snapshot_json =
             serde_json::to_value(&snapshot).map_err(|err| sqlx::Error::Decode(Box::new(err)))?;
         let (step_attempt_id, state_json) = new_attempt_state(method, challenge)?;
-        let created_at = Utc::now().naive_utc();
-        let expires_at = created_at + TimeDelta::seconds(ttl.as_secs() as i64);
+        let created_at = now_utc();
+        let expires_at = created_at + ttl;
 
         // Supersede any existing session for this (location, device), capturing its token hash so
         // the caller can cancel its waiter. The DELETE and the upsert run in one transaction so a
@@ -271,6 +274,7 @@ impl VpnClientMfaSession<Id> {
                 steps_snapshot = EXCLUDED.steps_snapshot, \
                 current_step = EXCLUDED.current_step, \
                 ephemeral_state = EXCLUDED.ephemeral_state, \
+                possession_verified = false, \
                 flow_kind = EXCLUDED.flow_kind, \
                 failed_attempts = EXCLUDED.failed_attempts, \
                 created_at = EXCLUDED.created_at, \
@@ -278,7 +282,8 @@ impl VpnClientMfaSession<Id> {
              RETURNING \
                 id, token_hash, location_id, device_id, user_id, flow_kind \"flow_kind: VpnMfaFlowKind\", \
                 steps_snapshot \"steps_snapshot: Json<StepsSnapshot>\", current_step, \
-                ephemeral_state \"ephemeral_state: Json<EphemeralState>\", failed_attempts, \
+                ephemeral_state \"ephemeral_state: Json<EphemeralState>\", \
+                possession_verified, failed_attempts, \
                 created_at, expires_at",
             hash,
             location_id,
@@ -320,7 +325,8 @@ impl VpnClientMfaSession<Id> {
             "SELECT id, token_hash, location_id, device_id, user_id, \
              flow_kind \"flow_kind: VpnMfaFlowKind\", \
              steps_snapshot \"steps_snapshot: Json<StepsSnapshot>\", current_step, \
-             ephemeral_state \"ephemeral_state: Json<EphemeralState>\", failed_attempts, \
+             ephemeral_state \"ephemeral_state: Json<EphemeralState>\", \
+             possession_verified, failed_attempts, \
              created_at, expires_at \
              FROM vpn_client_mfa_session \
              WHERE token_hash = $1 AND expires_at > (now() AT TIME ZONE 'UTC')",

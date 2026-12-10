@@ -783,6 +783,7 @@ export interface NetworkDevice {
   configured: boolean;
   // when configured is false this will be empty
   wireguard_pubkey?: string;
+  preshared_key_set: boolean;
   location: {
     id: number;
     name: string;
@@ -829,6 +830,8 @@ export type EditNetworkDeviceRequest = {
   assigned_ips: string[];
   description?: string;
   name: string;
+  // omitted keeps the stored key, null removes it
+  preshared_key?: string | null;
 };
 
 export interface AddNetworkDeviceRequest {
@@ -837,6 +840,7 @@ export interface AddNetworkDeviceRequest {
   assigned_ips: string[];
   wireguard_pubkey?: string | null;
   description?: string | null;
+  preshared_key?: string | null;
 }
 
 export interface NetworkLocation {
@@ -1148,7 +1152,6 @@ export interface SettingsEssentials {
   nav_logo_url: string;
   wireguard_enabled: boolean;
   webhooks_enabled: boolean;
-  worker_enabled: boolean;
   openid_enabled: boolean;
 }
 
@@ -1253,7 +1256,6 @@ export interface SettingsModules {
   openid_enabled: boolean;
   wireguard_enabled: boolean;
   webhooks_enabled: boolean;
-  worker_enabled: boolean;
 }
 
 export interface SettingsBranding {
@@ -1363,6 +1365,7 @@ export const OpenIdProviderKind = {
   Okta: 'Okta',
   JumpCloud: 'JumpCloud',
   Zitadel: 'Zitadel',
+  Keycloak: 'Keycloak',
 } as const;
 
 export type OpenIdProviderKindValue =
@@ -1403,6 +1406,11 @@ export interface OpenIdProvider {
   client_id: string;
   client_secret?: SecretValue;
   client_secret_set?: boolean;
+  // PEM text. The API never returns these two.
+  client_certificate?: string | null;
+  client_private_key?: string | null;
+  client_certificate_set?: boolean;
+  client_certificate_expiry?: string | null;
   display_name: string;
   google_service_account_key?: SecretValue;
   google_service_account_key_set?: boolean;
@@ -1869,6 +1877,16 @@ export const DeviceAttestationStatus = {
 export type DeviceAttestationStatusValue =
   (typeof DeviceAttestationStatus)[keyof typeof DeviceAttestationStatus];
 
+export interface DeviceVerificationSession {
+  session_id: number;
+  device_id: number;
+  code: string;
+  code_expires_in: number;
+  code_period: number;
+  created_at: string;
+  expires_at: string;
+}
+
 export interface DeviceOverview {
   id: number;
   name: string;
@@ -1879,11 +1897,13 @@ export interface DeviceOverview {
   username: string;
   os_type: PolicyOsVariant | null;
   os_version: string | null;
+  os_edition: string | null;
   client_version: string | null;
   connected: boolean;
   last_connected_at: string | null;
   last_connected_ip: string | null;
   last_connected_location: string | null;
+  config_available: boolean;
 }
 
 export const DevicePlatform = {
@@ -1918,6 +1938,50 @@ export interface UserListParams extends PaginationParams {
   search?: string;
   sort_by?: UserSortKey;
   sort_order?: SortDirectionValue;
+}
+
+export const TpmCaKind = {
+  Root: 'root',
+  Intermediate: 'intermediate',
+} as const;
+
+export type TpmCaKindValue = (typeof TpmCaKind)[keyof typeof TpmCaKind];
+
+export const TpmCaSource = {
+  TpmCaCertificates: 'tpm-ca-certificates',
+  Microsoft: 'microsoft',
+  Defguard: 'defguard',
+} as const;
+
+export type TpmCaSourceValue = (typeof TpmCaSource)[keyof typeof TpmCaSource];
+
+export interface TpmCaCertificate {
+  kind: TpmCaKindValue;
+  vendor: string;
+  common_name: string;
+  organization: string | null;
+  subject: string;
+  issuer: string;
+  serial_number: string;
+  self_signed: boolean;
+  key_algorithm: string;
+  not_before: string;
+  not_after: string;
+  sha256: string;
+  spki_sha256: string;
+  sources: TpmCaSourceValue[];
+}
+
+export type TpmCaCertificateSortKey = 'name' | 'not_after';
+
+export interface TpmCaCertificatesRequestParams extends PaginationParams {
+  search?: string;
+  sort_by?: TpmCaCertificateSortKey;
+  sort_order?: SortDirectionValue;
+}
+
+export interface TpmCaCertificatePem {
+  pem: string;
 }
 
 export const ConnectionDirection = {
@@ -1979,6 +2043,7 @@ export interface ConnectionEventFilterOptions {
   gateways: ConnectionEventFilterOption[];
   rules: ConnectionEventFilterOption[];
   devices: ConnectionEventFilterOption[];
+  users: ConnectionEventFilterOption[];
 }
 
 export type ConnectionEventSortKey =
@@ -1997,6 +2062,12 @@ export type ConnectionEventRequestParams = {
   gateway?: number[];
   rule?: number[];
   device?: number[];
+  user?: number[];
+  /** Addresses, networks and ranges in ACL destination syntax, one comma-separated value. */
+  source?: string[];
+  destination?: string[];
+  /** Ports and port ranges in ACL port syntax, one comma-separated value. */
+  port?: string[];
   search?: string;
   sort_by?: ConnectionEventSortKey;
   sort_order?: SortDirectionValue;

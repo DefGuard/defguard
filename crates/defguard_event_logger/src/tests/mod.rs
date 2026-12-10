@@ -1,22 +1,23 @@
 use std::net::{IpAddr, Ipv4Addr};
 
-use chrono::Utc;
-use defguard_common::db::{
-    Id, NoId,
-    models::{
-        AuthenticationKey, AuthenticationKeyType, Device, DeviceType, MFAMethod, Settings, User,
-        WebAuthn, WireguardNetwork,
-        device_identity::DeviceAttestationStatus,
-        gateway::Gateway,
-        group::Group,
-        mfa_flow::{LocationMfaFlowAssignmentSnapshot, MfaFlow, MfaFlowSnapshot, MfaFlowStep},
-        oauth2client::OAuth2Client,
-        proxy::Proxy,
-        settings::set_settings,
-        vpn_client_mfa_session::{MfaAttribution, Step, StepsSnapshot},
-        vpn_client_session::VpnClientMfaMethod,
-        webauthn::{AuthenticatorKind, RegistrationSource},
-        wireguard::ServiceLocationMode,
+use defguard_common::{
+    datetime::now_utc,
+    db::{
+        Id, NoId,
+        models::{
+            AuthenticationKey, AuthenticationKeyType, Device, DeviceType, MFAMethod, Settings,
+            User, WebAuthn, WireguardNetwork,
+            gateway::Gateway,
+            group::Group,
+            mfa_flow::{LocationMfaFlowAssignmentSnapshot, MfaFlow, MfaFlowSnapshot, MfaFlowStep},
+            oauth2client::OAuth2Client,
+            proxy::Proxy,
+            settings::{SecretFieldChange, set_settings},
+            vpn_client_mfa_session::{MfaAttribution, Step, StepsSnapshot},
+            vpn_client_session::VpnClientMfaMethod,
+            webauthn::{AuthenticatorKind, RegistrationSource},
+            wireguard::ServiceLocationMode,
+        },
     },
 };
 use defguard_core::{
@@ -98,7 +99,7 @@ fn sample_group() -> Group<Id> {
 fn test_activity_log_event_serialization_supports_null_ip() {
     let event = ActivityLogEvent {
         id: NoId,
-        timestamp: Utc::now().naive_utc(),
+        timestamp: now_utc(),
         user_id: Some(1),
         username: "admin".to_owned(),
         location: None,
@@ -253,7 +254,7 @@ struct EventTestCase {
 
 fn test_context() -> EventContext {
     EventContext {
-        timestamp: Utc::now().naive_utc(),
+        timestamp: now_utc(),
         user_id: Some(1),
         username: "admin".into(),
         location: None,
@@ -272,21 +273,21 @@ fn api_message(event: ApiEventType) -> EventLoggerMessage {
 fn api_event_cases() -> Vec<EventTestCase> {
     let user = User::new("testuser", Some("pass"), "Last", "First", "e@e", None).with_id(1);
     let device = Device {
+        attestation_status: Default::default(),
+        attested_at: None,
         id: 2,
         name: "d2".into(),
         wireguard_pubkey: "pk".into(),
         user_id: 1,
-        created: Utc::now().naive_utc(),
+        created: now_utc(),
         device_type: DeviceType::User,
         description: None,
         configured: true,
-        attestation_status: DeviceAttestationStatus::default(),
-        attested_at: None,
         state: Default::default(),
         verification: Default::default(),
     };
     let location = sample_location();
-    let timestamp = Utc::now().naive_utc();
+    let timestamp = now_utc();
     let proxy = Proxy {
         id: 1,
         name: "px".into(),
@@ -354,6 +355,8 @@ fn api_event_cases() -> Vec<EventTestCase> {
         prefetch_users: false,
         disable_password_management: false,
         directory_sync_user_groups: None,
+        client_certificate: None,
+        client_private_key: None,
     };
     let log_stream = ActivityLogStream {
         id: 1,
@@ -485,8 +488,8 @@ fn api_event_cases() -> Vec<EventTestCase> {
         flow: MfaFlow {
             id: 1,
             title: "Strong MFA".into(),
-            created_at: Utc::now().naive_utc(),
-            updated_at: Utc::now().naive_utc(),
+            created_at: now_utc(),
+            updated_at: now_utc(),
         },
         steps: vec![MfaFlowStep {
             id: 1,
@@ -499,8 +502,8 @@ fn api_event_cases() -> Vec<EventTestCase> {
         flow: MfaFlow {
             id: 1,
             title: "Stronger MFA".into(),
-            created_at: Utc::now().naive_utc(),
-            updated_at: Utc::now().naive_utc(),
+            created_at: now_utc(),
+            updated_at: now_utc(),
         },
         steps: vec![
             MfaFlowStep {
@@ -787,6 +790,26 @@ fn api_event_cases() -> Vec<EventTestCase> {
             description_contains: Some("Enabled"),
         },
         EventTestCase {
+            name: "UserDeviceVerificationStarted",
+            message: api_message(ApiEventType::UserDeviceVerificationStarted {
+                owner: user.clone(),
+                device: device.clone(),
+            }),
+            event_type: EventType::DeviceVerificationStarted,
+            module: ActivityLogModule::Defguard,
+            description_contains: Some("Started verification"),
+        },
+        EventTestCase {
+            name: "UserDeviceVerificationCancelled",
+            message: api_message(ApiEventType::UserDeviceVerificationCancelled {
+                owner: user.clone(),
+                device: device.clone(),
+            }),
+            event_type: EventType::DeviceVerificationCancelled,
+            module: ActivityLogModule::Defguard,
+            description_contains: Some("Cancelled verification"),
+        },
+        EventTestCase {
             name: "NetworkDeviceAdded",
             message: api_message(ApiEventType::NetworkDeviceAdded {
                 device: device.clone(),
@@ -812,6 +835,7 @@ fn api_event_cases() -> Vec<EventTestCase> {
                 before: device.clone(),
                 after: device.clone(),
                 location: location.clone(),
+                preshared_key: SecretFieldChange::new("preshared_key", &None, &None),
             }),
             event_type: EventType::NetworkDeviceModified,
             module: ActivityLogModule::Defguard,

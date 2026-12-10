@@ -1,4 +1,3 @@
-use chrono::{TimeDelta, Utc};
 use defguard_common::db::{
     Id, NoId,
     models::{WireguardNetwork, wireguard::ServiceLocationMode},
@@ -9,6 +8,7 @@ use defguard_proto::enterprise::posture::{
     int32_check, string_check,
 };
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
+use time::{Duration, OffsetDateTime};
 
 use crate::{
     enterprise::{
@@ -38,7 +38,7 @@ fn set_enterprise_license() {
     let license = License::new(
         "test".to_owned(),
         true,
-        Some(Utc::now() + TimeDelta::days(1)),
+        Some(OffsetDateTime::now_utc() + Duration::days(1)),
         Some(limits),
         None,
         LicenseTier::Enterprise,
@@ -431,7 +431,7 @@ async fn pass_no_posture_assigned(_: PgPoolOptions, options: PgConnectOptions) {
     .await
     .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 /// Both OS version (Windows 10 required, device on 11) and disk encryption pass.
@@ -452,7 +452,7 @@ async fn pass_all_checks_met(_: PgPoolOptions, options: PgConnectOptions) {
     .await
     .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 /// Policy requires Windows 11; device reports exactly "11.0" — boundary must pass.
@@ -475,7 +475,7 @@ async fn pass_boundary_os_version_exact(_: PgPoolOptions, options: PgConnectOpti
         .await
         .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 #[sqlx::test]
@@ -497,7 +497,7 @@ async fn pass_macos_version(_: PgPoolOptions, options: PgConnectOptions) {
         .await
         .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 #[sqlx::test]
@@ -604,7 +604,7 @@ async fn pass_known_client_version_meets_minimum(_: PgPoolOptions, options: PgCo
         .unwrap();
 
     assert!(
-        matches!(result, super::PostureResult::Pass),
+        matches!(result, super::PostureResult::Pass(_)),
         "expected Pass for client 2.1.2 against required 2.1"
     );
 }
@@ -628,7 +628,7 @@ async fn pass_mobile_client_version_uses_mobile_minimum(
         .unwrap();
 
     assert!(
-        matches!(result, super::PostureResult::Pass),
+        matches!(result, super::PostureResult::Pass(_)),
         "expected Android client 1.7.0 to satisfy mobile minimum despite desktop minimum 2.1"
     );
 }
@@ -675,7 +675,7 @@ async fn pass_antivirus_present(_: PgPoolOptions, options: PgConnectOptions) {
     .await
     .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 #[sqlx::test]
@@ -695,7 +695,7 @@ async fn pass_ad_domain_joined(_: PgPoolOptions, options: PgConnectOptions) {
     .await
     .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 #[sqlx::test]
@@ -713,7 +713,7 @@ async fn pass_security_update_within_max_age(_: PgPoolOptions, options: PgConnec
         .await
         .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 #[sqlx::test]
@@ -768,7 +768,7 @@ async fn pass_kernel_version_meets_minimum(_: PgPoolOptions, options: PgConnectO
         .await
         .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 #[sqlx::test]
@@ -827,7 +827,7 @@ async fn pass_device_integrity_ok(_: PgPoolOptions, options: PgConnectOptions) {
         .await
         .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 #[sqlx::test]
@@ -965,7 +965,7 @@ async fn pass_os_version_same_major_lower_minor(_: PgPoolOptions, options: PgCon
         .unwrap();
 
     assert!(
-        matches!(result, super::PostureResult::Pass),
+        matches!(result, super::PostureResult::Pass(_)),
         "expected Pass for same-major OS version but got Fail"
     );
 }
@@ -1007,7 +1007,7 @@ async fn pass_accept_prerelease(_: PgPoolOptions, options: PgConnectOptions) {
         .unwrap();
 
     assert!(
-        matches!(result, super::PostureResult::Pass),
+        matches!(result, super::PostureResult::Pass(_)),
         "expected Pass for prerelease but got Fail"
     );
 }
@@ -1098,7 +1098,7 @@ async fn pass_check_not_applicable(_: PgPoolOptions, options: PgConnectOptions) 
         .await
         .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 #[sqlx::test]
@@ -1437,8 +1437,8 @@ async fn pass_android_security_patch_within_max_age(_: PgPoolOptions, options: P
     save_android_policy(&pool, location_id, Some(30)).await;
 
     // Patch date 15 days ago — within the 30-day limit.
-    let patch_date = (Utc::now() - TimeDelta::days(15))
-        .format("%Y-%m-%d")
+    let patch_date = (OffsetDateTime::now_utc() - Duration::days(15))
+        .date()
         .to_string();
     let data = android_posture_data(&patch_date);
 
@@ -1446,7 +1446,7 @@ async fn pass_android_security_patch_within_max_age(_: PgPoolOptions, options: P
         .await
         .unwrap();
 
-    assert!(matches!(result, super::PostureResult::Pass));
+    assert!(matches!(result, super::PostureResult::Pass(_)));
 }
 
 #[sqlx::test]
@@ -1458,8 +1458,8 @@ async fn fail_android_security_patch_too_old(_: PgPoolOptions, options: PgConnec
     save_android_policy(&pool, location_id, Some(30)).await;
 
     // Patch date 90 days ago — exceeds the 30-day limit.
-    let patch_date = (Utc::now() - TimeDelta::days(90))
-        .format("%Y-%m-%d")
+    let patch_date = (OffsetDateTime::now_utc() - Duration::days(90))
+        .date()
         .to_string();
     let data = android_posture_data(&patch_date);
 
@@ -1493,4 +1493,71 @@ async fn fail_android_security_patch_unparseable(_: PgPoolOptions, options: PgCo
         super::PostureResult::Fail(ref reasons) if reasons.len() == 1
             && matches!(reasons[0], super::FailureReason::CheckUnavailable { .. })
     ));
+}
+
+#[sqlx::test]
+async fn test_posture_combines_identity_requirements_across_policies(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    set_enterprise_license();
+    let location_id = create_location(&pool).await;
+    let mut policy_ids = Vec::new();
+
+    // Each requirement appears in only one policy, so overwriting either way loses a flag.
+    for (name, desktop_attestation, desktop_verification) in
+        [("attestation", true, false), ("verification", false, true)]
+    {
+        let policy = DevicePosture {
+            id: NoId,
+            name: name.into(),
+            description: None,
+            min_desktop_client_version: None,
+            min_mobile_client_version: None,
+            allow_prerelease_client: true,
+            desktop_attestation,
+            desktop_verification,
+            mobile_attestation: false,
+            mobile_verification: false,
+        }
+        .save(&pool)
+        .await
+        .unwrap();
+        DevicePostureOsRule {
+            id: NoId,
+            posture_id: policy.id,
+            os_type: OsType::Linux,
+            min_os_version: None,
+            disk_encryption_required: None,
+            antivirus_required: None,
+            ad_domain_joined_required: None,
+            windows_security_update_max_age: None,
+            min_kernel_version: None,
+            device_integrity_required: None,
+            android_security_patch_level_max_age: None,
+        }
+        .save(&pool)
+        .await
+        .unwrap();
+        policy_ids.push(policy.id);
+    }
+    DevicePostureLocation::set_for_location(
+        &mut pool.acquire().await.unwrap(),
+        location_id,
+        &policy_ids,
+    )
+    .await
+    .unwrap();
+
+    let result = validate_posture(
+        &pool,
+        location_id,
+        TEST_DEVICE_PUBKEY,
+        Some(&linux_posture_data("22.04", true)),
+    )
+    .await
+    .unwrap();
+    assert!(matches!(result, super::PostureResult::Pass(requirements)
+        if requirements.attestation && requirements.verification));
 }

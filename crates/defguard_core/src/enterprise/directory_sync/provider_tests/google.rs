@@ -1,3 +1,4 @@
+use time::OffsetDateTime;
 use wiremock::{
     Mock, MockServer,
     matchers::{method, path, query_param, query_param_is_missing},
@@ -117,12 +118,12 @@ async fn test_token() {
 
     // expired token
     dirsync.access_token = Some("test_token".into());
-    dirsync.token_expiry = Some(Utc::now() - TimeDelta::seconds(10000));
+    dirsync.token_expiry = Some(OffsetDateTime::now_utc() - time::Duration::seconds(10000));
     assert!(dirsync.is_token_expired());
 
     // valid token
     dirsync.access_token = Some("test_token".into());
-    dirsync.token_expiry = Some(Utc::now() + TimeDelta::seconds(10000));
+    dirsync.token_expiry = Some(OffsetDateTime::now_utc() + time::Duration::seconds(10000));
     assert!(!dirsync.is_token_expired());
 }
 

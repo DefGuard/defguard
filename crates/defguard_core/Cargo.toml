@@ -19,12 +19,12 @@ defguard_web_ui.workspace = true
 model_derive.workspace = true
 
 # mail (moved in-crate from the former defguard_mail crate)
-css-inline = "0.23"
+css-inline = "0.26"
 image = { version = "0.25", default-features = false, features = ["png"] } # match with qrcode
 lettre.workspace = true
 mrml = "6.0"
 pulldown-cmark.workspace = true
-qrcode = { version = "0.14", default-features = false, features = ["image"] }
+qrcode = { version = "0.15", default-features = false, features = ["image"] }
 
 # external dependencies
 ammonia.workspace = true
@@ -48,6 +48,7 @@ jsonwebtoken.workspace = true
 ldap3.workspace = true
 md4.workspace = true
 openidconnect.workspace = true
+openssl = "0.10"
 parse_link_header.workspace = true
 pgp.workspace = true
 prost.workspace = true
@@ -66,6 +67,7 @@ serde_cbor.workspace = true
 serde_json.workspace = true
 serde_urlencoded.workspace = true
 sha-1.workspace = true
+sha2.workspace = true
 sha256.workspace = true
 sqlx.workspace = true
 ssh-key.workspace = true
@@ -76,11 +78,12 @@ tera.workspace = true
 thiserror.workspace = true
 # match axum-extra -> cookies
 time.workspace = true
+time-tz.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
 tokio-util.workspace = true
 tonic.workspace = true
-tonic-health.workspace = true
+tpm2-protocol = "1.2.4"
 totp-lite.workspace = true
 tower-http.workspace = true
 tower_governor.workspace = true
@@ -89,6 +92,12 @@ tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 trait-variant.workspace = true
 ua-parser.workspace = true
+# Shared TPM fixtures, enabled only by test-support.
+aes = { version = "0.9", optional = true }
+cfb-mode = { version = "0.9", optional = true }
+getrandom = { workspace = true, optional = true }
+hmac = { version = "0.13", optional = true }
+p256 = { version = "0.14", features = ["ecdh", "ecdsa", "pkcs8"], optional = true }
 # openapi
 utoipa = { workspace = true, optional = true }
 utoipa-swagger-ui = { workspace = true, optional = true }
@@ -97,9 +106,10 @@ webauthn-rs.workspace = true
 webauthn-rs-proto.workspace = true
 x25519-dalek.workspace = true
 x509-parser.workspace = true
+zeroize = "1"
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.31", features = ["fs"] }
+nix = { version = "0.32", features = ["fs"] }
 
 [features]
 default = ["openapi"]
@@ -109,14 +119,18 @@ default = ["openapi"]
 # `/api-docs`. Disabling it drops the `utoipa` dependencies and the routes above;
 # every other endpoint keeps working.
 openapi = ["dep:utoipa", "dep:utoipa-swagger-ui", "defguard_common/openapi"]
-# Lets other crates' tests trust a software authenticator's attestation CA.
-test-support = []
+# Shares software attestation fixtures and test CAs with other crates.
+test-support = ["dep:aes", "dep:cfb-mode", "dep:getrandom", "dep:hmac", "dep:p256"]
 
 [[example]]
 name = "openapi"
 required-features = ["openapi"]
 
 [dev-dependencies]
+aes = "0.9"
+cfb-mode = "0.9"
+hmac = "0.13"
+p256 = { version = "0.14", features = ["ecdh", "ecdsa", "pkcs8"] }
 # Enable the shared test-only helpers (mock SMTP server) for the test build.
 defguard_common = { workspace = true, features = ["test-support"] }
 claims.workspace = true
@@ -132,7 +146,6 @@ reqwest = { version = "0.12", features = [
     "stream",
 ], default-features = false }
 serde_qs = "1.0"
-sha2.workspace = true
 tower.workspace = true
 webauthn-authenticator-rs = { version = "0.5", features = ["softpasskey"] }
 wiremock = "0.6"

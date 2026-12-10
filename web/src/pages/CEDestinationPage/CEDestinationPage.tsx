@@ -234,7 +234,7 @@ export const CEDestinationPage = ({ destination, duplicate, tab }: Props) => {
                   <SizedBox height={ThemeSpacing.Lg} />
                   <form.AppField name="addresses">
                     {(field) => (
-                      <field.FormMultiSelect
+                      <field.FormChipInput
                         required
                         label={m.acl_form_addresses_label()}
                         helper={m.acl_helper_addresses()}

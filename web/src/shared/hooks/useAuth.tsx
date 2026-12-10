@@ -3,6 +3,7 @@ import { Subject } from 'rxjs';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { LoginMfaResponse, LoginResponse, User } from '../api/types';
+import { useTableSessionStore } from '../components/table/store/useTableSessionStore';
 
 type Store = Values & Methods;
 
@@ -35,9 +36,13 @@ const defaults: Values = {
 
 export const useAuth = create<Store>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       ...defaults,
       setUser: (user) => {
+        // table filters and searches belong to the signed in user
+        if (get().user?.username !== user?.username) {
+          useTableSessionStore.getState().clear();
+        }
         if (user) {
           set({
             isAdmin: user.is_admin,
@@ -49,7 +54,10 @@ export const useAuth = create<Store>()(
           set(defaults);
         }
       },
-      reset: () => set(defaults),
+      reset: () => {
+        useTableSessionStore.getState().clear();
+        set(defaults);
+      },
     }),
     {
       name: 'auth-store',

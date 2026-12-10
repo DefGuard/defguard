@@ -38,7 +38,7 @@ use defguard_proto::proxy::{
 };
 use defguard_version::server::DefguardVersionLayer;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
-use rsa::{RsaPrivateKey, pkcs8::EncodePrivateKey, traits::PublicKeyParts};
+use rsa::{PrivateKey, pkcs8::EncodePrivateKey, traits::PublicKeyParts};
 use sqlx::{PgPool, postgres::PgConnectOptions};
 use tokio::{
     net::{TcpListener, UnixListener},
@@ -552,6 +552,23 @@ impl HandlerTestContext {
             .expect("expected proxy in database")
     }
 
+    /// The handler runs each request in its own task and looks up the session before it
+    /// parks the waiter, so one yield does not guarantee the waiter exists.
+    pub(crate) async fn wait_for_remote_mfa_waiter(&self) {
+        timeout(RECEIVE_TIMEOUT, async {
+            while self
+                .remote_mfa_responses
+                .read()
+                .expect("failed to lock remote MFA waiters")
+                .is_empty()
+            {
+                yield_now().await;
+            }
+        })
+        .await
+        .expect("timed out waiting for the handler to park the remote MFA waiter");
+    }
+
     pub(crate) async fn finish(mut self) -> MockProxyHarness {
         self.remote_mfa_responses
             .write()
@@ -827,6 +844,14 @@ struct OidcProviderState {
     /// Base64Url(n) and Base64Url(e) of the RSA public key for the JWKS endpoint.
     jwks_n: String,
     jwks_e: String,
+    token_requests: Arc<Mutex<Vec<TokenRequest>>>,
+}
+
+#[derive(Clone)]
+pub(crate) struct TokenRequest {
+    pub(crate) form: HashMap<String, String>,
+    /// `client_secret` travels in the `Authorization` header.
+    pub(crate) has_authorization: bool,
 }
 
 /// A mock OpenID Connect provider that handles the three endpoints that
@@ -848,6 +873,7 @@ pub(crate) struct MockOidcProvider {
     pub(crate) client_id: String,
     /// OAuth2 / OIDC `client_secret`.
     pub(crate) client_secret: String,
+    pub(crate) token_requests: Arc<Mutex<Vec<TokenRequest>>>,
     server_task: JoinHandle<()>,
 }
 
@@ -855,8 +881,8 @@ impl MockOidcProvider {
     /// Spawn a new mock OIDC provider on a random loopback port.
     pub(crate) async fn start() -> Self {
         // generate RSA-2048 key pair
-        let mut rng = rand::thread_rng();
-        let private_key = RsaPrivateKey::new(&mut rng, 2048).expect("failed to generate RSA key");
+        let mut rng = getrandom::SysRng;
+        let private_key = PrivateKey::new(&mut rng, 2048).expect("failed to generate RSA key");
 
         // Export as PKCS#8 PEM for jsonwebtoken
         let pem = private_key
@@ -867,8 +893,8 @@ impl MockOidcProvider {
 
         // build JWKS n / e
         let pub_key = private_key.to_public_key();
-        let n_bytes = pub_key.n().to_bytes_be();
-        let e_bytes = pub_key.e().to_bytes_be();
+        let n_bytes = pub_key.n().to_be_bytes_trimmed_vartime();
+        let e_bytes = pub_key.e().to_be_bytes_trimmed_vartime();
         let jwks_n = URL_SAFE_NO_PAD.encode(&n_bytes);
         let jwks_e = URL_SAFE_NO_PAD.encode(&e_bytes);
 
@@ -881,12 +907,14 @@ impl MockOidcProvider {
         let client_id = "test-client".to_owned();
         let client_secret = "test-secret".to_owned();
 
+        let token_requests = Arc::new(Mutex::new(Vec::new()));
         let state = OidcProviderState {
             encoding_key: Arc::new(encoding_key),
             base_url: base_url.clone(),
             client_id: client_id.clone(),
             jwks_n,
             jwks_e,
+            token_requests: Arc::clone(&token_requests),
         };
 
         // build axum router
@@ -910,6 +938,7 @@ impl MockOidcProvider {
             base_url,
             client_id,
             client_secret,
+            token_requests,
             server_task,
         }
     }
@@ -954,8 +983,13 @@ async fn oidc_jwks(State(state): State<OidcProviderState>) -> Json<serde_json::V
 /// omitted. The nonce must not contain a colon.
 async fn oidc_token(
     State(state): State<OidcProviderState>,
+    headers: axum::http::HeaderMap,
     Form(params): Form<HashMap<String, String>>,
 ) -> Json<serde_json::Value> {
+    state.token_requests.lock().unwrap().push(TokenRequest {
+        form: params.clone(),
+        has_authorization: headers.contains_key(axum::http::header::AUTHORIZATION),
+    });
     let code = params.get("code").cloned().unwrap_or_default();
     // code format: "{sub}:{email}:{nonce}:{email_verified}"
     let mut parts = code.splitn(4, ':');

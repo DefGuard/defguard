@@ -1,22 +1,23 @@
 use std::str::FromStr;
 
-use chrono::{DateTime, TimeDelta, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use parse_link_header::parse_with_rel;
+use time::{Duration, OffsetDateTime};
 use tokio::time::sleep;
 
 use super::{
     DirectoryGroup, DirectorySync, DirectorySyncError, DirectoryUser, REQUEST_PAGINATION_SLOWDOWN,
     parse_response,
 };
-use crate::enterprise::directory_sync::make_get_request;
+use crate::enterprise::{
+    client_assertion::CLIENT_ASSERTION_TYPE, directory_sync::make_get_request,
+};
 
 // Okta suggests using the maximum limit of 200 for the number of results per page.
 // If this is an issue, we would need to add resource pagination.
 const ACCESS_TOKEN_URL: &str = "{BASE_URL}/oauth2/v1/token";
 const GROUPS_URL: &str = "{BASE_URL}/api/v1/groups";
 const GRANT_TYPE: &str = "client_credentials";
-const CLIENT_ASSERTION_TYPE: &str = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 const TOKEN_SCOPE: &str = "okta.users.read okta.groups.read";
 const ALL_USERS_URL: &str = "{BASE_URL}/api/v1/users";
 const GROUP_MEMBERS: &str = "{BASE_URL}/api/v1/groups/{GROUP_ID}/users";
@@ -49,8 +50,8 @@ struct Claims {
 impl Claims {
     #[must_use]
     fn new(client_id: &str, base_url: &str) -> Self {
-        let now = Utc::now();
-        let now_timestamp = now.timestamp();
+        let now = OffsetDateTime::now_utc();
+        let now_timestamp = now.unix_timestamp();
         let exp = now_timestamp + 3600;
         Self {
             iss: client_id.into(),
@@ -64,7 +65,7 @@ impl Claims {
 
 pub struct OktaDirectorySync {
     access_token: Option<String>,
-    token_expiry: Option<DateTime<Utc>>,
+    token_expiry: Option<OffsetDateTime>,
     jwk_private_key: String,
     client_id: String,
     base_url: String,
@@ -151,20 +152,22 @@ impl OktaDirectorySync {
     pub async fn refresh_access_token(&mut self) -> Result<(), DirectorySyncError> {
         debug!("Refreshing Okta directory sync access token");
         let token_response = self.query_access_token().await?;
-        let expires_in = TimeDelta::seconds(token_response.expires_in);
+        let expires_in = Duration::seconds(token_response.expires_in);
         debug!(
             "Access token refreshed, the new token expires in {} seconds",
             token_response.expires_in
         );
         self.access_token = Some(token_response.token);
-        self.token_expiry = Some(Utc::now() + expires_in);
+        self.token_expiry = Some(OffsetDateTime::now_utc() + expires_in);
         Ok(())
     }
 
     pub fn is_token_expired(&self) -> bool {
         debug!("Checking if Okta directory sync token is expired");
         // No token = expired token
-        let result = self.token_expiry.is_none_or(|expiry| expiry < Utc::now());
+        let result = self
+            .token_expiry
+            .is_none_or(|expiry| expiry < OffsetDateTime::now_utc());
         debug!("Token is expired: {}", result);
         result
     }
@@ -495,7 +498,7 @@ pub(crate) fn dirsync_with_mock_server(mock_server: &wiremock::MockServer) -> Ok
     let mut dirsync =
         OktaDirectorySync::new(TEST_JWK_PRIVATE_KEY, "test_client_id", &mock_server.uri());
     dirsync.access_token = Some("test_token".into());
-    dirsync.token_expiry = Some(Utc::now() + TimeDelta::seconds(3600));
+    dirsync.token_expiry = Some(OffsetDateTime::now_utc() + Duration::seconds(3600));
     dirsync
 }
 

@@ -61,6 +61,7 @@ import type {
   DeviceOverviewListParams,
   DevicePostureListFilters,
   DevicePostureVersionMetadata,
+  DeviceVerificationSession,
   Edge,
   EdgeInfo,
   EditAclAliasRequest,
@@ -133,6 +134,9 @@ import type {
   StartEnrollmentResponse,
   TestDirectorySyncResponse,
   TotpInitResponse,
+  TpmCaCertificate,
+  TpmCaCertificatePem,
+  TpmCaCertificatesRequestParams,
   UpdateInfo,
   UpdateMfaFlowRequest,
   UploadCARequest,
@@ -452,6 +456,14 @@ const api = {
     getDevices: () => client.get<Device[]>('/device'),
     getDevicesOverview: (params: DeviceOverviewListParams) =>
       fetchPage<DeviceOverview>('/device/overview', params),
+    startDeviceVerification: (deviceId: number) =>
+      client.post<DeviceVerificationSession>(`/device/${deviceId}/verification`),
+    getDeviceVerification: (deviceId: number, sessionId: number) =>
+      client.get<DeviceVerificationSession>(
+        `/device/${deviceId}/verification/${sessionId}`,
+      ),
+    cancelDeviceVerification: (deviceId: number) =>
+      client.delete(`/device/${deviceId}/verification`),
     bulkVerifyDevices: (devices: number[]) =>
       client.post('/device/bulk/verify', { devices }),
     bulkRevokeDeviceVerification: (devices: number[]) =>
@@ -479,6 +491,12 @@ const api = {
       client.post(`/device/user/${username}/ip`, data),
     validateUserDeviceIp: (username: string, data: ValidateIpAssignmentRequest) =>
       client.post(`/device/user/${username}/ip/validate`, data),
+  },
+  deviceAttestation: {
+    getCertificates: (params?: TpmCaCertificatesRequestParams) =>
+      fetchPage<TpmCaCertificate>('/device-attestation/certificates', params),
+    getCertificatePem: (sha256: string) =>
+      client.get<TpmCaCertificatePem>(`/device-attestation/certificates/${sha256}/pem`),
   },
   devicePosture: {
     addDevicePosture: (data: EditDevicePostureRequest) =>

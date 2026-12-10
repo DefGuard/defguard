@@ -1,6 +1,6 @@
 [package]
 name = "defguard_common"
-version = "2.2.0"
+version = "2.2.1"
 edition.workspace = true
 license-file.workspace = true
 homepage.workspace = true
@@ -15,7 +15,6 @@ defguard_certs.workspace = true
 argon2.workspace = true
 base32.workspace = true
 base64.workspace = true
-chrono.workspace = true
 clap.workspace = true
 ctap-hid-fido2.workspace = true
 ed25519-dalek.workspace = true
@@ -35,6 +34,8 @@ serde_json.workspace = true
 sqlx.workspace = true
 struct-patch.workspace = true
 thiserror.workspace = true
+time.workspace = true
+time-tz.workspace = true
 tokio.workspace = true
 totp-lite.workspace = true
 tracing.workspace = true
@@ -42,7 +43,7 @@ utoipa = { workspace = true, optional = true }
 uuid.workspace = true
 webauthn-rs.workspace = true
 x25519-dalek.workspace = true
-url = "2.5"
+url = "2.5.9"
 
 [features]
 default = ["openapi"]

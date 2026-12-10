@@ -71,10 +71,10 @@ const navigationConfig: NavGroupProps[] = [
         link: '/locations',
       },
       {
-        id: 'traffic',
-        icon: 'device-ip',
-        label: m.cmp_nav_item_traffic(),
-        link: '/traffic',
+        id: 'connections',
+        icon: 'traffic-monitoring',
+        label: m.cmp_nav_item_connections(),
+        link: '/connections',
         licenseTier: LicenseTier.Enterprise,
       },
     ],
@@ -277,13 +277,13 @@ export const Navigation = () => {
           <NavGroup key={group.id} {...group} licenseInfo={licenseInfo} />
         ))}
       </div>
-      <div className="bottom">
-        {hasTutorialSections && (
+      {hasTutorialSections && (
+        <div className="bottom">
           <div className="nav-group">
             <NavTutorialsButton />
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

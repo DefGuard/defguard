@@ -44,11 +44,30 @@
 }
 
 #chips-test {
-  & > div {
-    display: flex;
+  display: flex;
+  flex-flow: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  row-gap: var(--spacing-lg);
+
+  & > .row {
+    display: grid;
+    grid-template-columns: 140px 1fr;
+    grid-template-rows: 1fr;
     align-items: center;
-    justify-content: flex-start;
-    flex-flow: row wrap;
-    gap: var(--spacing-xl);
+    column-gap: var(--spacing-lg);
+
+    & > .label {
+      font: var(--t-body-xs-500);
+      color: var(--fg-muted);
+    }
+
+    & > .chips {
+      display: flex;
+      flex-flow: row wrap;
+      align-items: center;
+      justify-content: flex-start;
+      gap: var(--spacing-sm);
+    }
   }
 }

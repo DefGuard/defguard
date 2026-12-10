@@ -154,6 +154,12 @@ export const PlaygroundNew = () => {
             reset: 'Reset',
             cancel: 'Cancel',
             apply: 'Apply',
+            presets: {
+              last24Hours: 'Last 24 hours',
+              last7Days: 'Last 7 days',
+              last30Days: 'Last 30 days',
+              last3Months: 'Last 3 months',
+            },
           }}
           value={dateRange}
           onChange={setDateRange}

@@ -9,11 +9,11 @@ import { EdgesTable } from './EdgesTable';
 export const EdgesPage = () => {
   return (
     <Page title={m.edge_title()} id="edges-page">
-      <Suspense fallback={<TableSkeleton />}>
-        <TablePageLayout>
+      <TablePageLayout>
+        <Suspense fallback={<TableSkeleton />}>
           <EdgesTable />
-        </TablePageLayout>
-      </Suspense>
+        </Suspense>
+      </TablePageLayout>
     </Page>
   );
 };

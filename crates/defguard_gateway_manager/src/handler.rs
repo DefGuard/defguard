@@ -11,9 +11,9 @@ use std::{
     time::Duration,
 };
 
-use chrono::{DateTime, NaiveDateTime};
 use defguard_common::{
     VERSION,
+    datetime::to_primitive_utc,
     db::{
         Id, NoId,
         models::{Certificates, ConnectionEvent, Settings, WireguardNetwork, gateway::Gateway},
@@ -39,6 +39,7 @@ use hyper_rustls::HttpsConnectorBuilder;
 use reqwest::Url;
 use semver::Version;
 use sqlx::PgPool;
+use time::{OffsetDateTime, PrimitiveDateTime};
 use tokio::{
     sync::{
         mpsc::{self, UnboundedReceiver, UnboundedSender},
@@ -819,8 +820,12 @@ fn try_protos_into_stats_message(
     ))
 }
 
-fn proto_timestamp_to_naive(ts: prost_types::Timestamp) -> Option<NaiveDateTime> {
-    DateTime::from_timestamp(ts.seconds, u32::try_from(ts.nanos).ok()?).map(|dt| dt.naive_utc())
+fn proto_timestamp_to_naive(ts: prost_types::Timestamp) -> Option<PrimitiveDateTime> {
+    let datetime = OffsetDateTime::from_unix_timestamp(ts.seconds)
+        .ok()?
+        .replace_nanosecond(u32::try_from(ts.nanos).ok()?)
+        .ok()?;
+    Some(to_primitive_utc(datetime))
 }
 
 /// Parse IP address sent as raw bytes: 4 octets for IPv4, 16 octets for IPv6.

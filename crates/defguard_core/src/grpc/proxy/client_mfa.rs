@@ -5,13 +5,14 @@ use std::{
     time::Duration,
 };
 
-use chrono::Utc;
 use defguard_common::{
+    datetime::now_utc,
     db::{
         Id,
         models::{
             Device, User, WireguardNetwork,
-            device::{DeviceState, WireguardNetworkDevice},
+            device::{DeviceState, DeviceVerificationStatus, WireguardNetworkDevice},
+            device_identity::DeviceAttestationStatus,
             mfa_flow::{MfaFlow, MfaFlowStep},
             polling_token::PollingToken,
             vpn_client_mfa_session::{VpnClientMfaSession, VpnMfaFlowKind, hash_token},
@@ -35,7 +36,10 @@ use defguard_proto::{
         mfa_flow_remote_response, mfa_flow_start_response, mfa_flow_step_finish_request,
         mfa_step_result, mfa_step_started,
     },
-    enterprise::posture::{DevicePostureCheckRequest, DevicePostureData},
+    enterprise::{
+        attestation::{PossessionChallenge, PossessionChallengeSolution},
+        posture::{DevicePostureCheckRequest, DevicePostureData},
+    },
     proxy::{
         self, AwaitRemoteMfaFinishRequest, AwaitRemoteMfaFinishResponse,
         ClientMfaTokenValidationRequest, ClientMfaTokenValidationResponse, CoreResponse,
@@ -50,7 +54,12 @@ use tokio::{
 use tonic::{Code, Status};
 
 use crate::{
-    enterprise::posture::{PostureCheckError, PostureResult, validate_posture},
+    enterprise::{
+        device_identity::possession,
+        posture::{
+            FailureReason, IdentityRequirements, PostureCheckError, PostureResult, validate_posture,
+        },
+    },
     events::{BidiRequestContext, BidiStreamEvent, BidiStreamEventType, DesktopClientMfaEvent},
     grpc::{GatewayCommand, utils::parse_client_ip_agent},
     mfa_engine::{
@@ -106,6 +115,13 @@ struct ClientMfaStartContext {
     device: Device<Id>,
     user: User<Id>,
     ip: IpAddr,
+    proof_required: bool,
+}
+
+struct PostureRequestContext {
+    location: WireguardNetwork<Id>,
+    device: Device<Id>,
+    user: User<Id>,
 }
 
 #[allow(clippy::large_enum_variant)]
@@ -500,7 +516,12 @@ impl ClientMfaServer {
         request: ClientMfaStartRequest,
         info: Option<proxy::DeviceInfo>,
     ) -> Result<ClientMfaStartResponse, MfaStartRejection> {
-        debug!("Starting desktop client login: {request:?}");
+        debug!(
+            location_id = request.location_id,
+            requested_method = request.method,
+            has_posture_data = request.posture_data.is_some(),
+            "Starting legacy client MFA"
+        );
         let selected_client_method = parse_mfa_method(request.method)?;
         if selected_client_method == VpnClientMfaMethod::Fido2 {
             return Err(Status::from(InitiateError::UnsupportedMethod).into());
@@ -509,8 +530,9 @@ impl ClientMfaServer {
         let ClientMfaStartContext {
             location,
             device,
-            user,
+            mut user,
             ip,
+            proof_required,
         } = match self
             .prepare_client_mfa_start(
                 request.location_id,
@@ -526,6 +548,20 @@ impl ClientMfaServer {
             }
         };
 
+        debug!(
+            device_id = device.id,
+            user_id = user.id,
+            location_id = location.id,
+            method = ?selected_client_method,
+            "Resolved device and owner for legacy client MFA"
+        );
+
+        if proof_required {
+            return Err(MfaStartRejection::PostureFailed {
+                failed_checks: vec!["device identity proof requires multi-step MFA".into()],
+            });
+        }
+        self.refresh_user_mfa_state(&mut user).await?;
         let (flow_id, step_methods) = self.resolve_legacy_mfa_flow(&location, &user).await?;
         let start_outcome = self
             .engine
@@ -549,7 +585,13 @@ impl ClientMfaServer {
         request: MfaFlowStartRequest,
         info: Option<proxy::DeviceInfo>,
     ) -> Result<MfaFlowStartResponse, MfaStartRejection> {
-        debug!("Starting multi-step desktop client login: {request:?}");
+        debug!(
+            location_id = request.location_id,
+            method_count = request.selected_methods.len(),
+            has_posture_data = request.posture_data.is_some(),
+            has_possession_proof = request.possession_challenge_solution.is_some(),
+            "Starting multi-step client MFA"
+        );
         if request.selected_methods.is_empty() {
             return Err(Status::invalid_argument("MFA plan must not be empty").into());
         }
@@ -565,8 +607,9 @@ impl ClientMfaServer {
         let ClientMfaStartContext {
             location,
             device,
-            user,
+            mut user,
             ip,
+            proof_required,
         } = match self
             .prepare_client_mfa_start(
                 request.location_id,
@@ -581,6 +624,63 @@ impl ClientMfaServer {
                 return Err(MfaStartRejection::PostureFailed { failed_checks });
             }
         };
+
+        debug!(
+            device_id = device.id,
+            user_id = user.id,
+            location_id = location.id,
+            "Resolved device and owner for multi-step client MFA"
+        );
+
+        if proof_required {
+            let posture = request.posture_data.as_ref().ok_or_else(|| {
+                Status::invalid_argument("posture data is required for device identity proof")
+            })?;
+            let connection = possession::Connection::MfaStart {
+                selected_methods: &request.selected_methods,
+            };
+            let Some(solution) = request.possession_challenge_solution.as_ref() else {
+                // Starting MFA here could initiate the first factor and supersede an active attempt.
+                let challenge =
+                    possession::issue(&self.pool, &device, location.id, posture, connection)
+                        .await
+                        .map_err(MfaStartRejection::from_possession_status)?;
+                return Ok(MfaFlowStartResponse {
+                    outcome: Some(mfa_flow_start_response::Outcome::PossessionChallenge(
+                        challenge,
+                    )),
+                });
+            };
+
+            let mut transaction = self.pool.begin().await.map_err(|error| {
+                error!(device_id = device.id, user_id = user.id, location_id = location.id, %error, "Failed to begin MFA start proof transaction");
+                MfaStartRejection::LoggedFailure(Status::internal("could not verify MFA start proof"))
+            })?;
+            possession::verify_and_consume(
+                &mut transaction,
+                &device,
+                location.id,
+                posture,
+                connection,
+                solution,
+            )
+            .await
+            .map_err(MfaStartRejection::from_possession_status)?;
+            // Commit consumption before the engine can send a code or start an external factor.
+            // Those effects cannot be rolled back, so a failed start requires a fresh proof.
+            transaction.commit().await.map_err(|error| {
+                error!(device_id = device.id, user_id = user.id, location_id = location.id, %error, "Failed to commit MFA start proof consumption");
+                MfaStartRejection::LoggedFailure(Status::internal("could not verify MFA start proof"))
+            })?;
+            info!(
+                device_id = device.id,
+                user_id = user.id,
+                location_id = location.id,
+                "Verified MFA start proof"
+            );
+            self.emit_mfa_posture_passed(&location, &device, &user, ip, Some(posture));
+        }
+        self.refresh_user_mfa_state(&mut user).await?;
 
         let (flow, steps) = self
             .resolve_mfa_flow(
@@ -621,6 +721,12 @@ impl ClientMfaServer {
                 )?;
                 let first_step =
                     encode_step_started(first_method, step_attempt_id, challenge, credential_ids)?;
+                info!(
+                    device_id = device.id,
+                    user_id = user.id,
+                    location_id = location.id,
+                    "Started multi-step client MFA"
+                );
                 Ok(MfaFlowStartResponse {
                     outcome: Some(mfa_flow_start_response::Outcome::Accepted(
                         MfaFlowStartAccepted {
@@ -632,8 +738,11 @@ impl ClientMfaServer {
             }
             StartResult::Rejected(rejections) => {
                 info!(
-                    "MFA plan rejected for user {} at location {}: {rejections:?}",
-                    user.username, location.name
+                    device_id = device.id,
+                    user_id = user.id,
+                    location_id = location.id,
+                    ?rejections,
+                    "MFA plan rejected"
                 );
                 Ok(MfaFlowStartResponse {
                     outcome: Some(mfa_flow_start_response::Outcome::Rejected(
@@ -663,8 +772,10 @@ impl ClientMfaServer {
         )?;
 
         info!(
-            "Desktop client MFA login started for {} at location {}",
-            user.username, location.name
+            device_id = device.id,
+            user_id = user.id,
+            location_id = location.id,
+            "Started legacy client MFA"
         );
 
         Ok(ClientMfaStartResponse {
@@ -735,7 +846,7 @@ impl ClientMfaServer {
             return Err(Status::invalid_argument("device not found"));
         };
 
-        let Ok(Some(mut user)) = User::find_by_id(&self.pool, device.user_id).await else {
+        let Ok(Some(user)) = User::find_by_id(&self.pool, device.user_id).await else {
             error!("Failed to find user with ID {}", device.user_id);
             return Err(Status::invalid_argument("user not found"));
         };
@@ -764,6 +875,7 @@ impl ClientMfaServer {
             );
             Status::internal("unexpected error")
         })?;
+        let mut proof_required = false;
         if has_postures {
             let posture_result =
                 match validate_posture(&self.pool, location.id, pubkey, posture_data).await {
@@ -772,7 +884,7 @@ impl ClientMfaServer {
                         debug!(
                             "No active license - skipping posture check for location {location}"
                         );
-                        PostureResult::Pass
+                        PostureResult::Pass(Default::default())
                     }
                     Err(PostureCheckError::DbError(e)) => {
                         error!("DB error during posture validation: {e}");
@@ -780,59 +892,84 @@ impl ClientMfaServer {
                     }
                 };
 
-            let context =
-                BidiRequestContext::new(user.id, user.username.clone(), ip, device.name.clone());
-            match posture_result {
-                PostureResult::Fail(reasons) => {
-                    let failed_checks = reasons.iter().map(ToString::to_string).collect::<Vec<_>>();
-                    if let Err(err) = self.emit_event(BidiStreamEvent {
-                        context,
-                        event: BidiStreamEventType::DesktopClientMfa(Box::new(
-                            DesktopClientMfaEvent::PostureCheckFailed {
-                                device: device.clone(),
-                                location: location.clone(),
-                                device_posture_data: posture_data.cloned(),
-                                failed_checks: failed_checks.clone(),
-                            },
-                        )),
-                    }) {
-                        error!("Failed to emit DevicePostureCheckFailed event: {err}");
-                    }
-                    self.revoke_rejected_posture_sessions(&location, &user, &device, ip)
-                        .await?;
-                    return Ok(ClientMfaStartPreparation::PostureRejected { failed_checks });
+            let failures = match posture_result {
+                PostureResult::Fail(reasons) => reasons,
+                PostureResult::Pass(requirements) => {
+                    proof_required = requirements.attestation;
+                    posture_identity_failures(&device, &requirements)
                 }
-                PostureResult::Pass => {
-                    if let Err(err) = self.emit_event(BidiStreamEvent {
-                        context,
-                        event: BidiStreamEventType::DesktopClientMfa(Box::new(
-                            DesktopClientMfaEvent::PostureCheckPassed {
-                                device: device.clone(),
-                                location: location.clone(),
-                                device_posture_data: posture_data.cloned(),
-                            },
-                        )),
-                    }) {
-                        error!("Failed to emit DevicePostureCheckPassed event: {err}");
-                    }
+            };
+            // A definitive policy rejection revokes access. A pending proof has no outcome yet.
+            if !failures.is_empty() {
+                let context = BidiRequestContext::new(
+                    user.id,
+                    user.username.clone(),
+                    ip,
+                    device.name.clone(),
+                );
+                let failed_checks = failures.iter().map(ToString::to_string).collect::<Vec<_>>();
+                if let Err(err) = self.emit_event(BidiStreamEvent {
+                    context,
+                    event: BidiStreamEventType::DesktopClientMfa(Box::new(
+                        DesktopClientMfaEvent::PostureCheckFailed {
+                            device: device.clone(),
+                            location: location.clone(),
+                            device_posture_data: posture_data.cloned(),
+                            failed_checks: failed_checks.clone(),
+                        },
+                    )),
+                }) {
+                    warn!(device_id = device.id, location_id, error = %err, "Failed to emit DevicePostureCheckFailed event");
                 }
+                self.revoke_rejected_posture_sessions(&location, &user, &device, ip)
+                    .await?;
+                return Ok(ClientMfaStartPreparation::PostureRejected { failed_checks });
+            }
+            if !proof_required {
+                self.emit_mfa_posture_passed(&location, &device, &user, ip, posture_data);
             }
         }
-
-        user.verify_mfa_state(&self.pool).await.map_err(|err| {
-            error!(
-                "Failed to verify MFA state for user {}: {err}",
-                user.username
-            );
-            Status::internal("unexpected error")
-        })?;
 
         Ok(ClientMfaStartPreparation::Ready(ClientMfaStartContext {
             location,
             device,
             user,
             ip,
+            proof_required,
         }))
+    }
+
+    /// Records a successful posture evaluation only once any required proof has passed.
+    fn emit_mfa_posture_passed(
+        &self,
+        location: &WireguardNetwork<Id>,
+        device: &Device<Id>,
+        user: &User<Id>,
+        ip: IpAddr,
+        posture_data: Option<&DevicePostureData>,
+    ) {
+        let context =
+            BidiRequestContext::new(user.id, user.username.clone(), ip, device.name.clone());
+        if let Err(error) = self.emit_event(BidiStreamEvent {
+            context,
+            event: BidiStreamEventType::DesktopClientMfa(Box::new(
+                DesktopClientMfaEvent::PostureCheckPassed {
+                    device: device.clone(),
+                    location: location.clone(),
+                    device_posture_data: posture_data.cloned(),
+                },
+            )),
+        }) {
+            warn!(device_id = device.id, location_id = location.id, %error, "Failed to emit DevicePostureCheckPassed event");
+        }
+    }
+
+    /// Refreshes the user's factor state after the connection has passed the posture gate.
+    async fn refresh_user_mfa_state(&self, user: &mut User<Id>) -> Result<(), Status> {
+        user.verify_mfa_state(&self.pool).await.map_err(|err| {
+            error!(user_id = user.id, %err, "Failed to verify user MFA state");
+            Status::internal("unexpected error")
+        })
     }
 
     /// Resolve a flow that can be represented by the legacy single-step contract.
@@ -1426,10 +1563,10 @@ impl ClientMfaServer {
 
     /// Handles a `PostureCheck` request from the proxy bidi stream.
     ///
-    /// Validates the posture data, and on success creates a new `VpnClientSession`
-    /// with a generated preshared key. Returns a typed outcome so the caller can
-    /// map it to the appropriate `CoreResponse` payload without needing to know about
-    /// session internals.
+    /// When proof of possession is required, the first request returns a challenge without
+    /// creating a VPN session or returning a preshared key. The client must repeat the request
+    /// with the same posture data and the proof. Only an approved attempt creates the session
+    /// and returns the generated preshared key.
     ///
     /// A location with no postures assigned is approved with an *empty* preshared key and no
     /// session, since its peers are handed to the gateway without one.
@@ -1443,6 +1580,132 @@ impl ClientMfaServer {
             request.pubkey, request.location_id
         );
 
+        let caller = self.authenticate_posture_request(&request).await?;
+        let PostureRequestContext {
+            location,
+            device,
+            user,
+        } = &caller;
+
+        // If location has no postures assigned, approve the posture check returning empty string as PSK.
+        // This way the client can recover on it's own if the admin unassigns PCs from a location and the client
+        // didn't get the config yet. Matters especially for service locations where the client UI may not be
+        // running and therefore config is not being polled.
+        if !location.has_postures(&self.pool).await.map_err(|err| {
+            error!("Posture check: failed to fetch postures for location {location}: {err}");
+            Status::internal("unexpected error")
+        })? {
+            info!(
+                "Posture check: location {location} has no postures assigned, approving device {} \
+                with an empty preshared key without creating a session",
+                device.wireguard_pubkey
+            );
+            return Ok(PostureCheckOutcome::Approved {
+                preshared_key: String::new(),
+            });
+        }
+
+        let posture_result = match validate_posture(
+            &self.pool,
+            location.id,
+            &device.wireguard_pubkey,
+            request.device_posture_data.as_ref(),
+        )
+        .await
+        {
+            Ok(result) => result,
+            Err(PostureCheckError::NoActiveEnterpriseLicense) => {
+                debug!("No active license - skipping posture check for location {location}");
+                PostureResult::Pass(Default::default())
+            }
+            Err(PostureCheckError::DbError(e)) => {
+                error!("DB error during posture validation: {e}");
+                return Err(Status::internal("unexpected error"));
+            }
+        };
+
+        let (ip, _user_agent) = parse_client_ip_agent(&info).map_err(Status::internal)?;
+        let context =
+            BidiRequestContext::new(user.id, user.username.clone(), ip, device.name.clone());
+
+        let (proof_required, failures) = match posture_result {
+            PostureResult::Fail(reasons) => (false, reasons),
+            PostureResult::Pass(requirements) => {
+                let failures = posture_identity_failures(device, &requirements);
+                (requirements.attestation, failures)
+            }
+        };
+        if !failures.is_empty() {
+            let failed_checks = failures.iter().map(ToString::to_string).collect::<Vec<_>>();
+            if let Err(err) = self.emit_event(BidiStreamEvent {
+                context,
+                event: BidiStreamEventType::DesktopClientMfa(Box::new(
+                    DesktopClientMfaEvent::PostureCheckFailed {
+                        device: device.clone(),
+                        location: location.clone(),
+                        device_posture_data: request.device_posture_data.clone(),
+                        failed_checks: failed_checks.clone(),
+                    },
+                )),
+            }) {
+                warn!(device_id = device.id, location_id = location.id, error = %err, "Failed to emit DevicePostureCheckFailed event");
+            }
+
+            self.revoke_rejected_posture_sessions(location, user, device, ip)
+                .await?;
+
+            return Ok(PostureCheckOutcome::Rejected { failed_checks });
+        }
+
+        let proof = if proof_required {
+            let posture = request
+                .device_posture_data
+                .as_ref()
+                .ok_or_else(|| Status::invalid_argument("posture data is required"))?;
+            let Some(solution) = request.possession_challenge_solution.as_ref() else {
+                let challenge = possession::issue(
+                    &self.pool,
+                    device,
+                    location.id,
+                    posture,
+                    possession::Connection::PostureOnly,
+                )
+                .await?;
+                return Ok(PostureCheckOutcome::ChallengeRequired { challenge });
+            };
+            Some((posture, solution))
+        } else {
+            None
+        };
+
+        let preshared_key = self.authorize_posture_session(&caller, proof).await?;
+
+        if let Err(err) = self.emit_event(BidiStreamEvent {
+            context,
+            event: BidiStreamEventType::DesktopClientMfa(Box::new(
+                DesktopClientMfaEvent::PostureCheckPassed {
+                    device: device.clone(),
+                    location: location.clone(),
+                    device_posture_data: request.device_posture_data.clone(),
+                },
+            )),
+        }) {
+            warn!(device_id = device.id, location_id = location.id, error = %err, "Failed to emit DevicePostureCheckPassed event");
+        }
+
+        info!(
+            "Posture check passed for device {} (user {}) in location {}. Session created.",
+            device, user.username, location
+        );
+
+        Ok(PostureCheckOutcome::Approved { preshared_key })
+    }
+
+    /// Authenticates the device and checks whether it can request posture-only access.
+    async fn authenticate_posture_request(
+        &self,
+        request: &DevicePostureCheckRequest,
+    ) -> Result<PostureRequestContext, Status> {
         // Authenticate the caller before touching anything else.
         // Validated first so that an unauthenticated caller cannot use the error codes below to
         // probe which locations exist or which public keys are enrolled.
@@ -1526,84 +1789,24 @@ impl ClientMfaServer {
             })?;
         Self::validate_location_access(&self.pool, &location, &device, &user_info).await?;
 
-        // If location has no postures assigned, approve the posture check returning empty string as PSK.
-        // This way the client can recover on it's own if the admin unassigns PCs from a location and the client
-        // didn't get the config yet. Matters especially for service locations where the client UI may not be
-        // running and therefore config is not being polled.
-        if !location.has_postures(&self.pool).await.map_err(|err| {
-            error!("Posture check: failed to fetch postures for location {location}: {err}");
-            Status::internal("unexpected error")
-        })? {
-            info!(
-                "Posture check: location {location} has no postures assigned, approving device {} \
-                with an empty preshared key without creating a session",
-                device.wireguard_pubkey
-            );
-            return Ok(PostureCheckOutcome::Approved {
-                preshared_key: String::new(),
-            });
-        }
+        Ok(PostureRequestContext {
+            location,
+            device,
+            user,
+        })
+    }
 
-        let posture_result = match validate_posture(
-            &self.pool,
-            location.id,
-            &device.wireguard_pubkey,
-            request.device_posture_data.as_ref(),
-        )
-        .await
-        {
-            Ok(result) => result,
-            Err(PostureCheckError::NoActiveEnterpriseLicense) => {
-                debug!("No active license - skipping posture check for location {location}");
-                PostureResult::Pass
-            }
-            Err(PostureCheckError::DbError(e)) => {
-                error!("DB error during posture validation: {e}");
-                return Err(Status::internal("unexpected error"));
-            }
-        };
-
-        let (ip, _user_agent) = parse_client_ip_agent(&info).map_err(Status::internal)?;
-        let context =
-            BidiRequestContext::new(user.id, user.username.clone(), ip, device.name.clone());
-
-        // Posture check failed - return payload with reasons
-        if let PostureResult::Fail(reasons) = posture_result {
-            let failed_checks = reasons.iter().map(ToString::to_string).collect::<Vec<_>>();
-            if let Err(err) = self.emit_event(BidiStreamEvent {
-                context,
-                event: BidiStreamEventType::DesktopClientMfa(Box::new(
-                    DesktopClientMfaEvent::PostureCheckFailed {
-                        device: device.clone(),
-                        location: location.clone(),
-                        device_posture_data: request.device_posture_data.clone(),
-                        failed_checks: failed_checks.clone(),
-                    },
-                )),
-            }) {
-                error!("Failed to emit DevicePostureCheckFailed event: {err}");
-            }
-
-            self.revoke_rejected_posture_sessions(&location, &user, &device, ip)
-                .await?;
-
-            return Ok(PostureCheckOutcome::Rejected { failed_checks });
-        }
-
-        if let Err(err) = self.emit_event(BidiStreamEvent {
-            context,
-            event: BidiStreamEventType::DesktopClientMfa(Box::new(
-                DesktopClientMfaEvent::PostureCheckPassed {
-                    device: device.clone(),
-                    location: location.clone(),
-                    device_posture_data: request.device_posture_data.clone(),
-                },
-            )),
-        }) {
-            error!("Failed to emit DevicePostureCheckPassed event: {err}");
-        }
-
-        // Posture check succeeded - create a VPN session.
+    /// Commits the session and any proof consumption before notifying the gateway.
+    async fn authorize_posture_session(
+        &self,
+        caller: &PostureRequestContext,
+        proof: Option<(&DevicePostureData, &PossessionChallengeSolution)>,
+    ) -> Result<String, Status> {
+        let PostureRequestContext {
+            location,
+            device,
+            user,
+        } = caller;
         let key = WireguardKey::generate();
         let preshared_key = SecretStringWrapper::from(key.public());
 
@@ -1611,6 +1814,19 @@ impl ClientMfaServer {
             error!("Failed to begin transaction for posture session: {err}");
             Status::internal("unexpected error")
         })?;
+
+        // A failed proof or a failed session write must not consume the challenge.
+        if let Some((posture, solution)) = proof {
+            possession::verify_and_consume(
+                &mut transaction,
+                device,
+                location.id,
+                posture,
+                possession::Connection::PostureOnly,
+                solution,
+            )
+            .await?;
+        }
 
         let Ok(Some(network_device)) =
             WireguardNetworkDevice::find(&mut *transaction, device.id, location.id).await
@@ -1627,9 +1843,9 @@ impl ClientMfaServer {
         create_new_session(
             &self.channels,
             &mut transaction,
-            &location,
-            &user,
-            &device,
+            location,
+            user,
+            device,
             false,
             preshared_key.clone(),
         )
@@ -1647,14 +1863,7 @@ impl ClientMfaServer {
             Status::internal("unexpected error")
         })?;
 
-        info!(
-            "Posture check passed for device {} (user {}) in location {}. Session created.",
-            device, user.username, location
-        );
-
-        Ok(PostureCheckOutcome::Approved {
-            preshared_key: key.public(),
-        })
+        Ok(key.public())
     }
 
     /// Revokes sessions after a definitive posture rejection and publishes resulting events.
@@ -1722,7 +1931,7 @@ impl ClientMfaServer {
         for mut session in active_sessions {
             let is_connected = session.state == VpnClientSessionState::Connected;
             let is_mfa_session = session.is_mfa_session;
-            let disconnect_timestamp = Utc::now().naive_utc();
+            let disconnect_timestamp = now_utc();
             session.disconnected_at = Some(disconnect_timestamp);
             session.state = VpnClientSessionState::Disconnected;
             session.save(&mut *conn).await.map_err(|err| {
@@ -1754,18 +1963,55 @@ impl ClientMfaServer {
     }
 }
 
+/// Reports missing stored identity properties before the caller asks the device for a proof.
+fn posture_identity_failures(
+    device: &Device<Id>,
+    requirements: &IdentityRequirements,
+) -> Vec<FailureReason> {
+    let mut failures = Vec::new();
+    if requirements.attestation && device.attestation_status != DeviceAttestationStatus::Attested {
+        failures.push(FailureReason::DeviceNotAttested);
+    }
+    if requirements.verification && device.verification != DeviceVerificationStatus::Verified {
+        failures.push(FailureReason::DeviceNotVerified);
+    }
+    failures
+}
+
 /// Result of a [`ClientMfaServer::handle_posture_check`] call.
 pub enum PostureCheckOutcome {
     /// Posture evaluation passed; the contained key must be returned to the client.
-    Approved { preshared_key: String },
+    Approved {
+        preshared_key: String,
+    },
+    ChallengeRequired {
+        challenge: PossessionChallenge,
+    },
     /// Posture evaluation failed; the contained list describes which checks failed.
-    Rejected { failed_checks: Vec<String> },
+    Rejected {
+        failed_checks: Vec<String>,
+    },
 }
 
 #[derive(Debug)]
 pub enum MfaStartRejection {
-    PostureFailed { failed_checks: Vec<String> },
+    PostureFailed {
+        failed_checks: Vec<String>,
+    },
     Status(Status),
+    /// A failure already logged at its source. Forward the status without logging it again.
+    LoggedFailure(Status),
+}
+
+impl MfaStartRejection {
+    fn from_possession_status(status: Status) -> Self {
+        // The possession module logs its internal failures before returning a status.
+        if status.code() == Code::Internal {
+            Self::LoggedFailure(status)
+        } else {
+            Self::Status(status)
+        }
+    }
 }
 
 impl From<Status> for MfaStartRejection {

@@ -1,7 +1,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use chrono::NaiveDateTime;
 use defguard_common::{
+    datetime::UNIX_EPOCH,
     db::{
         Id, NoId,
         models::{Device, DeviceType, User, WireguardNetwork, device::WireguardNetworkDevice},
@@ -30,16 +30,16 @@ async fn setup_user_and_device(
     let user = user.save(pool).await.unwrap();
 
     let device = Device {
+        attestation_status: Default::default(),
+        attested_at: None,
         id: NoId,
         name: format!("device-{}", user.id),
         user_id: user.id,
         device_type: DeviceType::User,
         description: None,
         wireguard_pubkey: String::default(),
-        created: NaiveDateTime::default(),
+        created: UNIX_EPOCH,
         configured: true,
-        attestation_status: Default::default(),
-        attested_at: None,
         state: Default::default(),
         verification: Default::default(),
     };

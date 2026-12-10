@@ -10,10 +10,7 @@ import {
 } from '../../../shared/components/ContextualHelp';
 import { SettingsHeader } from '../../../shared/components/SettingsHeader/SettingsHeader';
 import { SettingsLayout } from '../../../shared/components/SettingsLayout/SettingsLayout';
-import { Button } from '../../../shared/defguard-ui/components/Button/Button';
 import type { ButtonProps } from '../../../shared/defguard-ui/components/Button/types';
-import { EmptyState } from '../../../shared/defguard-ui/components/EmptyState/EmptyState';
-import { TableTop } from '../../../shared/defguard-ui/components/table/TableTop/TableTop';
 import { isPresent } from '../../../shared/defguard-ui/utils/isPresent';
 import { openModal } from '../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../shared/hooks/modalControls/modalTypes';
@@ -33,8 +30,6 @@ export const SettingsActivityLogStreamingPage = () => {
     isFetching: licenseInfoFetching,
   } = useQuery(getLicenseInfoQueryOptions);
   const { data: streams } = useQuery(getActivityLogStreamsQueryOptions);
-
-  const isEmpty = !streams || streams.length === 0;
 
   const addButtonProps = useMemo(
     (): ButtonProps => ({
@@ -67,22 +62,11 @@ export const SettingsActivityLogStreamingPage = () => {
         title={m.settings_activity_log_streaming_title()}
         subtitle={m.settings_activity_log_streaming_description()}
       />
-      {isEmpty ? (
-        <EmptyState
-          id="empty-state-upstreams"
-          icon="log"
-          title={m.settings_activity_log_streaming_no_upstreams()}
-          subtitle={m.settings_activity_log_streaming_no_upstreams_subtitle()}
-          primaryAction={addButtonProps}
-        />
-      ) : (
-        <>
-          <TableTop text={m.settings_activity_log_streaming_table_title()}>
-            <Button {...addButtonProps} />
-          </TableTop>
-          <ActivityLogStreamTable data={streams} />
-        </>
-      )}
+      <ActivityLogStreamTable
+        data={streams ?? []}
+        loading={!isPresent(streams)}
+        primaryAction={addButtonProps}
+      />
       <AddLogStreamingModal />
       <EditLogStreamingModal />
     </SettingsLayout>

@@ -10,9 +10,9 @@ rust-version.workspace = true
 [dependencies]
 defguard_common.workspace = true
 
-chrono.workspace = true
 humantime.workspace = true
 sqlx.workspace = true
+time.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 

@@ -1394,7 +1394,7 @@ pub(crate) async fn add_device(
                 "configured": true
             }
         )),
-        (status = 400, description = "No networks are configured, or the public key belongs to a location.", body = ApiErrorResponse, example = json!({"msg": "device's pubkey must be different from server's pubkey"})),
+        (status = 400, description = "No networks are configured, the public key belongs to a location, or the device is attested and the public key changed. A public key change resets verification.", body = ApiErrorResponse, example = json!({"msg": "device's pubkey must be different from server's pubkey"})),
         (status = 401, description = "Session is missing or invalid.", body = ApiErrorResponse, example = json!({"msg": "Session is required"})),
         (status = 403, description = "Requires admin privileges or the request must target your own account.", body = ApiErrorResponse, example = json!({"msg": "requires privileged access"})),
         (status = 404, description = "Device not found.", body = ApiErrorResponse, example = json!({"msg": "device id <id> not found"})),
@@ -1424,8 +1424,7 @@ pub(crate) async fn modify_device(
         return Err(WebError::Forbidden("Manual device management is disabled"));
     }
 
-    let mut device = device_for_admin_or_self(&appstate.pool, &session, device_id).await?;
-    let before = device.clone();
+    let before = device_for_admin_or_self(&appstate.pool, &session, device_id).await?;
 
     if settings.only_client_activation
         && !session.is_admin
@@ -1462,12 +1461,15 @@ pub(crate) async fn modify_device(
         }
     }
 
-    // update device info
-    device.update_from(data);
-
-    // clone to use later
-
-    device.save(&appstate.pool).await?;
+    let Some(device) = Device::update_details(&appstate.pool, device_id, data).await? else {
+        warn!(
+            "User {} tried to change the WireGuard key of attested device {device_id}",
+            session.user.username
+        );
+        return Err(WebError::BadRequest(
+            "The WireGuard key of an attested device cannot be changed".into(),
+        ));
+    };
 
     // send update to gateway's
     let mut network_info = Vec::new();

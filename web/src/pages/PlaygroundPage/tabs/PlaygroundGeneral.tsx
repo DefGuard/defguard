@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { range } from 'radashi';
-import { useCallback, useMemo, useState } from 'react';
+import { Fragment, type PropsWithChildren, useCallback, useMemo, useState } from 'react';
 import Skeleton from 'react-loading-skeleton';
 import { delay } from 'rxjs';
 import z from 'zod';
@@ -34,10 +34,12 @@ import { CodeCard } from '../../../shared/defguard-ui/components/CodeCard/CodeCa
 import { Divider } from '../../../shared/defguard-ui/components/Divider/Divider';
 import { Helper } from '../../../shared/defguard-ui/components/Helper/Helper';
 import { Modal } from '../../../shared/defguard-ui/components/Modal/Modal';
+import { MultiSelect } from '../../../shared/defguard-ui/components/MultiSelect/MultiSelect';
 import { Radio } from '../../../shared/defguard-ui/components/Radio/Radio';
 import { RadioIndicator } from '../../../shared/defguard-ui/components/RadioIndicator/RadioIndicator';
 import { RenderMarkdown } from '../../../shared/defguard-ui/components/RenderMarkdown/RenderMarkdown';
 import { SectionSelect } from '../../../shared/defguard-ui/components/SectionSelect/SectionSelect';
+import type { SelectOption } from '../../../shared/defguard-ui/components/Select/types';
 import { SizedBox } from '../../../shared/defguard-ui/components/SizedBox/SizedBox';
 import { SuggestedIpInput } from '../../../shared/defguard-ui/components/SuggestedIPInput/SuggestedIPInput';
 import { Toggle } from '../../../shared/defguard-ui/components/Toggle/Toggle';
@@ -251,14 +253,9 @@ export const PlaygroundGeneralTab = () => {
         />
       </Card>
       <Divider spacing={ThemeSpacing.Sm} />
-      <Card id="chips-test">
-        <div>
-          <Chip text="SSH" onDismiss={() => {}} size="sm" />
-          <Chip text="General server settings" onDismiss={() => {}} size="lg" />
-          <Chip text={m.test_placeholder()} size="sm" />
-          <Chip text={m.test_placeholder()} size="lg" />
-        </div>
-      </Card>
+      <TestChips />
+      <Divider spacing={ThemeSpacing.Sm} />
+      <TestMultiSelect />
       <Divider spacing={ThemeSpacing.Sm} />
       <TestIpAssignmentSection />
       <Divider spacing={ThemeSpacing.Sm} />
@@ -616,6 +613,136 @@ const TestFileUpload = () => {
           </form.AppField>
         </form.AppForm>
       </form>
+    </Card>
+  );
+};
+
+const selectionChipOptions = ['Option A', 'Option B', 'Option C'];
+
+const chipSizes = ['sm', 'lg'] as const;
+const chipVariants = ['action', 'standard'] as const;
+
+const TestChips = () => {
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(['Option C']));
+
+  const toggle = (option: string) => {
+    setSelected((s) => {
+      const res = new Set(s);
+      if (res.has(option)) {
+        res.delete(option);
+      } else {
+        res.add(option);
+      }
+      return res;
+    });
+  };
+
+  return (
+    <Card id="chips-test">
+      {chipSizes.map((size) => (
+        <TestChipsRow key={size} label={`static ${size}`}>
+          <Chip text="SSH" size={size} />
+          <Chip text={m.test_placeholder()} size={size} />
+          <Chip text="General server settings" size={size} onDismiss={() => {}} />
+        </TestChipsRow>
+      ))}
+      {chipVariants.map((variant) => (
+        <Fragment key={variant}>
+          <TestChipsRow label={variant}>
+            {selectionChipOptions.map((option) => (
+              <Chip
+                key={option}
+                text={option}
+                size="lg"
+                variant={variant}
+                active={selected.has(option)}
+                onClick={() => toggle(option)}
+              />
+            ))}
+          </TestChipsRow>
+          <TestChipsRow label={`${variant} icon`}>
+            {selectionChipOptions.map((option) => (
+              <Chip
+                key={option}
+                text={option}
+                size="lg"
+                variant={variant}
+                icon="check-circle"
+                active={selected.has(option)}
+                onClick={() => toggle(option)}
+              />
+            ))}
+          </TestChipsRow>
+          <TestChipsRow label={`${variant} dismiss`}>
+            {selectionChipOptions.map((option) => (
+              <Chip
+                key={option}
+                text={option}
+                size="lg"
+                variant={variant}
+                active={selected.has(option)}
+                onClick={() => toggle(option)}
+                onDismiss={() => Snackbar.default(`Dismissed ${option}`)}
+              />
+            ))}
+          </TestChipsRow>
+        </Fragment>
+      ))}
+    </Card>
+  );
+};
+
+type Props = PropsWithChildren & {
+  label: string;
+};
+
+const TestChipsRow = ({ label, children }: Props) => {
+  return (
+    <div className="row">
+      <p className="label">{label}</p>
+      <div className="chips">{children}</div>
+    </div>
+  );
+};
+
+const multiSelectTestOptions: SelectOption<string>[] = [
+  'Warsaw',
+  'Berlin',
+  'Szczecin',
+  'Prague',
+  'Vienna',
+  'Krakow',
+  'Gdansk',
+  'Wroclaw',
+  'Poznan',
+  'Lodz',
+].map((city) => ({
+  key: city,
+  label: city,
+  value: city.toLowerCase(),
+}));
+
+const TestMultiSelect = () => {
+  const [value, setValue] = useState<string[]>(['warsaw', 'berlin', 'szczecin']);
+
+  return (
+    <Card>
+      <MultiSelect
+        label="Location"
+        placeholder="Select locations"
+        noResultsText="No results"
+        options={multiSelectTestOptions}
+        value={value}
+        onChange={setValue}
+      />
+      <SizedBox height={ThemeSpacing.Lg} />
+      <MultiSelect
+        label="Disabled"
+        options={multiSelectTestOptions}
+        value={['prague', 'vienna']}
+        onChange={() => {}}
+        disabled
+      />
     </Card>
   );
 };

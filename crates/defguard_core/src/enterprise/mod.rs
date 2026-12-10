@@ -1,6 +1,8 @@
 pub mod activity_log_stream;
 pub mod allowed_ips;
+pub(crate) mod client_assertion;
 pub mod db;
+pub mod device_identity;
 pub mod directory_sync;
 pub mod fido2;
 pub mod firewall;
@@ -12,6 +14,7 @@ pub mod limits;
 pub mod oauth2;
 pub mod posture;
 pub mod snat;
+pub mod tpm;
 mod utils;
 
 use defguard_common::db::models::vpn_client_session::VpnClientMfaMethod;
@@ -120,9 +123,9 @@ fn is_license_tier_active(tier: LicenseTier) -> bool {
 
 #[cfg(test)]
 mod test {
-    use chrono::{TimeDelta, Utc};
     use defguard_common::db::models::vpn_client_session::VpnClientMfaMethod;
     use strum::VariantArray;
+    use time::OffsetDateTime;
 
     use crate::{
         enterprise::{
@@ -147,7 +150,7 @@ mod test {
         License::new(
             "test".to_owned(),
             true,
-            Some(Utc::now() + TimeDelta::days(1)),
+            Some(OffsetDateTime::now_utc() + time::Duration::days(1)),
             Some(license_limits()),
             None,
             tier,
@@ -179,7 +182,7 @@ mod test {
         let license = License::new(
             "test".to_owned(),
             true,
-            Some(Utc::now() + TimeDelta::days(1)),
+            Some(OffsetDateTime::now_utc() + time::Duration::days(1)),
             Some(license_limits()),
             None,
             LicenseTier::Business,
@@ -197,7 +200,7 @@ mod test {
         let license = License::new(
             "test".to_owned(),
             true,
-            Some(Utc::now() + TimeDelta::days(1)),
+            Some(OffsetDateTime::now_utc() + time::Duration::days(1)),
             Some(license_limits()),
             None,
             LicenseTier::Enterprise,
@@ -221,7 +224,7 @@ mod test {
         let license = License::new(
             "test".to_owned(),
             true,
-            Some(Utc::now() + TimeDelta::days(1)),
+            Some(OffsetDateTime::now_utc() + time::Duration::days(1)),
             Some(license_limits()),
             None,
             LicenseTier::Business,
@@ -301,7 +304,7 @@ mod test {
         set_counts(Counts::new(1, 1, 5, 1));
 
         let mut license = make_license(LicenseTier::Business, vec![LicenseFeature::DevicePosture]);
-        license.valid_until = Some(Utc::now() - TimeDelta::days(365));
+        license.valid_until = Some(OffsetDateTime::now_utc() - time::Duration::days(365));
         set_cached_license(Some(license));
 
         assert!(!has_enterprise_access(Some(LicenseFeature::DevicePosture)));

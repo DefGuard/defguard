@@ -1,7 +1,10 @@
-use chrono::NaiveDateTime;
 use serde::Serialize;
+use time::PrimitiveDateTime;
 
-use crate::db::{Id, models::proxy::Proxy};
+use crate::db::{
+    Id,
+    models::{device_verification::DeviceVerification, proxy::Proxy},
+};
 
 // Used by the proxy manager to control proxies (start/shutdown).
 pub enum ProxyControlMessage {
@@ -20,6 +23,7 @@ pub enum ProxyControlMessage {
         display_download_step: bool,
         public_url: Option<String>,
     },
+    BroadcastDeviceVerificationResolved(DeviceVerification<Id>),
 }
 
 #[derive(Serialize)]
@@ -29,13 +33,17 @@ pub struct ProxyInfo {
     pub name: String,
     pub address: String,
     pub port: i32,
-    pub connected_at: Option<NaiveDateTime>,
-    pub disconnected_at: Option<NaiveDateTime>,
+    #[serde(default, with = "crate::datetime::serde_naive::option")]
+    pub connected_at: Option<PrimitiveDateTime>,
+    #[serde(default, with = "crate::datetime::serde_naive::option")]
+    pub disconnected_at: Option<PrimitiveDateTime>,
     pub version: Option<String>,
     pub enabled: bool,
     pub certificate_serial: Option<String>,
-    pub certificate_expiry: Option<NaiveDateTime>,
-    pub modified_at: NaiveDateTime,
+    #[serde(default, with = "crate::datetime::serde_naive::option")]
+    pub certificate_expiry: Option<PrimitiveDateTime>,
+    #[serde(with = "crate::datetime::serde_naive")]
+    pub modified_at: PrimitiveDateTime,
     pub modified_by: String,
 }
 

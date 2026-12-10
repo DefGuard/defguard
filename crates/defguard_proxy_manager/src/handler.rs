@@ -10,7 +10,6 @@ use std::{
 };
 
 use axum_extra::extract::cookie::Key;
-use chrono::NaiveDateTime;
 use defguard_common::{
     VERSION,
     db::{
@@ -27,7 +26,7 @@ use defguard_core::{
     enterprise::{
         db::models::{enterprise_settings::EnterpriseSettings, openid_provider::OpenIdProvider},
         directory_sync::sync_user_groups_if_configured,
-        grpc::polling::PollingServer,
+        grpc::{client_common::ClientCommonServer, polling::PollingServer},
         handlers::openid_login::{
             ClaimsUserResolution, MfaOidcState, SELECT_ACCOUNT_SUPPORTED_PROVIDERS, build_state,
             make_oidc_client, user_from_claims,
@@ -68,6 +67,7 @@ use openidconnect::{
 use reqwest::Url;
 use semver::Version;
 use sqlx::PgPool;
+use time::PrimitiveDateTime;
 use tokio::{
     select,
     sync::{
@@ -84,6 +84,7 @@ use tonic::transport::Endpoint;
 use tonic::{
     Code, Request, Streaming, service::interceptor::InterceptedService, transport::Channel,
 };
+use tracing::Instrument;
 
 #[cfg(test)]
 use crate::ProxyManagerTestSupport;
@@ -648,6 +649,32 @@ impl ProxyHandler {
         Self::send_error(tx, request_id, Code::Internal, "internal server error");
     }
 
+    fn log_mfa_start_error(request_id: u64, location_id: Id, flow: &str, status: &tonic::Status) {
+        let code = status.code();
+        match code {
+            Code::InvalidArgument
+            | Code::Unauthenticated
+            | Code::PermissionDenied
+            | Code::FailedPrecondition
+            | Code::ResourceExhausted => {
+                warn!(
+                    request_id,
+                    location_id,
+                    flow,
+                    ?code,
+                    "Client MFA start rejected"
+                );
+            }
+            _ => error!(
+                request_id,
+                location_id,
+                flow,
+                ?code,
+                "Client MFA start failed"
+            ),
+        }
+    }
+
     async fn handle_request(
         pool: PgPool,
         received: CoreRequest,
@@ -785,6 +812,28 @@ impl ProxyHandler {
                     }
                 }
             }
+            Some(core_request::Payload::AttestationStart(request)) => {
+                match boxed(services.enrollment.attestation_start(request)).await {
+                    Ok(response_payload) => {
+                        Some(core_response::Payload::AttestationStart(response_payload))
+                    }
+                    Err(err) => {
+                        error!("Start device attestation error {err}");
+                        Some(core_response::Payload::CoreError(err.into()))
+                    }
+                }
+            }
+            Some(core_request::Payload::AttestationFinish(request)) => {
+                match boxed(services.enrollment.attestation_finish(request)).await {
+                    Ok(response_payload) => {
+                        Some(core_response::Payload::AttestationFinish(response_payload))
+                    }
+                    Err(err) => {
+                        error!("Finish device attestation error {err}");
+                        Some(core_response::Payload::CoreError(err.into()))
+                    }
+                }
+            }
             // rpc ActivateUser (ActivateUserRequest) returns (google.protobuf.Empty)
             Some(core_request::Payload::ActivateUser(request)) => {
                 match boxed(
@@ -889,10 +938,17 @@ impl ProxyHandler {
             }
             // rpc ClientMfaStart (ClientMfaStartRequest) returns (ClientMfaStartResponse)
             Some(core_request::Payload::ClientMfaStart(request)) => {
+                let location_id = request.location_id;
                 match boxed(
                     services
                         .client_mfa
-                        .legacy_mfa_start(request, received.device_info),
+                        .legacy_mfa_start(request, received.device_info)
+                        .instrument(tracing::info_span!(
+                            "client_mfa_start",
+                            request_id = received.id,
+                            location_id,
+                            flow = "legacy"
+                        )),
                 )
                 .await
                 {
@@ -904,18 +960,28 @@ impl ProxyHandler {
                             failed_posture_checks: failed_checks,
                         }),
                     ),
+                    Err(MfaStartRejection::LoggedFailure(err)) => {
+                        Some(core_response::Payload::CoreError(err.into()))
+                    }
                     Err(MfaStartRejection::Status(err)) => {
-                        error!("client MFA start error {err}");
+                        Self::log_mfa_start_error(received.id, location_id, "legacy", &err);
                         Some(core_response::Payload::CoreError(err.into()))
                     }
                 }
             }
             // rpc MfaFlowStart (MfaFlowStartRequest) returns (MfaFlowStartResponse)
             Some(core_request::Payload::MfaFlowStart(request)) => {
+                let location_id = request.location_id;
                 match boxed(
                     services
                         .client_mfa
-                        .mfa_flow_start(request, received.device_info),
+                        .mfa_flow_start(request, received.device_info)
+                        .instrument(tracing::info_span!(
+                            "client_mfa_start",
+                            request_id = received.id,
+                            location_id,
+                            flow = "multi_step"
+                        )),
                 )
                 .await
                 {
@@ -925,8 +991,11 @@ impl ProxyHandler {
                             failed_posture_checks: failed_checks,
                         }),
                     ),
+                    Err(MfaStartRejection::LoggedFailure(err)) => {
+                        Some(core_response::Payload::CoreError(err.into()))
+                    }
                     Err(MfaStartRejection::Status(err)) => {
-                        error!("client MFA flow start error {err}");
+                        Self::log_mfa_start_error(received.id, location_id, "multi_step", &err);
                         Some(core_response::Payload::CoreError(err.into()))
                     }
                 }
@@ -1088,6 +1157,26 @@ impl ProxyHandler {
                     }
                 }
             }
+            Some(core_request::Payload::DeviceVerificationStart(request)) => {
+                match boxed(services.client_common.verification_start(request)).await {
+                    Ok(response_payload) => Some(core_response::Payload::DeviceVerificationStart(
+                        response_payload,
+                    )),
+                    Err(err) => {
+                        debug!("Device verification start error: {err:?}");
+                        Some(core_response::Payload::CoreError(err))
+                    }
+                }
+            }
+            Some(core_request::Payload::DeviceVerificationStatus(request)) => {
+                match boxed(services.client_common.verification_status(request)).await {
+                    Ok(status) => Some(core_response::Payload::DeviceVerificationStatus(status)),
+                    Err(err) => {
+                        debug!("Device verification status error: {err:?}");
+                        Some(core_response::Payload::CoreError(err))
+                    }
+                }
+            }
             Some(core_request::Payload::AuthInfo(request)) => {
                 boxed(Self::handle_auth_info(&pool, request)).await?
             }
@@ -1146,11 +1235,18 @@ impl ProxyHandler {
                 )
                 .await
                 {
-                    Ok(PostureCheckOutcome::Approved { preshared_key }) => {
-                        Some(core_response::Payload::DevicePostureCheck(
-                            DevicePostureCheckResponse { preshared_key },
-                        ))
-                    }
+                    Ok(PostureCheckOutcome::Approved { preshared_key }) => Some(
+                        core_response::Payload::DevicePostureCheck(DevicePostureCheckResponse {
+                            preshared_key,
+                            possession_challenge: None,
+                        }),
+                    ),
+                    Ok(PostureCheckOutcome::ChallengeRequired { challenge }) => Some(
+                        core_response::Payload::DevicePostureCheck(DevicePostureCheckResponse {
+                            preshared_key: String::new(),
+                            possession_challenge: Some(challenge),
+                        }),
+                    ),
                     Ok(PostureCheckOutcome::Rejected { failed_checks }) => Some(
                         core_response::Payload::DevicePostureRejected(DevicePostureRejection {
                             failed_posture_checks: failed_checks,
@@ -1617,6 +1713,7 @@ struct ProxyServices {
     password_reset: PasswordResetServer,
     client_mfa: ClientMfaServer,
     polling: PollingServer,
+    client_common: ClientCommonServer,
     mfa_config: MfaConfigServer,
     ldap: UnboundedSender<LdapSyncEventType>,
     dirsync: UnboundedSender<DirectorySyncEvent>,
@@ -1641,6 +1738,7 @@ impl ProxyServices {
             remote_mfa_responses,
         );
         let polling = PollingServer::new(pool.clone());
+        let client_common = ClientCommonServer::new(pool.clone());
         let mfa_config = MfaConfigServer::new(pool.clone(), tx.event_tx.clone());
 
         Self {
@@ -1648,6 +1746,7 @@ impl ProxyServices {
             password_reset,
             client_mfa,
             polling,
+            client_common,
             mfa_config,
             ldap: tx.ldap.clone(),
             dirsync: tx.dirsync.clone(),
@@ -1660,7 +1759,7 @@ impl ProxyServices {
 ///
 /// Returns `None` if the PEM is unparseable (e.g. empty or malformed), so the
 /// caller can still proceed without a stored expiry.
-fn parse_cert_expiry(cert_pem: &str) -> Option<NaiveDateTime> {
+fn parse_cert_expiry(cert_pem: &str) -> Option<PrimitiveDateTime> {
     use defguard_certs::{CertificateInfo, parse_pem_certificate};
 
     let der = parse_pem_certificate(cert_pem)

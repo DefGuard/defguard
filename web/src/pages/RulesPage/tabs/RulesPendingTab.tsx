@@ -6,7 +6,6 @@ import api from '../../../shared/api/api';
 import { AclStatus } from '../../../shared/api/types';
 import { TableSkeleton } from '../../../shared/components/skeleton/TableSkeleton/TableSkeleton';
 import type { ButtonProps } from '../../../shared/defguard-ui/components/Button/types';
-import { EmptyStateFlexible } from '../../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { isPresent } from '../../../shared/defguard-ui/utils/isPresent';
 import { getRulesQueryOptions } from '../../../shared/query';
 import { canUseBusinessFeature, licenseActionCheck } from '../../../shared/utils/license';
@@ -18,7 +17,6 @@ export const RulesPendingTab = () => {
     ...getRulesQueryOptions,
     select: (rules) => rules.filter((rule) => rule.state !== AclStatus.Applied),
   });
-  const isEmpty = rules.length === 0;
 
   const { mutate, isPending } = useMutation({
     mutationFn: api.acl.rule.applyRules,
@@ -35,7 +33,7 @@ export const RulesPendingTab = () => {
       iconLeft: 'deploy',
       variant: 'primary',
       loading: isPending,
-      disabled: loading,
+      disabled: loading || rules.length === 0,
       onClick: () => {
         if (license === undefined) return;
 
@@ -49,16 +47,8 @@ export const RulesPendingTab = () => {
 
   return (
     <>
-      {isEmpty && (
-        <EmptyStateFlexible
-          icon="rules"
-          title={m.acl_rules_empty_pending_title()}
-          subtitle={m.acl_rules_empty_pending_subtitle()}
-        />
-      )}
-      {!isEmpty && loading && <TableSkeleton />}
-      {!isEmpty &&
-        !loading &&
+      {loading && <TableSkeleton />}
+      {!loading &&
         isPresent(aliases) &&
         isPresent(destinations) &&
         isPresent(locations) &&
