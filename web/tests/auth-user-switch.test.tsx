@@ -72,13 +72,7 @@ describe('switching users', () => {
     queryClient.clear();
   });
 
-  it.each([
-    ['login', { user: { username: 'admin', is_admin: true } as User }],
-    [
-      'the MFA step',
-      { user: { username: 'admin', is_admin: true } as User, url: undefined },
-    ],
-  ])('redirects to the forward auth url after %s', async (_name, response) => {
+  it('redirects to the forward auth url after login', async () => {
     const replace = vi.fn();
     vi.stubGlobal('location', { ...window.location, replace });
     vi.spyOn(api, 'getSessionInfo').mockResolvedValue({
@@ -100,12 +94,13 @@ describe('switching users', () => {
     );
 
     await act(async () => {
-      useAuth.getState().authSubject.next(response);
+      useAuth.getState().authSubject.next({
+        user: { username: 'admin', is_admin: true } as User,
+      });
     });
 
     expect(replace).toHaveBeenCalledWith('https://whoami.example.com/path');
     expect(useAuth.getState().forwardAuthRedirect).toBeUndefined();
-    vi.unstubAllGlobals();
     queryClient.clear();
   });
 

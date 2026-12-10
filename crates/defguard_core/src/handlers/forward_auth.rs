@@ -169,7 +169,7 @@ fn login_redirect(headers: ForwardAuthHeaders) -> Result<ForwardAuthResponse, We
                                     .append_pair("r", referral_url.as_str());
                             }
                         } else {
-                            warn!(
+                            debug!(
                                 "Forwarded host {hostname} is outside the cookie domain, omitting referral URL"
                             );
                         }
@@ -183,7 +183,10 @@ fn login_redirect(headers: ForwardAuthHeaders) -> Result<ForwardAuthResponse, We
             }
         }
     }
-    debug!("Redirecting to login page at {location}");
+    debug!(
+        referral_attached = location.query().is_some(),
+        "Redirecting to login page"
+    );
     Ok(ForwardAuthResponse::Redirect(location.to_string()))
 }
 
