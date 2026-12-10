@@ -7,6 +7,7 @@ import { ActiveWizard, type User, UserMfaMethod } from '../shared/api/types';
 import { isPresent } from '../shared/defguard-ui/utils/isPresent';
 import { useAuth } from '../shared/hooks/useAuth';
 import { getLicenseInfoQueryOptions, getSessionInfoQueryOptions } from '../shared/query';
+import { isRedirectUrlAllowedByCookieDomain } from '../shared/utils/sanitizeRedirectUrl';
 
 const basicSchema = z.object({
   url: z.string().nullable().optional(),
@@ -98,8 +99,15 @@ function RouteComponent() {
         const forwardAuthRedirect = useAuth.getState().forwardAuthRedirect;
         if (isPresent(forwardAuthRedirect)) {
           useAuth.setState({ forwardAuthRedirect: undefined });
-          window.location.replace(forwardAuthRedirect);
-          return;
+          if (
+            isRedirectUrlAllowedByCookieDomain(
+              forwardAuthRedirect,
+              sessionInfo.cookie_domain,
+            )
+          ) {
+            window.location.replace(forwardAuthRedirect);
+            return;
+          }
         }
         if (isPresent(basicResponse.url)) {
           window.location.replace(basicResponse.url);

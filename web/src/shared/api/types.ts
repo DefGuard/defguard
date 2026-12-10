@@ -58,6 +58,7 @@ export interface SessionInfo {
   // if it's not null then wizard is in progress / complete = false
   active_wizard: ActiveWizardValue | null;
   username: string | null;
+  cookie_domain: string | null;
 }
 
 export interface GatewayTokenResponse {
