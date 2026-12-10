@@ -89,6 +89,7 @@ use self::{
     enterprise::monitor::{Direction, Status as ConnStatus},
     proxy::{CoreError, CoreErrorCode},
 };
+use crate::gateway::Configuration;
 use defguard_common::{
     db::{
         Id,
@@ -102,8 +103,6 @@ use defguard_common::{
 };
 use serde::Serialize;
 use tonic::{Code, Status};
-
-use crate::gateway::Configuration;
 
 // Client MFA methods
 impl fmt::Display for MfaMethod {
