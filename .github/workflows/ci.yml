@@ -53,8 +53,8 @@ jobs:
 
       - name: Export workspace-relative cache paths
         run: |
-          echo "CARGO_HOME=$GITHUB_WORKSPACE/.cargo"    >> $GITHUB_ENV
-          echo "$GITHUB_WORKSPACE/.cargo/bin"           >> $GITHUB_PATH
+          echo "CARGO_HOME=$GITHUB_WORKSPACE/.cargo"    >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/.cargo/bin"           >> "$GITHUB_PATH"
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -138,8 +138,8 @@ jobs:
 
       - name: Export workspace-relative cache paths
         run: |
-          echo "CARGO_HOME=$GITHUB_WORKSPACE/.cargo"    >> $GITHUB_ENV
-          echo "$GITHUB_WORKSPACE/.cargo/bin"           >> $GITHUB_PATH
+          echo "CARGO_HOME=$GITHUB_WORKSPACE/.cargo"    >> "$GITHUB_ENV"
+          echo "$GITHUB_WORKSPACE/.cargo/bin"           >> "$GITHUB_PATH"
 
       - name: Cache cargo registry
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -306,7 +306,8 @@ jobs:
 
   cleanup:
     needs: [test, test-ldap]
-    if: needs.test.result == 'success'
+    # Fork PRs get a read-only token; the artifact expires after one day.
+    if: needs.test.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     permissions:
       actions: write
