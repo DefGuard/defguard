@@ -3179,6 +3179,112 @@ async fn test_sync_ldap_to_defguard_does_not_exceed_user_license_limit(
     )));
 }
 
+/// Two directory accounts sharing one email (e.g. a personal and an admin account) must not
+/// abort the whole sync: one of them is skipped and the rest of the run is applied.
+#[sqlx::test]
+async fn test_sync_skips_new_ldap_user_with_duplicate_email(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let (wg_tx, _wg_rx) = wg_test_channel();
+    let (ldap_tx, mut ldap_rx) = ldap_test_channel();
+    let _ = initialize_current_settings(&pool).await;
+    set_test_license_business();
+
+    let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
+    let config = ldap_conn.config.clone();
+    let path = "ou=users,dc=example,dc=com";
+
+    let alice = make_test_user("alice", Some("alice".to_owned()), Some(path.to_owned()));
+    let mut alice_admin = make_test_user(
+        "alice_admin",
+        Some("alice_admin".to_owned()),
+        Some(path.to_owned()),
+    );
+    alice_admin.email = alice.email.clone();
+    let bob = make_test_user("bob", Some("bob".to_owned()), Some(path.to_owned()));
+    for user in [&alice, &alice_admin, &bob] {
+        ldap_conn.test_client_mut().add_test_user(user, &config);
+    }
+
+    ldap_conn
+        .sync(&pool, false, &wg_tx, &ldap_tx)
+        .await
+        .unwrap();
+
+    let imported = User::all(&pool).await.unwrap();
+    let with_shared_email = imported
+        .iter()
+        .filter(|user| user.email == alice.email)
+        .count();
+    assert_eq!(with_shared_email, 1);
+    assert!(
+        User::find_by_username(&pool, "bob")
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    let events = drain_ldap_sync_events(&mut ldap_rx);
+    assert!(events.iter().any(|event| matches!(
+        event,
+        LdapSyncEventType::UserCreated { user } if user.username == "bob"
+    )));
+}
+
+/// An email change in LDAP to an address another Defguard user already has must skip that user
+/// instead of failing the whole sync.
+#[sqlx::test]
+async fn test_sync_skips_ldap_email_change_to_taken_email(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let (wg_tx, _wg_rx) = wg_test_channel();
+    let (ldap_tx, _ldap_rx) = ldap_test_channel();
+    let _ = initialize_current_settings(&pool).await;
+    set_test_license_business();
+
+    let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
+    let config = ldap_conn.config.clone();
+    let path = "ou=users,dc=example,dc=com";
+
+    let mut carol = make_test_user("carol", Some("carol".to_owned()), Some(path.to_owned()));
+    carol.from_ldap = true;
+    let mut dave = make_test_user("dave", Some("dave".to_owned()), Some(path.to_owned()));
+    dave.from_ldap = true;
+    let carol = carol.save(&pool).await.unwrap();
+    let dave = dave.save(&pool).await.unwrap();
+
+    let mut ldap_carol = carol.clone().as_noid();
+    ldap_carol.email = dave.email.clone();
+    let erin = make_test_user("erin", Some("erin".to_owned()), Some(path.to_owned()));
+    ldap_conn
+        .test_client_mut()
+        .add_test_user(&ldap_carol, &config);
+    ldap_conn
+        .test_client_mut()
+        .add_test_user(&dave.clone().as_noid(), &config);
+    ldap_conn.test_client_mut().add_test_user(&erin, &config);
+
+    ldap_conn
+        .sync(&pool, false, &wg_tx, &ldap_tx)
+        .await
+        .unwrap();
+
+    let carol_after = User::find_by_id(&pool, carol.id).await.unwrap().unwrap();
+    assert_eq!(carol_after.email, carol.email);
+    let dave_after = User::find_by_id(&pool, dave.id).await.unwrap().unwrap();
+    assert_eq!(dave_after.email, dave.email);
+    assert!(
+        User::find_by_username(&pool, "erin")
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
 #[sqlx::test]
 async fn test_ldap_login_does_not_create_user_when_user_license_limit_is_reached(
     _: PgPoolOptions,
