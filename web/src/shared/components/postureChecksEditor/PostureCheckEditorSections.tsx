@@ -197,34 +197,22 @@ export const PostureCheckOperatingSystemsSection = ({
           },
           {
             key: 30,
-            label:
-              m.posture_checks_wizard_operating_systems_windows_security_updates_within_days(
-                { days: 30 },
-              ),
+            label: m.posture_checks_security_updates_within_days({ days: 30 }),
             value: 30,
           },
           {
             key: 60,
-            label:
-              m.posture_checks_wizard_operating_systems_windows_security_updates_within_days(
-                { days: 60 },
-              ),
+            label: m.posture_checks_security_updates_within_days({ days: 60 }),
             value: 60,
           },
           {
             key: 90,
-            label:
-              m.posture_checks_wizard_operating_systems_windows_security_updates_within_days(
-                { days: 90 },
-              ),
+            label: m.posture_checks_security_updates_within_days({ days: 90 }),
             value: 90,
           },
           {
             key: 180,
-            label:
-              m.posture_checks_wizard_operating_systems_windows_security_updates_within_days(
-                { days: 180 },
-              ),
+            label: m.posture_checks_security_updates_within_days({ days: 180 }),
             value: 180,
           },
         ];

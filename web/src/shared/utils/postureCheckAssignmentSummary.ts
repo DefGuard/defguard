@@ -39,9 +39,9 @@ export const getPostureCheckAssignmentSummarySections = (
           rule.windows_security_update_max_age !== null
             ? {
                 text: String(
-                  m.posture_checks_wizard_operating_systems_windows_security_updates_within_days(
-                    { days: rule.windows_security_update_max_age },
-                  ),
+                  m.posture_checks_security_updates_within_days({
+                    days: rule.windows_security_update_max_age,
+                  }),
                 ),
               }
             : null,
@@ -140,9 +140,9 @@ export const getPostureCheckAssignmentSummarySections = (
           rule.android_security_patch_level_max_age !== null
             ? {
                 text: String(
-                  m.posture_checks_wizard_operating_systems_windows_security_updates_within_days(
-                    { days: rule.android_security_patch_level_max_age },
-                  ),
+                  m.posture_checks_security_updates_within_days({
+                    days: rule.android_security_patch_level_max_age,
+                  }),
                 ),
               }
             : null,

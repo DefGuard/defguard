@@ -14,7 +14,7 @@
   "posture_checks_wizard_operating_systems_windows_security_updates_section_title": "Windows security updates",
   "posture_checks_wizard_operating_systems_windows_security_updates_section_description": "Evaluates security update compliance for the selected period (excluding general OS updates).",
   "posture_checks_wizard_operating_systems_windows_security_updates_no_requirement": "No requirement",
-  "posture_checks_wizard_operating_systems_windows_security_updates_within_days": "Within {days} days",
+  "posture_checks_security_updates_within_days": "Within {days} days",
   "posture_checks_wizard_operating_systems_android_security_patch_title": "Android security patch level",
   "posture_checks_wizard_operating_systems_android_security_patch_description": "Evaluates Android security patch level compliance for the selected period.",
   "posture_checks_wizard_operating_systems_security_conditions": "Security conditions",
