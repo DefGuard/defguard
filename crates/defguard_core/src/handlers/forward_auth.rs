@@ -163,7 +163,11 @@ fn login_redirect(headers: ForwardAuthHeaders) -> Result<ForwardAuthResponse, We
                             .as_deref()
                             .is_some_and(|domain| is_host_allowed(hostname, domain))
                         {
-                            if referral_url.origin() != server_url.origin() {
+                            let is_defguard_auth_route = referral_url.origin()
+                                == server_url.origin()
+                                && (referral_url.path() == "/auth"
+                                    || referral_url.path().starts_with("/auth/"));
+                            if !is_defguard_auth_route {
                                 location
                                     .query_pairs_mut()
                                     .append_pair("r", referral_url.as_str());

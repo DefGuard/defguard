@@ -1,6 +1,9 @@
 use std::time::SystemTime;
 
-use defguard_common::db::models::user::{TOTP_CODE_DIGITS, TOTP_CODE_VALIDITY_PERIOD};
+use defguard_common::db::models::{
+    Settings,
+    user::{TOTP_CODE_DIGITS, TOTP_CODE_VALIDITY_PERIOD},
+};
 use defguard_core::handlers::{Auth, AuthCode, AuthTotp};
 use reqwest::{StatusCode, Url, header::HeaderName};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -123,6 +126,82 @@ async fn test_forward_auth_validates_proto_and_uri(_: PgPoolOptions, options: Pg
         .header(X_FORWARDED_HOST, "app.localhost")
         .header(HeaderName::from_static("x-forwarded-proto"), "javascript")
         .header(X_FORWARDED_URI, "/test")
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+    let location = Url::parse(
+        response
+            .headers()
+            .get("location")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(!location.query_pairs().any(|(key, _)| key == "r"));
+}
+
+#[sqlx::test]
+async fn test_forward_auth_keeps_same_origin_app_referral(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let (client, _pool) = make_client_with_db(pool).await;
+    let server_url = Settings::url().unwrap();
+    let forwarded_host = format!(
+        "{}:{}",
+        server_url.host_str().unwrap(),
+        server_url.port().unwrap()
+    );
+    let response = client
+        .get("/api/v1/forward_auth")
+        .header(X_FORWARDED_HOST, &forwarded_host)
+        .header(
+            HeaderName::from_static("x-forwarded-proto"),
+            server_url.scheme(),
+        )
+        .header(X_FORWARDED_URI, "/reports/?a=1&b=2")
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+    let location = Url::parse(
+        response
+            .headers()
+            .get("location")
+            .unwrap()
+            .to_str()
+            .unwrap(),
+    )
+    .unwrap();
+    let referral = location
+        .query_pairs()
+        .find_map(|(key, value)| (key == "r").then(|| value.into_owned()));
+    let expected_referral = server_url.join("/reports/?a=1&b=2").unwrap();
+    assert_eq!(referral.as_deref(), Some(expected_referral.as_str()));
+}
+
+#[sqlx::test]
+async fn test_forward_auth_skips_same_origin_auth_referral(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let (client, _pool) = make_client_with_db(pool).await;
+    let server_url = Settings::url().unwrap();
+    let forwarded_host = format!(
+        "{}:{}",
+        server_url.host_str().unwrap(),
+        server_url.port().unwrap()
+    );
+    let response = client
+        .get("/api/v1/forward_auth")
+        .header(X_FORWARDED_HOST, &forwarded_host)
+        .header(
+            HeaderName::from_static("x-forwarded-proto"),
+            server_url.scheme(),
+        )
+        .header(X_FORWARDED_URI, "/auth/login")
         .send()
         .await;
     assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
