@@ -32,7 +32,7 @@ export const getWindowsSection = (
   if (rule.windows_security_update_max_age !== null) {
     rows.push({
       label: 'Update',
-      value: `Minimum ${rule.windows_security_update_max_age} month update`,
+      value: `Within ${rule.windows_security_update_max_age} days`,
     });
   }
   if (otherItems.length > 0) {
