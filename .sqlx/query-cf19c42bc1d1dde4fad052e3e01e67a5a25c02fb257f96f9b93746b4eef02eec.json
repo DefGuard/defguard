@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, \"name\",\"address\" \"address: _\",\"port\",\"pubkey\",\"prvkey\",\"endpoint\",\"dns\",\"mtu\",\"fwmark\",\"client_mtu\",\"allowed_ips\" \"allowed_ips: _\",\"allow_all_groups\",\"connected_at\",\"acl_enabled\",\"acl_default_allow\",\"allowed_ips_from_acl\",\"keepalive_interval\",\"peer_disconnect_threshold\",\"mfa_enabled\",\"service_location_mode\" \"service_location_mode: _\" FROM \"wireguard_network\" LIMIT $1 OFFSET $2",
+  "query": "SELECT id, \"name\",\"address\" \"address: _\",\"port\",\"pubkey\",\"prvkey\",\"endpoint\",\"dns\",\"mtu\",\"fwmark\",\"client_mtu\",\"allowed_ips\" \"allowed_ips: _\",\"allow_all_groups\",\"connected_at\",\"acl_enabled\",\"acl_default_allow\",\"allowed_ips_from_acl\",\"keepalive_interval\",\"peer_disconnect_threshold\",\"mfa_enabled\",\"service_location_mode\" \"service_location_mode: _\",\"connection_monitoring\" FROM \"wireguard_network\"",
   "describe": {
     "columns": [
       {
@@ -244,13 +244,21 @@
             "name": "service_location_mode"
           }
         }
+      },
+      {
+        "ordinal": 21,
+        "name": "connection_monitoring",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "wireguard_network",
+            "name": "connection_monitoring"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": [
-        "Int8",
-        "Int8"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -273,8 +281,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "4234ff38a984378b5b9dc086f33e06d338c8229a0ab2213d8644c99b3e63bd2a"
+  "hash": "cf19c42bc1d1dde4fad052e3e01e67a5a25c02fb257f96f9b93746b4eef02eec"
 }

@@ -868,6 +868,8 @@ export interface NetworkLocation {
   has_devices: boolean;
   posture_checks?: number[];
   group_client_mtus: GroupClientMtu[];
+  /** Store connection events reported by this location's Gateways. */
+  connection_monitoring: boolean;
 }
 
 // Client MTU for members of the listed groups.

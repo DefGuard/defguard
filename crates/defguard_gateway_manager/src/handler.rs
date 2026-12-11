@@ -630,6 +630,30 @@ impl GatewayHandler {
                                 continue;
                             }
 
+                            // Read per batch so a toggle change applies without a reconnect.
+                            match WireguardNetwork::find_by_id(&self.pool, self.gateway.location_id)
+                                .await
+                            {
+                                Ok(Some(location)) if location.connection_monitoring => {}
+                                Ok(_) => {
+                                    debug!(
+                                        "Dropping {} connection events from {}: connection \
+                                        monitoring is disabled for its location",
+                                        batch.events.len(),
+                                        self.gateway
+                                    );
+                                    continue;
+                                }
+                                Err(err) => {
+                                    error!(
+                                        "Failed to load location of {} to check connection \
+                                        monitoring: {err}",
+                                        self.gateway
+                                    );
+                                    continue;
+                                }
+                            }
+
                             // Skip malformed events, store the rest.
                             let events: Vec<_> = batch
                                 .events

@@ -134,6 +134,7 @@ async fn test_network(_: PgPoolOptions, options: PgConnectOptions) {
         posture_checks: Vec::new(),
         mfa_flows: Vec::new(),
         group_client_mtus: None,
+        connection_monitoring: false,
     };
     let response = client
         .put(format!("/api/v1/network/{}", network.id))
@@ -1269,6 +1270,7 @@ async fn test_peer_disconnect_threshold_validation_create(
         posture_checks: Vec::new(),
         mfa_flows: Vec::new(),
         group_client_mtus: None,
+        connection_monitoring: false,
     };
 
     let response = client
@@ -1334,6 +1336,7 @@ async fn test_peer_disconnect_threshold_validation_modify(
         posture_checks: Vec::new(),
         mfa_flows: Vec::new(),
         group_client_mtus: None,
+        connection_monitoring: false,
     };
 
     let response = client

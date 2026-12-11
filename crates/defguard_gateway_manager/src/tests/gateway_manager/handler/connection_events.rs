@@ -3,6 +3,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 #[sqlx::test]
 async fn test_stores_connection_event_after_config(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
+    context.set_connection_monitoring(true).await;
     // Source of the outbound test event.
     let device = create_device_for_network(
         &context,
@@ -51,6 +52,7 @@ async fn test_stores_connection_event_after_config(_: PgPoolOptions, options: Pg
 #[sqlx::test]
 async fn test_drops_malformed_connection_events(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
+    context.set_connection_monitoring(true).await;
 
     context.mock_gateway().send_config_request();
     let _ = context.mock_gateway_mut().recv_outbound().await;
@@ -93,6 +95,37 @@ async fn test_drops_malformed_connection_events(_: PgPoolOptions, options: PgCon
     events.sort_by_key(|event| event.count);
     assert_eq!(events[0].source_port, None);
     assert_eq!(events[1].count, 2);
+
+    context.finish().await.expect_server_finished().await;
+}
+
+#[sqlx::test]
+async fn test_drops_connection_events_while_location_monitoring_is_disabled(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let mut context = HandlerTestContext::new(options).await;
+
+    context.mock_gateway().send_config_request();
+    let _ = context.mock_gateway_mut().recv_outbound().await;
+
+    // A new location has connection monitoring disabled.
+    context
+        .mock_gateway()
+        .send_connection_events(vec![build_connection_event()]);
+
+    context.set_connection_monitoring(true).await;
+    context
+        .mock_gateway()
+        .send_connection_events(vec![monitor::ConnectionEvent {
+            count: 2,
+            ..build_connection_event()
+        }]);
+
+    // Batches are handled in order, so the second batch alone in the table proves the first
+    // was dropped.
+    let events = wait_for_connection_events(&context.pool, 1).await;
+    assert_eq!(events[0].count, 2);
 
     context.finish().await.expect_server_finished().await;
 }

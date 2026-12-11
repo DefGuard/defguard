@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT wn.id, wn.name, wn.address, wn.port, wn.pubkey, wn.prvkey, wn.endpoint, wn.dns, wn.mtu, wn.fwmark, wn.client_mtu, wn.allowed_ips, wn.allow_all_groups, wn.connected_at, wn.keepalive_interval, wn.peer_disconnect_threshold, wn.acl_enabled, wn.acl_default_allow, wn.allowed_ips_from_acl, wn.mfa_enabled \"mfa_enabled!: bool\", wn.service_location_mode \"service_location_mode: ServiceLocationMode\" FROM wireguard_network wn JOIN location_mfa_flow lmf ON lmf.location_id = wn.id JOIN mfa_flow_step mfs ON mfs.flow_id = lmf.flow_id WHERE 'oidc' = ANY(mfs.methods)",
+  "query": "SELECT id, \"name\",\"address\" \"address: _\",\"port\",\"pubkey\",\"prvkey\",\"endpoint\",\"dns\",\"mtu\",\"fwmark\",\"client_mtu\",\"allowed_ips\" \"allowed_ips: _\",\"allow_all_groups\",\"connected_at\",\"acl_enabled\",\"acl_default_allow\",\"allowed_ips_from_acl\",\"keepalive_interval\",\"peer_disconnect_threshold\",\"mfa_enabled\",\"service_location_mode\" \"service_location_mode: _\",\"connection_monitoring\" FROM \"wireguard_network\" WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "address",
+        "name": "address: _",
         "type_info": "InetArray",
         "origin": {
           "Table": {
@@ -126,7 +126,7 @@
       },
       {
         "ordinal": 11,
-        "name": "allowed_ips",
+        "name": "allowed_ips: _",
         "type_info": "InetArray",
         "origin": {
           "Table": {
@@ -159,28 +159,6 @@
       },
       {
         "ordinal": 14,
-        "name": "keepalive_interval",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "wireguard_network",
-            "name": "keepalive_interval"
-          }
-        }
-      },
-      {
-        "ordinal": 15,
-        "name": "peer_disconnect_threshold",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "wireguard_network",
-            "name": "peer_disconnect_threshold"
-          }
-        }
-      },
-      {
-        "ordinal": 16,
         "name": "acl_enabled",
         "type_info": "Bool",
         "origin": {
@@ -191,7 +169,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 15,
         "name": "acl_default_allow",
         "type_info": "Bool",
         "origin": {
@@ -202,7 +180,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 16,
         "name": "allowed_ips_from_acl",
         "type_info": "Bool",
         "origin": {
@@ -213,8 +191,30 @@
         }
       },
       {
+        "ordinal": 17,
+        "name": "keepalive_interval",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "wireguard_network",
+            "name": "keepalive_interval"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "peer_disconnect_threshold",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "wireguard_network",
+            "name": "peer_disconnect_threshold"
+          }
+        }
+      },
+      {
         "ordinal": 19,
-        "name": "mfa_enabled!: bool",
+        "name": "mfa_enabled",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -225,7 +225,7 @@
       },
       {
         "ordinal": 20,
-        "name": "service_location_mode: ServiceLocationMode",
+        "name": "service_location_mode: _",
         "type_info": {
           "Custom": {
             "name": "service_location_mode",
@@ -244,10 +244,23 @@
             "name": "service_location_mode"
           }
         }
+      },
+      {
+        "ordinal": 21,
+        "name": "connection_monitoring",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "wireguard_network",
+            "name": "connection_monitoring"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Int8"
+      ]
     },
     "nullable": [
       false,
@@ -270,8 +283,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "a21c702a89fce7d9f818368b363ec693186ec35a95c39a5d41d18d7e85a126c9"
+  "hash": "4deee6e6da2c635a0ffe9f07fe05f24eff121264ab31dabfb225bbd4fda67b29"
 }

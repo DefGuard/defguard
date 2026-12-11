@@ -15,6 +15,7 @@ use defguard_common::{
 use defguard_core::handlers::Auth;
 use reqwest::StatusCode;
 use serde::Deserialize;
+use serde_json::{Value, json};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -466,4 +467,72 @@ async fn test_connection_events_require_enterprise_license(
     set_enterprise_license();
     let response = client.get("/api/v1/connection_event").send().await;
     assert_eq!(response.status(), StatusCode::OK);
+}
+
+/// Location create and update body that differs only in `connection_monitoring`.
+fn location_json(connection_monitoring: bool) -> Value {
+    json!({
+        "name": "monitored",
+        "address": "10.1.1.1/24",
+        "port": 55555,
+        "endpoint": "192.168.4.14",
+        "allowed_ips": "10.1.1.0/24",
+        "dns": "1.1.1.1",
+        "mtu": 1420,
+        "fwmark": 0,
+        "allowed_groups": ["admin"],
+        "allow_all_groups": false,
+        "keepalive_interval": 25,
+        "peer_disconnect_threshold": 300,
+        "acl_enabled": false,
+        "acl_default_allow": false,
+        "allowed_ips_from_acl": false,
+        "mfa_enabled": false,
+        "service_location_mode": "disabled",
+        "posture_checks": [],
+        "mfa_flows": [],
+        "connection_monitoring": connection_monitoring
+    })
+}
+
+#[sqlx::test]
+async fn test_enabling_location_connection_monitoring_requires_license(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    // Business-tier license without features is the default for test clients.
+    let (client, _) = make_test_client(pool).await;
+
+    let auth = Auth::new("admin", "pass123");
+    let response = client.post("/api/v1/auth").json(&auth).send().await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let response = client
+        .post("/api/v1/network")
+        .json(&location_json(true))
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    // Monitoring is off when the field is left out, and a location without it needs no license.
+    let mut body = location_json(false);
+    body.as_object_mut()
+        .unwrap()
+        .remove("connection_monitoring");
+    let response = client.post("/api/v1/network").json(&body).send().await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let location: Value = response.json().await;
+    assert_eq!(location["connection_monitoring"], false);
+    let path = format!("/api/v1/network/{}", location["id"]);
+
+    let response = client.put(&path).json(&location_json(true)).send().await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    set_enterprise_license();
+    let response = client.put(&path).json(&location_json(true)).send().await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let location: Value = client.get(&path).send().await.json().await;
+    assert_eq!(location["connection_monitoring"], true);
 }

@@ -41,6 +41,7 @@ const defaults: StoreValues = {
   service_location_mode: LocationServiceMode.Disabled,
   posture_checks: [],
   mfa_flows: [],
+  connection_monitoring: false,
 };
 
 export const useAddLocationStore = create<StoreMethods & StoreValues>()(
