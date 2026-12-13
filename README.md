@@ -6,6 +6,10 @@ Defguard is a self-hosted secure remote access platform that combines WireGuard 
 
 Built with a security-first architecture, Defguard helps organizations securely manage access to infrastructure, applications, and private networks while maintaining full control over their environment.
 
+<p align="center">
+  <img src="docs/vpn-overview-specific-location.png" alt="Defguard admin panel – VPN overview of a location">
+</p>
+
 ## Why Defguard?
 
 Modern organizations often rely on multiple disconnected tools to manage identity, VPN access, authentication, and network permissions. Defguard brings these capabilities together into a unified platform designed for security, transparency, and operational simplicity.
@@ -58,6 +62,17 @@ Explore all features in the [Product overview](https://defguard.net/enterprise-w
 - 🖥️ **Desktop** (Linux, macOS, Windows) — VPN management with MFA, multi-instance and multi-location support, and real-time connection statistics. [Download](https://defguard.net/download/)
 - 📱 **Mobile** (Android, iOS) — VPN management with MFA, QR code onboarding. [Android](https://play.google.com/store/apps/details?id=net.defguard.mobile) · [iOS](https://apps.apple.com/us/app/defguard-vpn-client/id6748068630)
 
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/client-tray-window.png" alt="Defguard desktop client – tray window" height="400">
+    </td>
+    <td align="center">
+      <img src="docs/client-full-window.png" alt="Defguard desktop client – full window" height="400">
+    </td>
+  </tr>
+</table>
+
 ## Architecture
 
 Defguard follows a component-based architecture designed to reduce attack surface and support secure deployments.
@@ -89,7 +104,26 @@ Comprehensive documentation is available at: https://docs.defguard.net
 
 ## Video guides
 
-Visit out YouTube channel to see our [video guides](https://www.youtube.com/@defguard
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <a href="https://youtu.be/-UrD3f2p6Rg">
+        <img src="https://img.youtube.com/vi/-UrD3f2p6Rg/maxresdefault.jpg" alt="What is Defguard?">
+      </a>
+      <br>
+      <b><a href="https://youtu.be/-UrD3f2p6Rg">What is Defguard?</a></b>
+    </td>
+    <td align="center" width="50%">
+      <a href="https://youtu.be/c2Vb8vfp4-Q">
+        <img src="https://img.youtube.com/vi/c2Vb8vfp4-Q/maxresdefault.jpg" alt="How Defguard works?">
+      </a>
+      <br>
+      <b><a href="https://youtu.be/c2Vb8vfp4-Q">How Defguard works?</a></b>
+    </td>
+  </tr>
+</table>
+
+Visit our YouTube channel to see more [video guides](https://www.youtube.com/@defguard).
 
 ## Community
 
