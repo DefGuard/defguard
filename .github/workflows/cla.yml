@@ -59,7 +59,7 @@ jobs:
           branch: "main"
 
           # Team members, bots, and other contributors who are allowed to merge PRs without signing the CLA.
-          allowlist: "dependabot[bot],renovate[bot],github-actions[bot],blazej-teonite,filipslezaklab,j-chmielewski,jacobdefguard,jakub-tldr,mike767,moubctez,t-aleksander,teon,Va1ter,wojcik91"
+          allowlist: "dependabot[bot],renovate[bot],github-actions[bot],blazej-teonite,filipslezaklab,j-chmielewski,jacobdefguard,jakub-tldr,mike767,moubctez,t-aleksander,teon,Va1ter,kchudy"
 
           # Must match the sentence at the end of CLA.md exactly
           custom-pr-sign-comment: "I have read the Individual Contributor Assignment Agreement and I hereby sign the Individual Contributor Assignment Agreement"
