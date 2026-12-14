@@ -235,6 +235,58 @@ async fn test_ldap_settings_validation(_: PgPoolOptions, options: PgConnectOptio
 }
 
 #[sqlx::test]
+async fn test_purge_settings_range_validation(_: PgPoolOptions, options: PgConnectOptions) {
+    let pool = setup_pool(options).await;
+    let (client, _client_state) = make_test_client(pool).await;
+
+    let auth = Auth::new("admin", "pass123");
+    let response = client.post("/api/v1/auth").json(&auth).send().await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let response = client.get("/api/v1/settings").send().await;
+    let stored: Settings = response.json().await;
+
+    for patch in [
+        json!({ "stats_purge_frequency_hours": -1 }),
+        json!({ "stats_purge_threshold_days": 36_501 }),
+        json!({ "connection_event_purge_frequency_hours": 0 }),
+        json!({ "connection_event_purge_threshold_days": i32::MAX }),
+    ] {
+        let response = client.patch("/api/v1/settings").json(&patch).send().await;
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "PATCH {patch} must be rejected"
+        );
+    }
+    let mut settings = stored.clone();
+    settings.connection_event_purge_frequency_hours = 8761;
+    let response = client.put("/api/v1/settings").json(&settings).send().await;
+    assert_eq!(
+        response.status(),
+        StatusCode::BAD_REQUEST,
+        "PUT with a frequency above 8760 hours must be rejected"
+    );
+
+    let response = client.get("/api/v1/settings").send().await;
+    let after: Settings = response.json().await;
+    assert_eq!(
+        after, stored,
+        "rejected updates must not change the settings"
+    );
+
+    let patch = json!({
+        "stats_purge_frequency_hours": 8760,
+        "connection_event_purge_threshold_days": 36_500,
+    });
+    let response = client.patch("/api/v1/settings").json(&patch).send().await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "values at the limits must be accepted"
+    );
+}
+
+#[sqlx::test]
 async fn test_ldap_connection_test_with_submitted_settings(
     _: PgPoolOptions,
     options: PgConnectOptions,

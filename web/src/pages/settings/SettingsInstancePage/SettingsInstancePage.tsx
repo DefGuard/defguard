@@ -74,6 +74,18 @@ export const SettingsInstancePage = () => {
   );
 };
 
+const purgeFrequencyHoursSchema = z
+  .number(m.form_error_required())
+  .int()
+  .min(1)
+  .max(8760, m.form_error_max({ value: 8760 }));
+
+const purgeThresholdDaysSchema = z
+  .number(m.form_error_required())
+  .int()
+  .min(1)
+  .max(36500, m.form_error_max({ value: 36500 }));
+
 export const formSchema = z
   .object({
     defguard_url: z
@@ -99,14 +111,11 @@ export const formSchema = z
       .min(1, m.initial_setup_general_config_error_public_proxy_url_required()),
     authentication_period_days: z.number().min(1, m.form_error_invalid()),
     enable_stats_purge: z.boolean(),
-    stats_purge_frequency_hours: z.number(m.form_error_required()).int().min(1),
-    stats_purge_threshold_days: z.number(m.form_error_required()).int().min(1),
+    stats_purge_frequency_hours: purgeFrequencyHoursSchema,
+    stats_purge_threshold_days: purgeThresholdDaysSchema,
     enable_connection_event_purge: z.boolean(),
-    connection_event_purge_frequency_hours: z
-      .number(m.form_error_required())
-      .int()
-      .min(1),
-    connection_event_purge_threshold_days: z.number(m.form_error_required()).int().min(1),
+    connection_event_purge_frequency_hours: purgeFrequencyHoursSchema,
+    connection_event_purge_threshold_days: purgeThresholdDaysSchema,
     password_reset_token_timeout_hours: z.number(m.form_error_required()).int().min(1),
     password_reset_session_timeout_minutes: z
       .number(m.form_error_required())
