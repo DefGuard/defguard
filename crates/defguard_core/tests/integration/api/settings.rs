@@ -246,8 +246,8 @@ async fn test_purge_settings_range_validation(_: PgPoolOptions, options: PgConne
     let stored: Settings = response.json().await;
 
     for patch in [
-        json!({ "stats_purge_frequency_hours": -1 }),
-        json!({ "stats_purge_threshold_days": 36_501 }),
+        json!({ "connection_event_purge_frequency_hours": -1 }),
+        json!({ "connection_event_purge_threshold_days": 36_501 }),
         json!({ "connection_event_purge_frequency_hours": 0 }),
         json!({ "connection_event_purge_threshold_days": i32::MAX }),
     ] {
@@ -275,7 +275,7 @@ async fn test_purge_settings_range_validation(_: PgPoolOptions, options: PgConne
     );
 
     let patch = json!({
-        "stats_purge_frequency_hours": 8760,
+        "connection_event_purge_frequency_hours": 8760,
         "connection_event_purge_threshold_days": 36_500,
     });
     let response = client.patch("/api/v1/settings").json(&patch).send().await;

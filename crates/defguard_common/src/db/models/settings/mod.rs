@@ -729,16 +729,6 @@ impl Settings {
 
         for (field, value, max) in [
             (
-                "stats_purge_frequency_hours",
-                self.stats_purge_frequency_hours,
-                MAX_PURGE_FREQUENCY_HOURS,
-            ),
-            (
-                "stats_purge_threshold_days",
-                self.stats_purge_threshold_days,
-                MAX_PURGE_THRESHOLD_DAYS,
-            ),
-            (
                 "connection_event_purge_frequency_hours",
                 self.connection_event_purge_frequency_hours,
                 MAX_PURGE_FREQUENCY_HOURS,
@@ -1199,14 +1189,10 @@ impl Settings {
             self.enable_stats_purge = !disable_stats_purge;
         }
         if let Some(stats_purge_frequency) = config.stats_purge_frequency {
-            self.stats_purge_frequency_hours = (stats_purge_frequency.as_secs() / HOUR)
-                .clamp(1, MAX_PURGE_FREQUENCY_HOURS as u64)
-                as i32;
+            self.stats_purge_frequency_hours = (stats_purge_frequency.as_secs() / HOUR) as i32;
         }
         if let Some(stats_purge_threshold) = config.stats_purge_threshold {
-            self.stats_purge_threshold_days = (stats_purge_threshold.as_secs() / DAY)
-                .clamp(1, MAX_PURGE_THRESHOLD_DAYS as u64)
-                as i32;
+            self.stats_purge_threshold_days = (stats_purge_threshold.as_secs() / DAY) as i32;
         }
         if let Some(enrollment_token_timeout) = config.enrollment_token_timeout {
             self.enrollment_token_timeout_hours =

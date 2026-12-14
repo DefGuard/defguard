@@ -104,26 +104,6 @@ fn test_apply_from_config_maps_migrated_fields() {
 }
 
 #[test]
-#[allow(deprecated)]
-fn test_apply_from_config_clamps_purge_settings() {
-    let mut settings = Settings::default();
-    let mut config = DefGuardConfig::new_test_config();
-
-    config.stats_purge_frequency = Some(Duration::from(std::time::Duration::from_mins(30)));
-    config.stats_purge_threshold = Some(Duration::from(std::time::Duration::from_hours(12)));
-    settings.apply_from_config(&config);
-    assert_eq!(settings.stats_purge_frequency_hours, 1);
-    assert_eq!(settings.stats_purge_threshold_days, 1);
-
-    config.stats_purge_frequency = Some(Duration::from(std::time::Duration::from_hours(8761)));
-    config.stats_purge_threshold =
-        Some(Duration::from(std::time::Duration::from_hours(36_501 * 24)));
-    settings.apply_from_config(&config);
-    assert_eq!(settings.stats_purge_frequency_hours, 8760);
-    assert_eq!(settings.stats_purge_threshold_days, 36_500);
-}
-
-#[test]
 fn test_apply_from_config_keeps_values_when_config_is_none() {
     let mut settings = Settings {
         defguard_url: "https://defguard.example.com".into(),
@@ -356,12 +336,11 @@ fn test_cookie_secure_propagates_invalid_url_error() {
     ));
 }
 
-/// `Settings::default()` sets the purge fields to 0, which validation rejects.
+/// `Settings::default()` sets the connection event purge fields to 0, which validation rejects.
+/// The stats purge fields stay 0, because older versions stored 0 there and they are not checked.
 fn valid_settings() -> Settings {
     Settings {
         defguard_url: "https://defguard.example.com".into(),
-        stats_purge_frequency_hours: 24,
-        stats_purge_threshold_days: 30,
         connection_event_purge_frequency_hours: 24,
         connection_event_purge_threshold_days: 30,
         ..Default::default()
@@ -372,17 +351,7 @@ type PurgeField = (&'static str, fn(&mut Settings) -> &mut i32, i32);
 
 #[test]
 fn test_validate_purge_settings_range() {
-    let fields: [PurgeField; 4] = [
-        (
-            "stats_purge_frequency_hours",
-            |settings| &mut settings.stats_purge_frequency_hours,
-            8760,
-        ),
-        (
-            "stats_purge_threshold_days",
-            |settings| &mut settings.stats_purge_threshold_days,
-            36_500,
-        ),
+    let fields: [PurgeField; 2] = [
         (
             "connection_event_purge_frequency_hours",
             |settings| &mut settings.connection_event_purge_frequency_hours,
