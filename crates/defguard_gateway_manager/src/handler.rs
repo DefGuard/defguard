@@ -22,7 +22,7 @@ use defguard_common::{
     messages::peer_stats_update::PeerStatsUpdate,
 };
 use defguard_core::{
-    enterprise::firewall::try_get_location_firewall_config,
+    enterprise::{firewall::try_get_location_firewall_config, has_enterprise_access},
     events::GatewayConnectionEvent,
     handlers::mail::{send_gateway_disconnected_email, send_gateway_reconnected_email},
     location_management::allowed_peers::get_location_allowed_peers,
@@ -234,6 +234,7 @@ impl GatewayHandler {
             &network,
             peers,
             maybe_firewall_config,
+            network.connection_monitoring && has_enterprise_access(None),
         )));
         let id = self.message_id.fetch_add(1, Ordering::Relaxed);
         let req = CoreResponse { id, payload };
