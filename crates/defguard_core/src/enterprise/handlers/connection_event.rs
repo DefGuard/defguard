@@ -381,7 +381,11 @@ fn push_filtered_source(
                 " AND CONCAT_WS(' ', host(ce.source_ip), host(ce.destination_ip), wn.name, \
                 g.name, r.name, d.name) ILIKE ",
             )
-            .push_bind(format!("%{search_term}%"));
+            .push_bind(format!(
+                "%{}%",
+                crate::handlers::escape_like_pattern(search_term)
+            ))
+            .push(r" ESCAPE '\' ");
     }
 }
 

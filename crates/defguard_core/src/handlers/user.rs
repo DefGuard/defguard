@@ -399,8 +399,8 @@ fn apply_filters(query_builder: &mut QueryBuilder<Postgres>, filters: &UserFilte
             .push(
                 " AND CONCAT(u.username, ' ', u.first_name, ' ', u.last_name, ' ', u.email) ILIKE ",
             )
-            .push_bind(format!("%{search_term}%"))
-            .push(" ");
+            .push_bind(format!("%{}%", super::escape_like_pattern(search_term)))
+            .push(r" ESCAPE '\' ");
     }
 }
 

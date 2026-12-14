@@ -304,8 +304,8 @@ fn apply_filters(query_builder: &mut QueryBuilder<Postgres>, filters: &FilterPar
     if let Some(search_term) = &filters.search {
         query_builder
             .push(" AND CONCAT(username, ' ', location, ' ', module, ' ', event, ' ', device, ' ', description, ' ') ILIKE ")
-            .push_bind(format!("%{search_term}%"))
-            .push(" ");
+            .push_bind(format!("%{}%", super::escape_like_pattern(search_term)))
+            .push(r" ESCAPE '\' ");
     }
 }
 

@@ -232,8 +232,11 @@ fn apply_filters(query_builder: &mut QueryBuilder<Postgres>, filters: &DeviceOve
     if let Some(search) = filters.search.as_deref().filter(|s| !s.is_empty()) {
         query_builder
             .push(" AND CONCAT_WS(' ', d.name, u.username, u.first_name, u.last_name) ILIKE ")
-            .push_bind(format!("%{search}%"))
-            .push(" ");
+            .push_bind(format!(
+                "%{}%",
+                crate::handlers::escape_like_pattern(search)
+            ))
+            .push(r" ESCAPE '\' ");
     }
     if !filters.state.is_empty() {
         query_builder
@@ -677,4 +680,28 @@ pub(crate) async fn bulk_delete_devices(
     emit_events(&appstate, &context, events)?;
 
     Ok(ApiResponse::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_filters_escapes_ilike_wildcards() {
+        let mut query_builder: QueryBuilder<Postgres> =
+            QueryBuilder::new("SELECT 1 FROM device d WHERE 1=1");
+        let filters = DeviceOverviewFilterParams {
+            search: Some("foo_bar%baz\\qux".to_string()),
+            ..Default::default()
+        };
+
+        apply_filters(&mut query_builder, &filters);
+
+        let sql = query_builder.sql();
+        let sql = sql.as_str();
+        assert!(
+            sql.contains(r"ILIKE $1 ESCAPE '\'"),
+            "expected ILIKE with explicit ESCAPE clause, got: {sql}",
+        );
+    }
 }
