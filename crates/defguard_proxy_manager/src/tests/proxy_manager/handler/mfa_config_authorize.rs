@@ -115,7 +115,7 @@ async fn register_signing_key(pool: &PgPool, user_id: Id) -> (SigningKey, Vec<u8
         .start_passkey_registration(Uuid::new_v4(), "user", "user", None)
         .expect("start passkey registration");
     let origin = Url::parse(TEST_DEFGUARD_URL).expect("valid origin url");
-    let credential = WebauthnAuthenticator::new(SoftPasskey::new(true))
+    let credential = SoftPasskey::new(true)
         .do_registration(origin, ccr)
         .expect("soft passkey registration");
     let passkey = webauthn
@@ -146,7 +146,7 @@ async fn register_signing_key(pool: &PgPool, user_id: Id) -> (SigningKey, Vec<u8
     .save(pool)
     .await
     .expect("save webauthn key");
-    (signing_key, passkey.cred_id().to_vec())
+    (signing_key, passkey.cred_id().clone())
 }
 
 const USER_PRESENT_AND_VERIFIED: u8 = 0x05;

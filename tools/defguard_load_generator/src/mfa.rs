@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
-use rand::Rng;
+use rand::RngExt;
 use reqwest::{Client, StatusCode};
 use secrecy::ExposeSecret;
 use serde::{Deserialize, Serialize};
@@ -115,7 +115,7 @@ impl Metrics {
         if self.latencies.len() < MAX_LATENCY_SAMPLES {
             self.latencies.push(duration);
         } else {
-            let index = rand::thread_rng().gen_range(0..self.latencies_seen);
+            let index = rand::rng().random_range(0..self.latencies_seen);
             if index < MAX_LATENCY_SAMPLES as u64 {
                 self.latencies[index as usize] = duration;
             }

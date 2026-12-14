@@ -1,17 +1,17 @@
-use rand::{Rng, distributions::Alphanumeric, thread_rng};
+use rand::{
+    RngExt,
+    distr::{Alphanumeric, SampleString},
+    rng,
+};
 
 /// Generate random alphanumeric string.
 #[must_use]
 pub fn gen_alphanumeric(n: usize) -> String {
-    thread_rng()
-        .sample_iter(Alphanumeric)
-        .take(n)
-        .map(char::from)
-        .collect()
+    Alphanumeric.sample_string(&mut rng(), n)
 }
 
 /// Generate random 20-byte secret for TOTP.
 #[must_use]
 pub fn gen_totp_secret() -> Vec<u8> {
-    thread_rng().r#gen::<[u8; 20]>().to_vec()
+    rng().random::<[u8; 20]>().to_vec()
 }

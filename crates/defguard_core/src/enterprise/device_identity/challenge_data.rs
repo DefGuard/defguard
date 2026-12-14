@@ -10,7 +10,7 @@ use base64::{
     prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD},
 };
 use defguard_common::db::{Id, models::Device};
-use rand::{RngCore, rngs::OsRng};
+use rand::{TryRng, rngs::SysRng};
 use serde::{Serialize, Serializer};
 use sha2::{Digest, Sha256};
 use time::PrimitiveDateTime;
@@ -70,7 +70,7 @@ impl AttestationData {
         // The identifier selects the pending attempt. The separate nonce makes the
         // signed context fresh even when the session and device are unchanged.
         let mut randomness = [0u8; 64];
-        OsRng
+        SysRng
             .try_fill_bytes(&mut randomness)
             .map_err(|_| Status::internal("failed to generate attestation challenge randomness"))?;
         let (identifier, nonce) = randomness.split_at(32);

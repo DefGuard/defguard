@@ -1,5 +1,5 @@
 use defguard_common::db::{models::WireguardNetwork, setup_pool};
-use rand::thread_rng;
+use rand::rng;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use crate::enterprise::{
@@ -14,7 +14,7 @@ use crate::enterprise::{
 async fn test_unapplied_acl_rules_ipv4(_: PgPoolOptions, options: PgConnectOptions) {
     set_test_license_business();
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -87,7 +87,7 @@ async fn test_unapplied_acl_rules_ipv4(_: PgPoolOptions, options: PgConnectOptio
 async fn test_unapplied_acl_rules_ipv6(_: PgPoolOptions, options: PgConnectOptions) {
     set_test_license_business();
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -160,7 +160,7 @@ async fn test_unapplied_acl_rules_ipv6(_: PgPoolOptions, options: PgConnectOptio
 async fn test_unapplied_acl_rules_ipv4_and_ipv6(_: PgPoolOptions, options: PgConnectOptions) {
     set_test_license_business();
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()

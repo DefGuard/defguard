@@ -5,7 +5,7 @@ use defguard_common::db::{
     Id,
     models::{Device, DeviceType, User},
 };
-use rand::{Rng, rngs::ThreadRng};
+use rand::{RngExt, rngs::ThreadRng};
 use sqlx::PgPool;
 use tracing::info;
 
@@ -37,8 +37,8 @@ pub async fn prepare_user_devices(
 
     // if there are not enough users create new ones
     for _ in 0..(devices_per_user - user_devices.len()) {
-        let mut device: Device = rng.r#gen();
-        let base_name = device_names[rng.gen_range(0..device_names.len())];
+        let mut device: Device = rng.random();
+        let base_name = device_names[rng.random_range(0..device_names.len())];
         device.name = unique_device_name(base_name, &mut taken_names);
         device.user_id = user.id;
         device.device_type = DeviceType::User;

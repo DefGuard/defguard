@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use anyhow::Result;
 use defguard_common::db::{Id, models::User};
-use rand::{Rng, rngs::ThreadRng};
+use rand::{RngExt, rngs::ThreadRng};
 use sqlx::PgPool;
 use tracing::info;
 
@@ -35,9 +35,9 @@ pub async fn prepare_users(
 
     // if there are not enough users create new ones
     for _ in 0..(num_users - all_users.len()) {
-        let mut user: User = rng.r#gen();
-        let first_name = first_names[rng.gen_range(0..first_names.len())];
-        let last_name = last_names[rng.gen_range(0..last_names.len())];
+        let mut user: User = rng.random();
+        let first_name = first_names[rng.random_range(0..first_names.len())];
+        let last_name = last_names[rng.random_range(0..last_names.len())];
         user.username = unique_username(first_name, last_name, &mut taken_usernames);
         user.first_name = first_name.to_string();
         user.last_name = last_name.to_string();

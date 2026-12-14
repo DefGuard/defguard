@@ -5,8 +5,9 @@ use defguard_common::{
     db::{
         Id, NoId,
         models::{
-            AuthenticationKey, AuthenticationKeyType, Device, DeviceType, MFAMethod, Settings,
-            User, WebAuthn, WireguardNetwork,
+            AuthenticationKey, AuthenticationKeyType, Device, DeviceState, DeviceType,
+            DeviceVerificationStatus, MFAMethod, Settings, User, WebAuthn, WireguardNetwork,
+            device_identity::DeviceAttestationStatus,
             gateway::Gateway,
             group::Group,
             mfa_flow::{LocationMfaFlowAssignmentSnapshot, MfaFlow, MfaFlowSnapshot, MfaFlowStep},
@@ -273,7 +274,7 @@ fn api_message(event: ApiEventType) -> EventLoggerMessage {
 fn api_event_cases() -> Vec<EventTestCase> {
     let user = User::new("testuser", Some("pass"), "Last", "First", "e@e", None).with_id(1);
     let device = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: 2,
         name: "d2".into(),
@@ -283,8 +284,8 @@ fn api_event_cases() -> Vec<EventTestCase> {
         device_type: DeviceType::User,
         description: None,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let location = sample_location();
     let timestamp = now_utc();

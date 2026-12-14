@@ -10,7 +10,7 @@ use defguard_common::{
     },
 };
 use defguard_proto::enterprise::firewall::Protocol as ProtoProtocol;
-use rand::thread_rng;
+use rand::rng;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use super::{create_acl_rule, create_test_users_and_devices, set_test_license_business};
@@ -132,7 +132,7 @@ async fn test_any_address_overwrites_manual_destination(
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -205,7 +205,7 @@ async fn test_any_address_overwrites_destination_alias_addrs(
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -296,7 +296,7 @@ async fn test_manual_destination_includes_component_alias_address_range(
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -388,7 +388,7 @@ async fn test_manual_destination_merges_rule_and_component_alias_address_ranges(
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -485,7 +485,7 @@ async fn test_any_port_preserves_destination_addresses_and_protocols(
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -586,7 +586,7 @@ async fn test_any_protocol_preserves_destination_addresses_and_ports(
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -690,7 +690,7 @@ async fn test_destination_alias_any_port_preserves_addresses_and_protocols(
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -807,7 +807,7 @@ async fn test_destination_alias_any_protocol_preserves_addresses_and_ports(
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -917,7 +917,7 @@ async fn test_destination_alias_rules_use_acl_rule_id(_: PgPoolOptions, options:
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])

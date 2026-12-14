@@ -5,9 +5,8 @@ use argon2::{Argon2, PasswordHasher};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ipnetwork::IpNetwork;
 use rand::{
-    Rng,
-    distributions::{Alphanumeric, DistString},
-    rngs::OsRng,
+    RngExt,
+    distr::{Alphanumeric, SampleString},
 };
 use secrecy::ExposeSecret;
 use sqlx::{
@@ -235,12 +234,12 @@ fn device_name(index: usize) -> String {
 
 fn wireguard_public_key() -> String {
     let mut key = [0_u8; 32];
-    OsRng.fill(&mut key);
+    rand::rng().fill(&mut key);
     STANDARD.encode(key)
 }
 
 fn polling_token() -> String {
-    Alphanumeric.sample_string(&mut OsRng, 32)
+    Alphanumeric.sample_string(&mut rand::rng(), 32)
 }
 
 fn password_hash() -> anyhow::Result<String> {
@@ -251,6 +250,6 @@ fn password_hash() -> anyhow::Result<String> {
 
 fn totp_secret() -> Vec<u8> {
     let mut secret = vec![0_u8; TOTP_SECRET_BYTES];
-    OsRng.fill(&mut secret[..]);
+    rand::rng().fill(&mut secret[..]);
     secret
 }
