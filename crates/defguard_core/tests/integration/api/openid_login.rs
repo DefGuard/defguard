@@ -18,7 +18,7 @@ use defguard_core::{
 use rcgen::{CertificateParams, KeyPair, date_time_ymd};
 use reqwest::{StatusCode, Url};
 use rsa::{
-    RsaPrivateKey,
+    PrivateKey,
     pkcs8::{EncodePrivateKey, LineEnding},
 };
 use serde::Deserialize;
@@ -791,7 +791,7 @@ async fn test_modify_openid_provider_with_new_secret_replaces_it(
 }
 
 fn rsa_key_pair() -> KeyPair {
-    let key_pem = RsaPrivateKey::new(&mut rand::thread_rng(), 2048)
+    let key_pem = PrivateKey::new(&mut getrandom::SysRng, 2048)
         .unwrap()
         .to_pkcs8_pem(LineEnding::LF)
         .unwrap();

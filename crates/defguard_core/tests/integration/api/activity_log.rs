@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 
-use defguard_common::datetime::now_utc;
-use defguard_common::db::{Id, NoId, models::User, setup_pool};
+use defguard_common::{
+    datetime::now_utc,
+    db::{Id, NoId, models::User, setup_pool},
+};
 use defguard_core::db::models::activity_log::{ActivityLogEvent, ActivityLogModule, EventType};
 use reqwest::StatusCode;
 use serde::Deserialize;

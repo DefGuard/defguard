@@ -79,11 +79,20 @@ export const buildOperatingSystemSummarySection = (
     details.securityUpdateMaxAge !== null
   ) {
     lines.push({
-      text: m.posture_checks_wizard_operating_systems_windows_security_updates_within_days(
-        {
-          days: details.securityUpdateMaxAge,
-        },
-      ),
+      text: m.posture_checks_security_updates_within_days({
+        days: details.securityUpdateMaxAge,
+      }),
+    });
+  }
+
+  if (
+    operatingSystem === PostureCheckOs.Android &&
+    details.androidSecurityPatchLevelMaxAge !== null
+  ) {
+    lines.push({
+      text: m.posture_checks_security_updates_within_days({
+        days: details.androidSecurityPatchLevelMaxAge,
+      }),
     });
   }
 

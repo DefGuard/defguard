@@ -3,7 +3,7 @@ use defguard_common::db::{
     models::{Device, device_identity::DeviceAttestationStatus},
     setup_pool,
 };
-use defguard_proto::device_identity::{
+use defguard_proto::enterprise::attestation::{
     AppleAttestationIdentity, AppleEvidence, AttestationChallenge, AttestationChallengeSolution,
     AttestationIdentity, AttestationStatus, IdentityState, attestation_challenge,
     attestation_challenge_solution, attestation_identity,

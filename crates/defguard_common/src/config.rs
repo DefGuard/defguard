@@ -5,15 +5,12 @@ use humantime::Duration;
 use ipnetwork::IpNetwork;
 use openidconnect::{JsonWebKeyId, core::CoreRsaPrivateSigningKey};
 use reqwest::Url;
-use rsa::{
-    RsaPrivateKey,
-    pkcs1::{DecodeRsaPrivateKey, EncodeRsaPrivateKey},
-    pkcs8::{DecodePrivateKey, LineEnding},
-};
+use rsa::{PrivateKey, pkcs1::EncodeRsaPrivateKey, pkcs8::LineEnding};
 use secrecy::SecretString;
-use serde::Serialize;
+use serde::{Serialize, Serializer};
+use time_tz::{TimeZone, Tz, timezones};
 
-use crate::{VERSION, db::Id, rsa_jwk_thumbprint};
+use crate::{VERSION, db::Id, rsa_jwk_thumbprint, rsa_key::read_rsa_private_key_pem_file};
 
 pub static SERVER_CONFIG: OnceLock<DefGuardConfig> = OnceLock::new();
 
@@ -74,10 +71,21 @@ pub struct DefGuardConfig {
     #[arg(long, env = "DEFGUARD_HTTP_PORT", default_value_t = 8000)]
     pub http_port: u16,
 
-    #[arg(long, env = "DEFGUARD_OPENID_KEY", value_parser = Self::parse_openid_key)]
+    /// IANA time zone (e.g. `Europe/Warsaw`) used when rendering timestamps
+    /// in outgoing e-mail notifications.
+    #[arg(
+        long,
+        env = "DEFGUARD_MAIL_TIMEZONE",
+        value_parser = Self::parse_time_zone,
+        default_value = "UTC"
+    )]
+    #[serde(serialize_with = "DefGuardConfig::serialize_time_zone")]
+    pub mail_timezone: &'static Tz,
+
+    #[arg(long, env = "DEFGUARD_OPENID_KEY", value_parser = read_rsa_private_key_pem_file)]
     #[deprecated(since = "2.0.0", note = "Use auto-generated openid signing key")]
     #[serde(skip_serializing)]
-    pub openid_signing_key: Option<RsaPrivateKey>,
+    pub openid_signing_key: Option<PrivateKey>,
 
     #[arg(long, env = "DEFGUARD_HMAC", default_value_t = false)]
     #[deprecated(
@@ -364,6 +372,7 @@ impl DefGuardConfig {
             // sqlx safe default
             database_pool_size: 10,
             http_port: 8000,
+            mail_timezone: timezones::db::UTC,
             openid_signing_key: None,
             hmac: false,
             url: None,
@@ -411,13 +420,16 @@ impl DefGuardConfig {
         }
     }
 
-    /// Try PKCS#1 and PKCS#8 PEM formats.
-    fn parse_openid_key(path: &str) -> Result<RsaPrivateKey, rsa::pkcs8::Error> {
-        if let Ok(key) = RsaPrivateKey::read_pkcs1_pem_file(path) {
-            Ok(key)
-        } else {
-            RsaPrivateKey::read_pkcs8_pem_file(path)
-        }
+    /// Look up an IANA time zone by name, e.g. `Europe/Warsaw`.
+    fn parse_time_zone(name: &str) -> Result<&'static Tz, String> {
+        timezones::get_by_name(name).ok_or_else(|| format!("unknown time zone `{name}`"))
+    }
+
+    fn serialize_time_zone<S: Serializer>(
+        time_zone: &&'static Tz,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(time_zone.name())
     }
 
     #[must_use]

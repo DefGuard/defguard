@@ -5,7 +5,7 @@ use defguard_common::{
         models::{Device, device_identity::DeviceAttestationStatus},
     },
 };
-use defguard_proto::device_identity::{
+use defguard_proto::enterprise::attestation::{
     AttestationChallengeSolution, AttestationStatus, IdentityState, attestation_challenge_solution,
 };
 use sha2::{Digest, Sha256};

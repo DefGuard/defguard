@@ -4,6 +4,7 @@ import api from '../../../shared/api/api';
 import type { ActivityLogStream } from '../../../shared/api/types';
 import { useTableLayout } from '../../../shared/components/table/hooks/useTableLayout';
 import { TableLayout } from '../../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../../shared/components/table/tableIds';
 import type { ButtonProps } from '../../../shared/defguard-ui/components/Button/types';
 import type { MenuItemsGroup } from '../../../shared/defguard-ui/components/Menu/types';
 import { tableEditColumnSize } from '../../../shared/defguard-ui/components/table/consts';
@@ -114,7 +115,12 @@ export const ActivityLogStreamTable = ({
     [],
   );
 
-  const layout = useTableLayout({ data: rowData, columns, disableSettings: true });
+  const layout = useTableLayout({
+    id: TableId.ActivityLogStreams,
+    data: rowData,
+    columns,
+    disableSettings: true,
+  });
 
   return (
     <TableLayout

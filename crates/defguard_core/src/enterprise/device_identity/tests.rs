@@ -207,7 +207,7 @@ async fn test_start_rejects_missing_or_invalid_identity_without_persistence() {
     let mut settings = Settings::default();
     settings.enrollment_session_timeout_minutes = 30;
     set_settings(Some(settings));
-    use defguard_proto::device_identity::{
+    use defguard_proto::enterprise::attestation::{
         AppleAttestationIdentity, AttestationIdentity, TpmAttestationIdentity,
         attestation_identity::Backend,
     };
@@ -242,7 +242,7 @@ async fn test_start_rejects_missing_or_invalid_identity_without_persistence() {
 
 #[tokio::test]
 async fn test_finish_rejects_absent_result_or_reported_failure_without_persistence() {
-    use defguard_proto::device_identity::{
+    use defguard_proto::enterprise::attestation::{
         AttestationChallengeSolution, IdentityErrorCode, attestation_challenge_solution::Result,
     };
     let pool = PgPoolOptions::new()

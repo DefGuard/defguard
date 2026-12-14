@@ -107,6 +107,7 @@ export const TableLayout = <TData extends RowData>({
         {isPresent(layout.search) && (
           <Search
             placeholder={layout.search.placeholder}
+            initialValue={state.search}
             value={state.search}
             onChange={state.setSearch}
           />
@@ -147,10 +148,12 @@ export const TableLayout = <TData extends RowData>({
         <TableSettingsModal
           isOpen={settingsOpen}
           initialColumns={settingsColumns}
-          isDefault={isDefaultSettingsColumns(
-            settingsColumns,
-            normalizeColumnOrder([], table.options.columns),
-          )}
+          isDefault={
+            isDefaultSettingsColumns(
+              settingsColumns,
+              normalizeColumnOrder([], table.options.columns),
+            ) && layout.preferences.isDefault
+          }
           onChange={(columns) => {
             table.setColumnOrder(columns.map(({ id }) => id));
             table.setColumnVisibility((current) => ({
@@ -168,10 +171,7 @@ export const TableLayout = <TData extends RowData>({
               );
             }
           }}
-          onReset={() => {
-            table.resetColumnOrder(true);
-            table.resetColumnVisibility(true);
-          }}
+          onReset={layout.preferences.reset}
           onClose={() => {
             setSettingsOpen(false);
           }}

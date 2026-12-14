@@ -5,6 +5,7 @@ import api from '../../shared/api/api';
 import type { Webhook } from '../../shared/api/types';
 import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
 import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../shared/components/table/tableIds';
 import { Badge } from '../../shared/defguard-ui/components/Badge/Badge';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
 import type { MenuItemsGroup } from '../../shared/defguard-ui/components/Menu/types';
@@ -146,7 +147,7 @@ export const WebhooksTable = ({ webhooks }: Props) => {
     [toggleWebhook],
   );
 
-  const layout = useTableLayout({ data: webhooks, columns });
+  const layout = useTableLayout({ id: TableId.Webhooks, data: webhooks, columns });
 
   return (
     <TableLayout

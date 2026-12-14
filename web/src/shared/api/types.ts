@@ -58,6 +58,7 @@ export interface SessionInfo {
   // if it's not null then wizard is in progress / complete = false
   active_wizard: ActiveWizardValue | null;
   username: string | null;
+  cookie_domain: string | null;
 }
 
 export interface GatewayTokenResponse {
@@ -1901,6 +1902,7 @@ export interface DeviceOverview {
   username: string;
   os_type: PolicyOsVariant | null;
   os_version: string | null;
+  os_edition: string | null;
   client_version: string | null;
   connected: boolean;
   last_connected_at: string | null;

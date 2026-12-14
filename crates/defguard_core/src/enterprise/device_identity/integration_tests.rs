@@ -6,7 +6,7 @@ use defguard_common::{
         setup_pool,
     },
 };
-use defguard_proto::device_identity::{
+use defguard_proto::enterprise::attestation::{
     AttestationChallenge, AttestationChallengeSolution, AttestationIdentity, AttestationStatus,
     IdentityErrorCode, IdentityState, attestation_challenge_solution, attestation_identity,
 };

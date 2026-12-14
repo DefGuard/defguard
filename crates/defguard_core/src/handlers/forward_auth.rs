@@ -1,13 +1,15 @@
+use std::net::IpAddr;
+
 use axum::{
     extract::{FromRequestParts, State},
-    http::{StatusCode, header::HeaderValue, request::Parts},
+    http::{StatusCode, header::HeaderValue, request::Parts, uri::Authority},
     response::{IntoResponse, Redirect, Response},
 };
 use axum_extra::extract::cookie::CookieJar;
 use defguard_common::db::models::{Session, SessionState, Settings, user::User};
 use reqwest::Url;
 
-use super::SESSION_COOKIE_NAME;
+use super::{SESSION_COOKIE_NAME, cookie_domain};
 #[cfg(feature = "openapi")]
 use crate::handlers::ApiErrorResponse;
 use crate::{appstate::AppState, error::WebError};
@@ -52,7 +54,7 @@ where
         let forwarded_proto = parts
             .headers
             .get(FORWARDED_PROTO)
-            .and_then(header_to_string);
+            .map(|header| header.to_str().unwrap_or_default().to_owned());
         let forwarded_uri = parts.headers.get(FORWARDED_URI).and_then(header_to_string);
 
         Ok(Self {
@@ -90,8 +92,8 @@ pub async fn forward_auth(
             // check if session is expired
             if session.expired() {
                 info!(
-                    "Session {} for user id {} has expired, redirecting to login",
-                    session.id, session.user_id
+                    "Session for user id {} has expired, redirecting to login",
+                    session.user_id
                 );
                 let _result = session.delete(&appstate.pool).await;
             } else {
@@ -102,8 +104,8 @@ pub async fn forward_auth(
                     Ok(Some(user)) => {
                         if user.mfa_enabled && session.state != SessionState::MultiFactorVerified {
                             info!(
-                                "Session {} for user id {} MFA not completed, redirecting to login",
-                                session.id, session.user_id
+                                "MFA not completed for user id {}, redirecting to login",
+                                session.user_id
                             );
                         } else if !user.is_active {
                             info!(
@@ -116,14 +118,14 @@ pub async fn forward_auth(
                     }
                     Ok(None) => {
                         info!(
-                            "User id {} not found for session {}, redirecting to login",
-                            session.user_id, session.id
+                            "User id {} not found for session, redirecting to login",
+                            session.user_id
                         );
                     }
                     Err(err) => {
                         warn!(
-                            "Failed to load user id {} for session {}: {err}, redirecting to login",
-                            session.user_id, session.id
+                            "Failed to load user id {}: {err}, redirecting to login",
+                            session.user_id
                         );
                     }
                 }
@@ -141,23 +143,90 @@ fn login_redirect(headers: ForwardAuthHeaders) -> Result<ForwardAuthResponse, We
         error!("Failed to prepare redirect URL: {err}");
         WebError::Http(StatusCode::INTERNAL_SERVER_ERROR)
     })?;
-    if let Some(host) = headers.forwarded_host
-        && host != server_url.as_str()
-    {
-        let mut referral_url = Url::parse(format!("http://{host}").as_str()).map_err(|_| {
-            error!("Failed to parse forwarded host as URL: {host}");
-            WebError::Http(StatusCode::INTERNAL_SERVER_ERROR)
-        })?;
-        if let Some(proto) = headers.forwarded_proto
-            && let Err(_e) = referral_url.set_scheme(&proto)
-        {
-            warn!("Failed setting protocol for referral url to {proto}");
+    if let Some(host) = headers.forwarded_host {
+        let proto = headers.forwarded_proto.as_deref().unwrap_or("http");
+        if !proto.eq_ignore_ascii_case("http") && !proto.eq_ignore_ascii_case("https") {
+            warn!("Unsupported forwarded protocol, omitting referral URL");
+        } else if !is_forwarded_authority(&host) {
+            warn!("Invalid forwarded host authority, omitting referral URL");
+        } else {
+            let uri = headers
+                .forwarded_uri
+                .as_deref()
+                .filter(|uri| uri.starts_with('/'))
+                .unwrap_or("/");
+            let proto = proto.to_ascii_lowercase();
+            match Url::parse(&format!("{proto}://{host}{uri}")) {
+                Ok(referral_url) => {
+                    if let Some(hostname) = referral_url.host_str() {
+                        if cookie_domain()
+                            .as_deref()
+                            .is_some_and(|domain| is_host_allowed(hostname, domain))
+                        {
+                            let is_defguard_auth_route = referral_url.origin()
+                                == server_url.origin()
+                                && (referral_url.path() == "/auth"
+                                    || referral_url.path().starts_with("/auth/"));
+                            if !is_defguard_auth_route {
+                                location
+                                    .query_pairs_mut()
+                                    .append_pair("r", referral_url.as_str());
+                            }
+                        } else {
+                            debug!(
+                                "Forwarded host {hostname} is outside the cookie domain, omitting referral URL"
+                            );
+                        }
+                    } else {
+                        warn!("Invalid forwarded host authority, omitting referral URL");
+                    }
+                }
+                Err(err) => {
+                    warn!("Failed to parse forwarded URL: {err}, omitting referral URL");
+                }
+            }
         }
-        if let Some(uri) = headers.forwarded_uri {
-            referral_url.set_path(&uri);
-        }
-        location.set_query(Some(format!("r={referral_url}").as_str()));
     }
-    debug!("Redirecting to login page at {location}");
+    debug!(
+        referral_attached = location.query().is_some(),
+        "Redirecting to login page"
+    );
     Ok(ForwardAuthResponse::Redirect(location.to_string()))
 }
+
+fn is_forwarded_authority(host: &str) -> bool {
+    if host.contains('@') {
+        return false;
+    }
+    host.parse::<Authority>()
+        .is_ok_and(|authority| !authority.host().is_empty())
+}
+
+fn is_host_allowed(host: &str, cookie_domain: &str) -> bool {
+    let domain = cookie_domain.strip_prefix('.').unwrap_or(cookie_domain);
+    if domain.is_empty() || domain.starts_with('.') {
+        return false;
+    }
+    let host = host.to_ascii_lowercase();
+    let domain = domain.to_ascii_lowercase();
+    if is_ip_address(&domain) {
+        return normalize_ip_address(&host) == normalize_ip_address(&domain);
+    }
+    if is_ip_address(&host) {
+        return false;
+    }
+    host == domain || host.ends_with(&format!(".{domain}"))
+}
+
+fn is_ip_address(host: &str) -> bool {
+    normalize_ip_address(host).parse::<IpAddr>().is_ok()
+}
+
+fn normalize_ip_address(host: &str) -> &str {
+    host.strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host)
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type TableLayoutController,
   useTableLayout,
 } from '../src/shared/components/table/hooks/useTableLayout';
+import { useTablePreferencesStore } from '../src/shared/components/table/store/useTablePreferencesStore';
+import { useTableSessionStore } from '../src/shared/components/table/store/useTableSessionStore';
 import { TableLayout } from '../src/shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../src/shared/components/table/tableIds';
 import type { TableColumns } from '../src/shared/components/table/types';
 import { TableCell } from '../src/shared/defguard-ui/components/table/TableCell/TableCell';
 
@@ -43,7 +46,23 @@ const getLayout = () => {
 };
 
 const Page = () => {
-  layout = useTableLayout({ data, columns, getRowId: (row) => row.id });
+  layout = useTableLayout({
+    id: TableId.Users,
+    data,
+    columns,
+    getRowId: (row) => row.id,
+  });
+  return <TableLayout layout={layout} title="Users" />;
+};
+
+const SearchPage = () => {
+  layout = useTableLayout({
+    id: TableId.Users,
+    data,
+    columns,
+    search: true,
+    getRowId: (row) => row.id,
+  });
   return <TableLayout layout={layout} title="Users" />;
 };
 
@@ -64,6 +83,11 @@ beforeAll(() => {
       value,
     );
   }
+});
+
+beforeEach(() => {
+  useTablePreferencesStore.setState({ tables: {} });
+  useTableSessionStore.getState().clear();
 });
 
 afterAll(() => {
@@ -124,5 +148,49 @@ describe('table settings', () => {
       fireEvent.click(toggleButton('email'));
     });
     expect(getLayout().state.columnFilters).toEqual([{ id: 'status', value: ['ok'] }]);
+  });
+
+  it('restores hidden columns and their order after a remount', () => {
+    const first = render(<Page />);
+    openSettings();
+    act(() => {
+      fireEvent.click(toggleButton('email'));
+    });
+    act(() => {
+      getLayout().table.setColumnOrder(['status', 'name', 'email']);
+    });
+    first.unmount();
+
+    const { container } = render(<Page />);
+    expect(headerTexts(container)).toEqual(['Status', 'Name']);
+    expect(useTablePreferencesStore.getState().tables[TableId.Users]).toMatchObject({
+      order: ['status', 'name', 'email'],
+      visibility: { email: false },
+    });
+  });
+
+  it('restores search and filters of the session after a remount', () => {
+    const first = render(<Page />);
+    act(() => {
+      getLayout().state.setSearch('ali');
+      getLayout().state.setColumnFilters([{ id: 'status', value: ['ok'] }]);
+    });
+    first.unmount();
+
+    render(<Page />);
+    expect(getLayout().state.search).toBe('ali');
+    expect(getLayout().state.columnFilters).toEqual([{ id: 'status', value: ['ok'] }]);
+  });
+
+  it('shows the restored search in the search input', () => {
+    const first = render(<SearchPage />);
+    act(() => {
+      getLayout().state.setSearch('ali');
+    });
+    first.unmount();
+
+    render(<SearchPage />);
+    expect(screen.getByRole('textbox')).toHaveValue('ali');
+    expect(getLayout().state.search).toBe('ali');
   });
 });

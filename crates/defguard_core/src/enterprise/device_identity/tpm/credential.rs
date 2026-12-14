@@ -1,4 +1,4 @@
-use defguard_proto::device_identity::{CredentialChallenge, TpmAttestationIdentity};
+use defguard_proto::enterprise::attestation::{CredentialChallenge, TpmAttestationIdentity};
 use openssl::{
     bn::{BigNum, BigNumContext},
     derive::Deriver,

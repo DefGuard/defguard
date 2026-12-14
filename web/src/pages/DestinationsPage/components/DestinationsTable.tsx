@@ -12,6 +12,7 @@ import {
 import { TableValuesListCell } from '../../../shared/components/TableValuesListCell/TableValuesListCell';
 import { useTableLayout } from '../../../shared/components/table/hooks/useTableLayout';
 import { TableLayout } from '../../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../../shared/components/table/tableIds';
 import { matchesSearch } from '../../../shared/components/table/utils/matchesSearch';
 import type { ButtonProps } from '../../../shared/defguard-ui/components/Button/types';
 import { ButtonMenu } from '../../../shared/defguard-ui/components/ButtonMenu/MenuButton';
@@ -281,6 +282,7 @@ export const DestinationsTable = ({
   );
 
   const layout = useTableLayout({
+    id: TableId.Destinations,
     data: destinations,
     columns,
     search: enableSearch,

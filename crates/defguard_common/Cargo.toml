@@ -1,6 +1,6 @@
 [package]
 name = "defguard_common"
-version = "2.2.1"
+version = "2.3.0"
 edition.workspace = true
 license-file.workspace = true
 homepage.workspace = true
@@ -35,6 +35,7 @@ sqlx.workspace = true
 struct-patch.workspace = true
 thiserror.workspace = true
 time.workspace = true
+time-tz.workspace = true
 tokio.workspace = true
 totp-lite.workspace = true
 tracing.workspace = true

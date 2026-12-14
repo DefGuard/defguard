@@ -133,6 +133,8 @@ pub(crate) struct DeviceOverviewRow {
     /// Lowercase DB enum label, None until the client reports its platform.
     os_type: Option<String>,
     os_version: Option<String>,
+    /// Full OS name such as "Windows 11 Professional", since Windows 11 still reports version 10.0.
+    os_edition: Option<String>,
     client_version: Option<String>,
     connected: bool,
     #[serde(default, with = "defguard_common::datetime::serde_naive::option")]
@@ -167,7 +169,7 @@ pub(crate) async fn list_devices_overview(
     let mut query_builder = QueryBuilder::<Postgres>::new(
         "SELECT d.id, d.name, d.state, v.verification, d.attestation_status, \
         u.id user_id, u.username, \
-        ci.os_type::text os_type, ci.os_version, ci.client_version, \
+        ci.os_type::text os_type, ci.os_version, ci.os_edition, ci.client_version, \
         COALESCE(s.connected, false) connected, s.last_connected_at, \
         ls.endpoint last_connected_ip, ls.location_name last_connected_location, \
         EXISTS ( \

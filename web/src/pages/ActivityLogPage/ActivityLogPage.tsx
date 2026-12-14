@@ -9,6 +9,7 @@ import api from '../../shared/api/api';
 import type { ActivityLogEvent, ActivityLogSortKey } from '../../shared/api/types';
 import { Page } from '../../shared/components/Page/Page';
 import { useTableState } from '../../shared/components/table/hooks/useTableState';
+import { TableId } from '../../shared/components/table/tableIds';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { TablePageLayout } from '../../shared/layout/TablePageLayout/TablePageLayout';
 import { getLocationsQueryOptions } from '../../shared/query';
@@ -16,7 +17,10 @@ import { ActivityLogTable } from './ActivityLogTable';
 import { LogDetailsDrawer } from './LogDetailsDrawer/LogDetailsDrawer';
 
 export const ActivityLogPage = () => {
-  const tableState = useTableState({ initialSorting: [{ id: 'timestamp', desc: true }] });
+  const tableState = useTableState({
+    id: TableId.ActivityLog,
+    initialSorting: [{ id: 'timestamp', desc: true }],
+  });
   const { search, dateRange, sorting, columnFilters, filterParams } = tableState;
   const [selectedRow, setSelectedRow] = useState<ActivityLogEvent | null>(null);
 

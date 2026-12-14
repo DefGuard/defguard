@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/api/types';
 import { useTableLayout } from '../../../../shared/components/table/hooks/useTableLayout';
 import { TableLayout } from '../../../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../../../shared/components/table/tableIds';
 import { matchesSearch } from '../../../../shared/components/table/utils/matchesSearch';
 import { Badge } from '../../../../shared/defguard-ui/components/Badge/Badge';
 import type { ButtonProps } from '../../../../shared/defguard-ui/components/Button/types';
@@ -203,6 +204,7 @@ export const GroupsTable = ({
   );
 
   const layout = useTableLayout({
+    id: TableId.Groups,
     data: groups,
     columns,
     search: { placeholder: m.groups_search_placeholder() },

@@ -13,9 +13,13 @@ declare module '@tanstack/react-table' {
     filterOptions?: SelectionOption<unknown>[];
     // kept after every reorderable column regardless of the user's column order
     lockPosition?: 'end';
+    // takes the spare width, so a resized flex column can keep the user's width
+    filler?: boolean;
   }
 
   interface TableMeta<TFeatures extends TableFeatures, TData extends RowData> {
     filterMessages?: TableFilterMessages;
+    // smallest width per flex column that still fills the table, written by TableBody
+    flexFillMin?: Record<string, number>;
   }
 }

@@ -633,7 +633,7 @@ async fn test_device_posture_list_filters_os_and_defguard(
             ApiOsRule::Android {
                 min_os_version: Some(android_version),
                 device_integrity_required: Some(true),
-                android_security_patch_level_max_age: None,
+                android_security_patch_level_max_age: Some(90),
             },
         ],
     };
@@ -690,6 +690,15 @@ async fn test_device_posture_list_filters_os_and_defguard(
         .get(
             "/api/v1/device-posture?windows=10&windows=Disk%20encryption&windows=Antivirus&android=15&android=Device%20integrity&defguard_desktop=2.1&defguard=Pre-release%20allowed",
         )
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let page: PaginatedApiResponse<ApiDevicePosture> = response.json().await;
+    assert_eq!(page.data.len(), 1);
+    assert_eq!(page.data[0].name, "Filtered posture");
+
+    let response = client
+        .get("/api/v1/device-posture?android=Security%20updates")
         .send()
         .await;
     assert_eq!(response.status(), StatusCode::OK);

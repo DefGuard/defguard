@@ -61,9 +61,9 @@ async fn test_devices_overview(_: PgPoolOptions, options: PgConnectOptions) {
     DeviceClientInfo {
         device_id: user_device.id,
         client_version: Some("2.3.0".to_owned()),
-        os_type: OsType::Ios,
-        os_version: "27.1".to_owned(),
-        os_edition: None,
+        os_type: OsType::Windows,
+        os_version: "10.0.26200".to_owned(),
+        os_edition: Some("Windows 11 Professional".to_owned()),
         updated_at: now_utc(),
     }
     .upsert(&client_state.pool)
@@ -151,8 +151,9 @@ async fn test_devices_overview(_: PgPoolOptions, options: PgConnectOptions) {
     assert_eq!(data[0]["attestation_status"], "not_attested");
     assert_eq!(data[0]["user_id"], client_state.test_user.id);
     assert_eq!(data[0]["username"], client_state.test_user.username);
-    assert_eq!(data[0]["os_type"], "ios");
-    assert_eq!(data[0]["os_version"], "27.1");
+    assert_eq!(data[0]["os_type"], "windows");
+    assert_eq!(data[0]["os_version"], "10.0.26200");
+    assert_eq!(data[0]["os_edition"], "Windows 11 Professional");
     assert_eq!(data[0]["client_version"], "2.3.0");
     assert_eq!(data[0]["connected"], true);
     assert_eq!(data[0]["last_connected_at"], "2026-01-03T04:05:06");

@@ -11,7 +11,6 @@ use openssl::{
     rsa::Rsa,
 };
 use sha2::{Digest, Sha256};
-
 use tpm2_protocol::{
     TpmUnmarshal,
     data::{

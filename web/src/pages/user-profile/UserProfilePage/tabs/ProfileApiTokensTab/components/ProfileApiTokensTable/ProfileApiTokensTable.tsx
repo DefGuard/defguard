@@ -5,6 +5,7 @@ import type { ApiToken } from '../../../../../../../shared/api/types';
 import { useTableLayout } from '../../../../../../../shared/components/table/hooks/useTableLayout';
 import { useTableState } from '../../../../../../../shared/components/table/hooks/useTableState';
 import { TableLayout } from '../../../../../../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../../../../../../shared/components/table/tableIds';
 import type { ButtonProps } from '../../../../../../../shared/defguard-ui/components/Button/types';
 import { tableEditColumnSize } from '../../../../../../../shared/defguard-ui/components/table/consts';
 import { TableCell } from '../../../../../../../shared/defguard-ui/components/table/TableCell/TableCell';
@@ -121,7 +122,11 @@ export const ProfileApiTokensTable = ({ primaryAction }: Props) => {
     [username],
   );
 
-  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const tableState = useTableState({
+    id: TableId.ProfileApiTokens,
+    scope: username,
+    initialSorting: [{ id: 'name', desc: false }],
+  });
   const layout = useTableLayout({
     data,
     columns,

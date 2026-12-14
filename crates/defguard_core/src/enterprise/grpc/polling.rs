@@ -4,7 +4,7 @@ use defguard_common::db::{
 };
 use defguard_proto::{
     client_types::{InstanceInfoRequest, InstanceInfoResponse},
-    device_identity::PossessionChallengeSolution,
+    enterprise::attestation::PossessionChallengeSolution,
     proxy::DeviceInfo,
 };
 use sqlx::PgPool;

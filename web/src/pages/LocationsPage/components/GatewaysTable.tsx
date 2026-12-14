@@ -7,6 +7,7 @@ import type { GatewayInfo } from '../../../shared/api/types';
 import { useTableLayout } from '../../../shared/components/table/hooks/useTableLayout';
 import { useTableState } from '../../../shared/components/table/hooks/useTableState';
 import { TableLayout } from '../../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../../shared/components/table/tableIds';
 import { matchesSearch } from '../../../shared/components/table/utils/matchesSearch';
 import { Badge } from '../../../shared/defguard-ui/components/Badge/Badge';
 import type { MenuItemsGroup } from '../../../shared/defguard-ui/components/Menu/types';
@@ -75,7 +76,10 @@ export const GatewaysTable = () => {
     },
   });
 
-  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const tableState = useTableState({
+    id: TableId.Gateways,
+    initialSorting: [{ id: 'name', desc: false }],
+  });
 
   const columns = useMemo(
     () =>

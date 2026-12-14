@@ -14,6 +14,8 @@ pub enum ThrottleScope {
     VpnMfaCode,
     /// VPN MFA step initiations, which can send email codes, keyed by `<location_id>:<device_id>`.
     VpnMfaInitiate,
+    /// MFA configuration TOTP/email code guesses, keyed by `<user_id>:<method>`.
+    MfaConfigCode,
 }
 
 impl ThrottleScope {
@@ -23,13 +25,14 @@ impl ThrottleScope {
             Self::WebLogin => 5,
             Self::VpnMfaCode => 10,
             Self::VpnMfaInitiate => 20,
+            Self::MfaConfigCode => 5,
         }
     }
 
     const fn window(self) -> Duration {
         match self {
             Self::WebLogin => Duration::minutes(5),
-            Self::VpnMfaCode | Self::VpnMfaInitiate => Duration::minutes(15),
+            Self::VpnMfaCode | Self::VpnMfaInitiate | Self::MfaConfigCode => Duration::minutes(15),
         }
     }
 
@@ -191,5 +194,59 @@ mod tests {
 
         assert_eq!(allowed, scope.limit() as usize);
         assert_eq!(scope.attempts(&pool, "1:1").await, Some(2 * scope.limit()));
+    }
+
+    #[sqlx::test]
+    async fn test_mfa_config_throttle_is_user_factor_scoped_and_expires(
+        _: PgPoolOptions,
+        options: PgConnectOptions,
+    ) {
+        let pool = setup_pool(options).await;
+        let scope = ThrottleScope::MfaConfigCode;
+        let totp_key = "41:1";
+        let email_key = "41:2";
+        let other_user_key = "42:1";
+
+        for _ in 0..scope.limit() {
+            assert!(scope.hit(&pool, totp_key).await.unwrap());
+        }
+        assert!(scope.is_blocked(&pool, totp_key).await.unwrap());
+        assert!(scope.hit(&pool, email_key).await.unwrap());
+        assert!(scope.hit(&pool, other_user_key).await.unwrap());
+
+        scope.end_window(&pool, totp_key).await;
+        assert!(!scope.is_blocked(&pool, totp_key).await.unwrap());
+        assert!(scope.hit(&pool, totp_key).await.unwrap());
+        assert_eq!(scope.attempts(&pool, totp_key).await, Some(1));
+    }
+
+    #[sqlx::test]
+    async fn test_mfa_config_concurrent_reservations_count_all_attempts(
+        _: PgPoolOptions,
+        options: PgConnectOptions,
+    ) {
+        let pool = setup_pool(options).await;
+        let scope = ThrottleScope::MfaConfigCode;
+        let key = "41:1";
+
+        let mut tasks = JoinSet::new();
+        for _ in 0..2 * scope.limit() {
+            let pool = pool.clone();
+            tasks.spawn(async move {
+                let mut transaction = pool.begin().await.unwrap();
+                let allowed = scope.hit(&mut *transaction, key).await.unwrap();
+                transaction.commit().await.unwrap();
+                allowed
+            });
+        }
+        let allowed = tasks
+            .join_all()
+            .await
+            .into_iter()
+            .filter(|allowed| *allowed)
+            .count();
+
+        assert_eq!(allowed, scope.limit() as usize);
+        assert_eq!(scope.attempts(&pool, key).await, Some(2 * scope.limit()));
     }
 }

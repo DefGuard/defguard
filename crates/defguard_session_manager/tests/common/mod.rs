@@ -3,8 +3,8 @@ use std::{
     time::Duration,
 };
 
-use defguard_common::datetime::now_utc;
 use defguard_common::{
+    datetime::now_utc,
     db::{
         Id, NoId,
         models::{

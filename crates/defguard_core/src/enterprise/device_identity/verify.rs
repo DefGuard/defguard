@@ -1,5 +1,5 @@
 use defguard_common::db::Id;
-use defguard_proto::device_identity::attestation_challenge_solution;
+use defguard_proto::enterprise::attestation::attestation_challenge_solution;
 use tonic::Status;
 
 use super::{

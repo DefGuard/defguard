@@ -16,6 +16,7 @@ use defguard_common::{
             Device, DeviceType, User, WireguardNetwork,
             biometric_auth::BiometricAuth,
             device::{DeviceState, WireguardNetworkDevice},
+            device_identity::DeviceAttestationStatus,
             mfa_flow::{LocationMfaFlowAssignment, MfaFlow},
             polling_token::PollingToken,
             settings::initialize_current_settings,
@@ -39,11 +40,24 @@ use defguard_proto::{
         mfa_flow_remote_response, mfa_flow_start_response, mfa_flow_step_finish_request,
         mfa_step_result, mfa_step_started,
     },
-    enterprise::posture::{BoolCheck, DevicePostureCheckRequest, DevicePostureData, bool_check},
+    enterprise::{
+        attestation::{
+            PossessionChallenge, PossessionChallengeSolution, Signature, SignatureAlgorithm,
+            possession_challenge_solution,
+        },
+        posture::{BoolCheck, DevicePostureCheckRequest, DevicePostureData, bool_check},
+    },
     proxy::{ClientMfaOidcAuthenticateRequest, ClientMfaTokenValidationRequest, DeviceInfo},
 };
 use ed25519_dalek::{Signer, SigningKey};
 use ipnetwork::IpNetwork;
+use openssl::{
+    ec::{EcGroup, EcKey},
+    hash::MessageDigest,
+    nid::Nid,
+    pkey::{PKey, Private},
+    sign::Signer as OpenSslSigner,
+};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -57,13 +71,14 @@ use tonic::Code;
 use totp_lite::{Sha1, totp_custom};
 
 use super::{
-    AwaitRemoteMfaFinishRequest, ClientMfaServer, CoreResponse, MfaStartRejection, hash_token,
-    remove_remote_mfa_waiter,
+    AwaitRemoteMfaFinishRequest, ClientMfaServer, CoreResponse, MfaStartRejection,
+    PostureCheckOutcome, hash_token, remove_remote_mfa_waiter,
 };
 use crate::{
     enterprise::{
-        db::models::device_posture::{
-            DevicePosture, DevicePostureLocation, DevicePostureOsRule, OsType,
+        db::models::{
+            device_identity::{DeviceIdentity, DeviceIdentityBackend},
+            device_posture::{DevicePosture, DevicePostureLocation, DevicePostureOsRule, OsType},
         },
         handlers::openid_login::build_state,
         license::{License, LicenseTier, SupportType, set_cached_license},
@@ -79,6 +94,8 @@ use crate::{
         multi_step::StepCredential,
     },
 };
+
+mod app_attest;
 
 const REPLACEMENT_MFA_PRESHARED_KEY: &str = "replacement-mfa-psk";
 const NEW_MFA_PRESHARED_KEY: &str = "new-psk";
@@ -126,6 +143,9 @@ async fn test_posture_check_success_emits_vpn_session_authorized_event(
         .expect("posture check should pass");
     let preshared_key = match outcome {
         super::PostureCheckOutcome::Approved { preshared_key } => preshared_key,
+        super::PostureCheckOutcome::ChallengeRequired { .. } => {
+            panic!("unexpected possession challenge")
+        }
         super::PostureCheckOutcome::Rejected { failed_checks } => {
             panic!("posture check unexpectedly failed: {failed_checks:?}")
         }
@@ -227,20 +247,7 @@ async fn test_replacing_posture_session_emits_vpn_session_deauthorized_event(
         other => panic!("unexpected gateway event: {other:?}"),
     }
 
-    // the passing posture evaluation is audited first
-    let event = event_rx
-        .try_recv()
-        .expect("expected posture check passed audit event");
-    match event.event {
-        BidiStreamEventType::DesktopClientMfa(event) => match *event {
-            DesktopClientMfaEvent::PostureCheckPassed { .. } => {}
-            other => panic!("unexpected bidi event: {other:?}"),
-        },
-        other => panic!("unexpected bidi stream event type: {other:?}"),
-    }
-
-    // replacing a connected posture-only session emits the unified session
-    // superseded audit event, flagged as a non-MFA session
+    // Replacing a connected posture-only session emits a non-MFA superseded event.
     let event = event_rx
         .try_recv()
         .expect("expected session replaced audit event for replaced posture session");
@@ -255,6 +262,18 @@ async fn test_replacing_posture_session_emits_vpn_session_deauthorized_event(
                 assert_eq!(event_device.id, device.id);
                 assert!(!is_mfa_session);
             }
+            other => panic!("unexpected bidi event: {other:?}"),
+        },
+        other => panic!("unexpected bidi stream event type: {other:?}"),
+    }
+
+    // The posture success event follows session replacement and commit.
+    let event = event_rx
+        .try_recv()
+        .expect("expected posture check passed audit event");
+    match event.event {
+        BidiStreamEventType::DesktopClientMfa(event) => match *event {
+            DesktopClientMfaEvent::PostureCheckPassed { .. } => {}
             other => panic!("unexpected bidi event: {other:?}"),
         },
         other => panic!("unexpected bidi stream event type: {other:?}"),
@@ -500,6 +519,9 @@ async fn test_posture_check_without_postures_approves_with_empty_preshared_key(
             preshared_key.is_empty(),
             "a location without postures must not hand out a preshared key"
         ),
+        super::PostureCheckOutcome::ChallengeRequired { .. } => {
+            panic!("unexpected possession challenge")
+        }
         super::PostureCheckOutcome::Rejected { failed_checks } => {
             panic!("posture check unexpectedly failed: {failed_checks:?}")
         }
@@ -595,6 +617,9 @@ async fn test_posture_check_without_postures_still_rejects_inactive_user(
         Ok(super::PostureCheckOutcome::Approved { .. }) => {
             panic!("an inactive user must not be approved, even without postures")
         }
+        Ok(super::PostureCheckOutcome::ChallengeRequired { .. }) => {
+            panic!("unexpected possession challenge")
+        }
         Ok(super::PostureCheckOutcome::Rejected { .. }) => {
             panic!("expected an inactive-user error, not a posture rejection")
         }
@@ -675,7 +700,7 @@ async fn test_mfa_start_rejects_blocked_device(_: PgPoolOptions, options: PgConn
         .await
     {
         Ok(_) => panic!("a blocked device must not start MFA"),
-        Err(MfaStartRejection::Status(status)) => status,
+        Err(MfaStartRejection::Status(status) | MfaStartRejection::LoggedFailure(status)) => status,
         Err(MfaStartRejection::PostureFailed { .. }) => panic!("unexpected posture rejection"),
     };
     assert_eq!(status.code(), Code::PermissionDenied);
@@ -719,6 +744,9 @@ async fn test_posture_check_pass_emits_posture_check_passed_event(
     {
         super::PostureCheckOutcome::Approved { preshared_key } => {
             assert_ne!(preshared_key, "");
+        }
+        super::PostureCheckOutcome::ChallengeRequired { .. } => {
+            panic!("unexpected possession challenge")
         }
         super::PostureCheckOutcome::Rejected { failed_checks } => {
             panic!("posture check unexpectedly failed: {failed_checks:?}")
@@ -798,6 +826,9 @@ async fn test_posture_check_failure_revokes_active_session(
     {
         super::PostureCheckOutcome::Approved { .. } => {
             panic!("posture check with unencrypted disk should be rejected")
+        }
+        super::PostureCheckOutcome::ChallengeRequired { .. } => {
+            panic!("unexpected possession challenge")
         }
         super::PostureCheckOutcome::Rejected { failed_checks } => failed_checks,
     };
@@ -889,7 +920,7 @@ async fn test_legacy_mfa_start_rejects_fido2(_: PgPoolOptions, options: PgConnec
         .await
     {
         Ok(_) => panic!("legacy MFA start must reject FIDO2"),
-        Err(MfaStartRejection::Status(error)) => error,
+        Err(MfaStartRejection::Status(error) | MfaStartRejection::LoggedFailure(error)) => error,
         Err(MfaStartRejection::PostureFailed { .. }) => panic!("unexpected posture rejection"),
     };
     assert_eq!(error.code(), Code::Unimplemented);
@@ -1024,7 +1055,7 @@ async fn test_mfa_start_rejects_non_derivable_location_with_update_message(
         .await
         .expect_err("non-derivable location should be rejected");
     let error = match error {
-        MfaStartRejection::Status(error) => error,
+        MfaStartRejection::Status(error) | MfaStartRejection::LoggedFailure(error) => error,
         MfaStartRejection::PostureFailed { .. } => panic!("unexpected posture rejection"),
     };
 
@@ -1436,7 +1467,15 @@ async fn create_and_assign_mfa_flow(pool: &PgPool, location_id: Id) {
     tx.commit().await.expect("failed to commit transaction");
 }
 
-async fn setup_mfa_flow_server(options: PgConnectOptions) -> (ClientMfaServer, PgPool, Id, String) {
+async fn setup_mfa_flow_server(
+    options: PgConnectOptions,
+) -> (
+    ClientMfaServer,
+    PgPool,
+    Id,
+    String,
+    mpsc::UnboundedReceiver<BidiStreamEvent>,
+) {
     set_enterprise_license();
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
@@ -1455,8 +1494,8 @@ async fn setup_mfa_flow_server(options: PgConnectOptions) -> (ClientMfaServer, P
         .await
         .expect("failed to register mobile authenticator");
     let pubkey = device.wireguard_pubkey.clone();
-    let (server, _event_rx, _gateway_rx) = make_server(pool.clone());
-    (server, pool, location.id, pubkey)
+    let (server, event_rx, _gateway_rx) = make_server(pool.clone());
+    (server, pool, location.id, pubkey, event_rx)
 }
 
 async fn setup_mobile_mfa_flow_server(
@@ -2403,7 +2442,7 @@ async fn test_mfa_flow_remote_timeout_cleans_its_waiter(
 
 #[sqlx::test]
 async fn test_mfa_flow_start_returns_initial_attempt(_: PgPoolOptions, options: PgConnectOptions) {
-    let (server, pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let outcome = server
         .mfa_flow_start(
             MfaFlowStartRequest {
@@ -2449,7 +2488,7 @@ async fn test_mfa_flow_start_rejection_does_not_create_session(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    let (server, pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let outcome = server
         .mfa_flow_start(
             MfaFlowStartRequest {
@@ -2487,7 +2526,7 @@ async fn test_mfa_flow_step_start_returns_typed_attempt(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    let (server, pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let start = server
         .mfa_flow_start(
             MfaFlowStartRequest {
@@ -2575,7 +2614,7 @@ async fn test_mfa_flow_step_finish_rejects_untyped_totp_submission(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    let (server, _pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, _pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let start = server
         .mfa_flow_start(
             MfaFlowStartRequest {
@@ -2638,7 +2677,7 @@ fn test_flow_step_finish_converts_typed_code_submission() {
 
 #[sqlx::test]
 async fn test_mfa_flow_remote_rejects_non_mobile_step(_: PgPoolOptions, options: PgConnectOptions) {
-    let (server, _pool, location_id, pubkey) = setup_mfa_flow_server(options).await;
+    let (server, _pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
     let start = server
         .mfa_flow_start(
             MfaFlowStartRequest {
@@ -3068,6 +3107,17 @@ fn passing_linux_posture_data() -> DevicePostureData {
 }
 
 async fn save_linux_posture_policy(pool: &PgPool, location_id: Id) {
+    save_posture_policy_with_identity_requirements(pool, location_id, OsType::Linux, false, false)
+        .await;
+}
+
+async fn save_posture_policy_with_identity_requirements(
+    pool: &PgPool,
+    location_id: Id,
+    os_type: OsType,
+    desktop_attestation: bool,
+    desktop_verification: bool,
+) {
     let policy = DevicePosture {
         id: defguard_common::db::NoId,
         name: "client-mfa-test-posture".to_owned(),
@@ -3075,8 +3125,8 @@ async fn save_linux_posture_policy(pool: &PgPool, location_id: Id) {
         min_desktop_client_version: None,
         min_mobile_client_version: None,
         allow_prerelease_client: true,
-        desktop_attestation: false,
-        desktop_verification: false,
+        desktop_attestation,
+        desktop_verification,
         mobile_attestation: false,
         mobile_verification: false,
     }
@@ -3087,7 +3137,7 @@ async fn save_linux_posture_policy(pool: &PgPool, location_id: Id) {
     DevicePostureOsRule {
         id: defguard_common::db::NoId,
         posture_id: policy.id,
-        os_type: OsType::Linux,
+        os_type,
         min_os_version: None,
         disk_encryption_required: Some(true),
         antivirus_required: None,
@@ -3108,4 +3158,486 @@ async fn save_linux_posture_policy(pool: &PgPool, location_id: Id) {
     )
     .await
     .expect("failed to assign posture policy to location");
+}
+
+struct PostureProofFixture {
+    pool: PgPool,
+    server: ClientMfaServer,
+    gateway_rx: mpsc::UnboundedReceiver<GatewayCommand>,
+    _event_rx: mpsc::UnboundedReceiver<BidiStreamEvent>,
+    request: DevicePostureCheckRequest,
+    device_id: Id,
+}
+
+async fn setup_posture_proof(options: PgConnectOptions, verification: bool) -> PostureProofFixture {
+    set_enterprise_license();
+    let pool = setup_pool(options).await;
+    initialize_current_settings(&pool).await.unwrap();
+    let location = create_non_mfa_location(&pool).await;
+    save_posture_policy_with_identity_requirements(
+        &pool,
+        location.id,
+        OsType::Linux,
+        true,
+        verification,
+    )
+    .await;
+    let user = create_user(&pool).await;
+    let device = create_device(&pool, user.id).await;
+    attach_device_to_location(&pool, location.id, device.id).await;
+    let token = create_polling_token(&pool, device.id).await;
+    let (server, _event_rx, gateway_rx) = make_server(pool.clone());
+
+    let request = DevicePostureCheckRequest {
+        location_id: location.id,
+        pubkey: device.wireguard_pubkey.clone(),
+        device_posture_data: Some(passing_linux_posture_data()),
+        token: Some(token),
+        possession_challenge_solution: None,
+    };
+    PostureProofFixture {
+        pool,
+        server,
+        gateway_rx,
+        _event_rx,
+        request,
+        device_id: device.id,
+    }
+}
+
+async fn enroll_posture_identity(pool: &PgPool, device_id: Id) -> PKey<Private> {
+    let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
+    let key = PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap();
+    DeviceIdentity {
+        device_id,
+        backend: DeviceIdentityBackend::Tpm,
+        public_key_der: key.public_key_to_der().unwrap(),
+        apple_sign_count: None,
+        tpm_ek_public: Some(vec![1]),
+        tpm_ek_certificate_chain_der: Some(vec![vec![1]]),
+        apple_key_id: None,
+    }
+    .save_verified(
+        &mut pool.acquire().await.unwrap(),
+        DeviceAttestationStatus::Attested,
+        now_utc(),
+    )
+    .await
+    .unwrap();
+
+    key
+}
+
+fn sign_posture_challenge(
+    key: &PKey<Private>,
+    device_id: Id,
+    challenge: PossessionChallenge,
+) -> PossessionChallengeSolution {
+    let mut signer = OpenSslSigner::new(MessageDigest::sha256(), key).unwrap();
+    signer.update(&challenge.data).unwrap();
+    PossessionChallengeSolution {
+        identity_id: device_id.to_string(),
+        challenge_id: challenge.challenge_id,
+        result: Some(possession_challenge_solution::Result::Signature(
+            Signature {
+                algorithm: SignatureAlgorithm::EcdsaSha256 as i32,
+                signature: signer.sign_to_vec().unwrap(),
+            },
+        )),
+    }
+}
+
+async fn request_posture_challenge(
+    server: &ClientMfaServer,
+    request: &DevicePostureCheckRequest,
+) -> PossessionChallenge {
+    let PostureCheckOutcome::ChallengeRequired { challenge } = server
+        .handle_posture_check(request.clone(), device_info())
+        .await
+        .unwrap()
+    else {
+        panic!("expected a challenge instead of a VPN session")
+    };
+    challenge
+}
+
+#[sqlx::test]
+async fn test_posture_connection_requires_a_fresh_proof_for_the_same_posture(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let PostureProofFixture {
+        pool,
+        server,
+        mut gateway_rx,
+        mut request,
+        device_id,
+        ..
+    } = setup_posture_proof(options, false).await;
+    assert!(matches!(
+        server.handle_posture_check(request.clone(), device_info()).await.unwrap(),
+        PostureCheckOutcome::Rejected { failed_checks }
+            if failed_checks == ["device attestation is required"]
+    ));
+    assert!(matches!(
+        gateway_rx.try_recv().expect("expected deauthorization after posture rejection"),
+        GatewayCommand::VpnSessionDeauthorized(location_id, rejected_device)
+            if location_id == request.location_id && rejected_device.id == device_id
+    ));
+
+    let key = enroll_posture_identity(&pool, device_id).await;
+    let challenge = request_posture_challenge(&server, &request).await;
+    assert!(gateway_rx.try_recv().is_err());
+    assert!(
+        VpnClientSession::get_all_active_device_sessions_in_location(
+            &pool,
+            request.location_id,
+            device_id
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+
+    request.possession_challenge_solution =
+        Some(sign_posture_challenge(&key, device_id, challenge));
+    let mut changed_posture = request.clone();
+    changed_posture
+        .device_posture_data
+        .as_mut()
+        .unwrap()
+        .defguard_client_version = "10.0.0".into();
+    assert!(matches!(
+        server.handle_posture_check(changed_posture, device_info()).await,
+        Err(status) if status.code() == Code::PermissionDenied
+    ));
+    assert!(gateway_rx.try_recv().is_err());
+    assert!(matches!(
+        server.handle_posture_check(request.clone(), device_info()).await.unwrap(),
+        PostureCheckOutcome::Approved { preshared_key } if !preshared_key.is_empty()
+    ));
+    assert!(
+        matches!(gateway_rx.try_recv().unwrap(), GatewayCommand::VpnSessionAuthorized(id, device, _) if id == request.location_id && device.wireguard_pubkey == request.pubkey)
+    );
+    assert!(matches!(
+        server.handle_posture_check(request, device_info()).await,
+        Err(status) if status.code() == Code::PermissionDenied
+    ));
+    assert!(gateway_rx.try_recv().is_err());
+}
+
+#[sqlx::test]
+async fn test_posture_rejects_attested_device_without_required_ownership_verification(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let PostureProofFixture {
+        pool,
+        server,
+        request,
+        device_id,
+        ..
+    } = setup_posture_proof(options, true).await;
+    enroll_posture_identity(&pool, device_id).await;
+
+    assert!(matches!(
+        server.handle_posture_check(request, device_info()).await.unwrap(),
+        PostureCheckOutcome::Rejected { failed_checks }
+            if failed_checks == ["device ownership verification is required"]
+    ));
+}
+
+#[sqlx::test]
+async fn test_posture_rejects_proof_signed_with_another_key(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let PostureProofFixture {
+        pool,
+        server,
+        mut gateway_rx,
+        mut request,
+        device_id,
+        ..
+    } = setup_posture_proof(options, false).await;
+    enroll_posture_identity(&pool, device_id).await;
+    let challenge = request_posture_challenge(&server, &request).await;
+    let group = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).unwrap();
+    let wrong_key = PKey::from_ec_key(EcKey::generate(&group).unwrap()).unwrap();
+    request.possession_challenge_solution =
+        Some(sign_posture_challenge(&wrong_key, device_id, challenge));
+    let location_id = request.location_id;
+
+    assert!(
+        matches!(server.handle_posture_check(request, device_info()).await,
+        Err(status) if status.code() == Code::PermissionDenied)
+    );
+    assert!(gateway_rx.try_recv().is_err());
+    assert!(
+        VpnClientSession::get_all_active_device_sessions_in_location(&pool, location_id, device_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[sqlx::test]
+async fn test_posture_can_reuse_proof_after_session_write_rolls_back(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let PostureProofFixture {
+        pool,
+        server,
+        mut gateway_rx,
+        mut request,
+        device_id,
+        ..
+    } = setup_posture_proof(options, false).await;
+    let key = enroll_posture_identity(&pool, device_id).await;
+    let challenge = request_posture_challenge(&server, &request).await;
+    request.possession_challenge_solution =
+        Some(sign_posture_challenge(&key, device_id, challenge));
+
+    // Force the insert to fail after proof verification. The retry uses the exact same proof.
+    sqlx::query("ALTER TABLE vpn_client_session ADD CONSTRAINT reject_session_write CHECK (false) NOT VALID")
+        .execute(&pool).await.unwrap();
+    assert!(
+        matches!(server.handle_posture_check(request.clone(), device_info()).await,
+        Err(status) if status.code() == Code::Internal)
+    );
+    assert!(gateway_rx.try_recv().is_err());
+    assert!(
+        VpnClientSession::get_all_active_device_sessions_in_location(
+            &pool,
+            request.location_id,
+            device_id
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+
+    sqlx::query("ALTER TABLE vpn_client_session DROP CONSTRAINT reject_session_write")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        matches!(server.handle_posture_check(request, device_info()).await.unwrap(),
+        PostureCheckOutcome::Approved { preshared_key } if !preshared_key.is_empty())
+    );
+}
+
+#[sqlx::test]
+async fn test_mfa_start_requires_proof_before_replacing_a_session(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let (server, pool, location_id, pubkey, mut event_rx) = setup_mfa_flow_server(options).await;
+    let device = Device::find_by_pubkey(&pool, &pubkey)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut request = MfaFlowStartRequest {
+        location_id,
+        pubkey,
+        posture_data: Some(passing_linux_posture_data()),
+        selected_methods: vec![MfaMethod::Totp as i32],
+        possession_challenge_solution: None,
+    };
+    let previous = server
+        .mfa_flow_start(request.clone(), device_info())
+        .await
+        .unwrap();
+    let Some(mfa_flow_start_response::Outcome::Accepted(previous)) = previous.outcome else {
+        panic!("expected a session before attaching the policy");
+    };
+    save_posture_policy_with_identity_requirements(&pool, location_id, OsType::Linux, true, false)
+        .await;
+    assert!(matches!(
+        server.mfa_flow_start(request.clone(), device_info()).await,
+        Err(MfaStartRejection::PostureFailed { failed_checks })
+            if failed_checks == ["device attestation is required"]
+    ));
+    let key = enroll_posture_identity(&pool, device.id).await;
+    let mut transaction = pool.begin().await.unwrap();
+    let (flow, _) = MfaFlow::create(
+        &mut transaction,
+        "Two-step posture MFA".into(),
+        vec![
+            vec![VpnClientMfaMethod::Totp],
+            vec![VpnClientMfaMethod::MobileApprove],
+        ],
+    )
+    .await
+    .unwrap();
+    MfaFlow::assign_to_location(
+        &mut transaction,
+        location_id,
+        &[LocationMfaFlowAssignment {
+            flow_id: flow.id,
+            is_default: true,
+            group_ids: Vec::new(),
+        }],
+    )
+    .await
+    .unwrap();
+    transaction.commit().await.unwrap();
+    request
+        .selected_methods
+        .push(MfaMethod::MobileApprove as i32);
+
+    let response = server
+        .mfa_flow_start(request.clone(), device_info())
+        .await
+        .unwrap();
+    let Some(mfa_flow_start_response::Outcome::PossessionChallenge(challenge)) = response.outcome
+    else {
+        panic!("expected a proof request before starting MFA");
+    };
+    assert!(
+        VpnClientMfaSession::find_active_by_token(&pool, &previous.token)
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    request.possession_challenge_solution =
+        Some(sign_posture_challenge(&key, device.id, challenge));
+    let mut changed_methods = request.clone();
+    changed_methods.selected_methods.reverse();
+    let mut changed_posture = request.clone();
+    changed_posture
+        .posture_data
+        .as_mut()
+        .unwrap()
+        .defguard_client_version = "10.0.0".into();
+    for changed in [changed_methods, changed_posture] {
+        assert!(
+            matches!(server.mfa_flow_start(changed, device_info()).await,
+            Err(MfaStartRejection::Status(status)) if status.code() == Code::PermissionDenied)
+        );
+    }
+    assert!(
+        VpnClientMfaSession::find_active_by_token(&pool, &previous.token)
+            .await
+            .unwrap()
+            .is_some()
+    );
+
+    let response = server
+        .mfa_flow_start(request.clone(), device_info())
+        .await
+        .unwrap();
+    let Some(mfa_flow_start_response::Outcome::Accepted(accepted)) = response.outcome else {
+        panic!("expected MFA to start after proof verification");
+    };
+    assert!(accepted.first_step.is_some());
+    let mut superseded = 0;
+    while let Ok(event) = event_rx.try_recv() {
+        if let BidiStreamEventType::DesktopClientMfa(event) = event.event
+            && let DesktopClientMfaEvent::MfaLoginSuperseded {
+                device: superseded_device,
+                location: superseded_location,
+            } = *event
+        {
+            assert_eq!(superseded_device.id, device.id);
+            assert_eq!(superseded_location.id, location_id);
+            superseded += 1;
+        }
+    }
+    assert_eq!(superseded, 1);
+    assert!(
+        VpnClientMfaSession::find_active_by_token(&pool, &previous.token)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        VpnClientSession::get_all_active_device_sessions_in_location(&pool, location_id, device.id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    assert!(
+        matches!(server.mfa_flow_start(request, device_info()).await,
+        Err(MfaStartRejection::Status(status)) if status.code() == Code::PermissionDenied)
+    );
+    assert!(
+        VpnClientMfaSession::find_active_by_token(&pool, &accepted.token)
+            .await
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[sqlx::test]
+async fn test_legacy_mfa_start_rejects_a_location_requiring_proof(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let (server, pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
+    let device = Device::find_by_pubkey(&pool, &pubkey)
+        .await
+        .unwrap()
+        .unwrap();
+    save_posture_policy_with_identity_requirements(&pool, location_id, OsType::Linux, true, false)
+        .await;
+    enroll_posture_identity(&pool, device.id).await;
+
+    assert!(matches!(server.legacy_mfa_start(ClientMfaStartRequest {
+        location_id, pubkey, method: MfaMethod::Totp as i32,
+        posture_data: Some(passing_linux_posture_data()),
+    }, device_info()).await, Err(MfaStartRejection::PostureFailed { failed_checks })
+        if failed_checks == ["device identity proof requires multi-step MFA"]));
+}
+
+#[sqlx::test]
+async fn test_mfa_start_consumes_proof_even_when_session_write_fails(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let (server, pool, location_id, pubkey, _event_rx) = setup_mfa_flow_server(options).await;
+    let device = Device::find_by_pubkey(&pool, &pubkey)
+        .await
+        .unwrap()
+        .unwrap();
+    save_posture_policy_with_identity_requirements(&pool, location_id, OsType::Linux, true, false)
+        .await;
+    let key = enroll_posture_identity(&pool, device.id).await;
+    let mut request = MfaFlowStartRequest {
+        location_id,
+        pubkey,
+        posture_data: Some(passing_linux_posture_data()),
+        selected_methods: vec![MfaMethod::Totp as i32],
+        possession_challenge_solution: None,
+    };
+    let response = server
+        .mfa_flow_start(request.clone(), device_info())
+        .await
+        .unwrap();
+    let Some(mfa_flow_start_response::Outcome::PossessionChallenge(challenge)) = response.outcome
+    else {
+        panic!("expected a challenge before starting MFA");
+    };
+    request.possession_challenge_solution =
+        Some(sign_posture_challenge(&key, device.id, challenge));
+
+    // Fail the session insert after proof consumption has committed.
+    sqlx::query("ALTER TABLE vpn_client_mfa_session ADD CONSTRAINT reject_mfa_session_write CHECK (false) NOT VALID")
+        .execute(&pool).await.unwrap();
+    assert!(
+        matches!(server.mfa_flow_start(request.clone(), device_info()).await,
+        Err(MfaStartRejection::Status(status)) if status.code() == Code::Internal)
+    );
+    sqlx::query("ALTER TABLE vpn_client_mfa_session DROP CONSTRAINT reject_mfa_session_write")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(server.mfa_flow_start(request, device_info()).await,
+        Err(MfaStartRejection::Status(status)) if status.code() == Code::PermissionDenied)
+    );
 }

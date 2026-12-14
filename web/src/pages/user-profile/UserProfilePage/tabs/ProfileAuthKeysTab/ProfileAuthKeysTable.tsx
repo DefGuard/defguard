@@ -6,6 +6,7 @@ import type { AuthKey, AuthKeyTypeValue } from '../../../../../shared/api/types'
 import { useTableLayout } from '../../../../../shared/components/table/hooks/useTableLayout';
 import { useTableState } from '../../../../../shared/components/table/hooks/useTableState';
 import { TableLayout } from '../../../../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../../../../shared/components/table/tableIds';
 import type { ButtonProps } from '../../../../../shared/defguard-ui/components/Button/types';
 import type {
   MenuItemProps,
@@ -212,7 +213,11 @@ export const ProfileAuthKeysTable = ({ primaryAction }: Props) => {
     [username, writeToClipboard, mapped],
   );
 
-  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const tableState = useTableState({
+    id: TableId.ProfileAuthKeys,
+    scope: username,
+    initialSorting: [{ id: 'name', desc: false }],
+  });
   const layout = useTableLayout({
     data: mapped,
     columns,

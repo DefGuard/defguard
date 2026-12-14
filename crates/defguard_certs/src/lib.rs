@@ -92,7 +92,8 @@ impl CertificateAuthority<'_> {
         ca_params.not_before = now - NOT_BEFORE_OFFSET_SECS;
         ca_params.not_after = now + Duration::days(i64::from(valid_for_days));
 
-        let ca_key_pair = KeyPair::generate()?;
+        // Edge and Gateway adoption require a P-256 issuer.
+        let ca_key_pair = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
 
         Self::from_key_cert_params(ca_key_pair, ca_params)
     }

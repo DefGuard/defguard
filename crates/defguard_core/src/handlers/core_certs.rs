@@ -1,8 +1,7 @@
 use axum::{Extension, Json, extract::State, http::StatusCode};
 use defguard_certs::{CertificateInfo, der_to_pem, parse_pem_certificate};
-use defguard_common::datetime::now_utc;
 use defguard_common::{
-    datetime::format_naive,
+    datetime::{format_naive, now_utc},
     db::models::{Certificates, Settings},
     types::proxy::ProxyControlMessage,
 };

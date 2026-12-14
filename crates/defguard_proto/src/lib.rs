@@ -23,6 +23,11 @@ mod generated {
         }
 
         pub mod enterprise {
+            pub mod attestation {
+                pub mod v2 {
+                    tonic::include_proto!("defguard.enterprise.attestation.v2");
+                }
+            }
             pub mod firewall {
                 pub mod v2 {
                     tonic::include_proto!("defguard.enterprise.firewall.v2");
@@ -50,12 +55,6 @@ mod generated {
             }
         }
 
-        pub mod device_identity {
-            pub mod v2 {
-                tonic::include_proto!("defguard.device_identity.v2");
-            }
-        }
-
         pub mod client_common {
             pub mod v2 {
                 tonic::include_proto!("defguard.client_common.v2");
@@ -77,6 +76,9 @@ pub mod worker {
 }
 
 pub mod enterprise {
+    pub mod attestation {
+        pub use crate::generated::defguard::enterprise::attestation::v2::*;
+    }
     pub mod firewall {
         pub use crate::generated::defguard::enterprise::firewall::v2::*;
     }
@@ -96,19 +98,10 @@ pub mod common {
     pub use crate::generated::defguard::common::v2::*;
 }
 
-pub mod device_identity {
-    pub use crate::generated::defguard::device_identity::v2::*;
-}
-
 pub mod client_common {
     pub use crate::generated::defguard::client_common::v2::*;
 }
 
-use self::{
-    client_types::MfaMethod,
-    enterprise::monitor::{Direction, Status as ConnStatus},
-    proxy::{CoreError, CoreErrorCode},
-};
 use defguard_common::{
     db::{
         Id,
@@ -123,6 +116,11 @@ use defguard_common::{
 use serde::Serialize;
 use tonic::{Code, Status};
 
+use self::{
+    client_types::MfaMethod,
+    enterprise::monitor::{Direction, Status as ConnStatus},
+    proxy::{CoreError, CoreErrorCode},
+};
 use crate::gateway::Configuration;
 
 // Client MFA methods

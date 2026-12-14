@@ -3,6 +3,7 @@
 mod apple;
 mod challenge_data;
 mod finish;
+pub(crate) mod possession;
 mod session;
 mod start;
 pub mod tpm;
@@ -44,6 +45,9 @@ fn apple_error(error: AppleError) -> Status {
 }
 
 #[cfg(test)]
+pub(crate) use apple::test_support::Evidence as AppleEvidence;
+
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
@@ -51,3 +55,6 @@ mod integration_tests;
 
 #[cfg(test)]
 mod apple_integration_tests;
+
+#[cfg(test)]
+mod apple_possession_tests;

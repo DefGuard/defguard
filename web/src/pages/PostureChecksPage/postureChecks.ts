@@ -114,7 +114,10 @@ export const getPostureCheckColumnFilterOptions = (
   ios: toSelectionOptions(versionValues.ios, (value) => `iOS ${value}+`),
   android: [
     ...toSelectionOptions(versionValues.android, (value) => `Android ${value}+`),
-    ...toRequirementSelectionOptions([PostureCheckRequirement.DeviceIntegrity]),
+    ...toRequirementSelectionOptions([
+      PostureCheckRequirement.DeviceIntegrity,
+      PostureCheckRequirement.SecurityUpdates,
+    ]),
   ],
   defguard_desktop: toSelectionOptions(
     versionValues.defguardDesktop,
@@ -226,10 +229,14 @@ const getOsRuleParts = (
         summaryParts: [
           mapAnyVersionSummary(rule.min_os_version, (value) => `Android ${value}+`),
           rule.device_integrity_required && PostureCheckRequirement.DeviceIntegrity,
+          isPresent(rule.android_security_patch_level_max_age) &&
+            PostureCheckRequirement.SecurityUpdates,
         ],
         filterParts: [
           mapVersionFilterValue(rule.min_os_version),
           rule.device_integrity_required && PostureCheckRequirement.DeviceIntegrity,
+          isPresent(rule.android_security_patch_level_max_age) &&
+            PostureCheckRequirement.SecurityUpdates,
         ],
       };
     default:

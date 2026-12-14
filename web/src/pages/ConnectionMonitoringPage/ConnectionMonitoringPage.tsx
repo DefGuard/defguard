@@ -6,6 +6,7 @@ import { type ConnectionEventSortKey, SortDirection } from '../../shared/api/typ
 import { Page } from '../../shared/components/Page/Page';
 import { TableSkeleton } from '../../shared/components/skeleton/TableSkeleton/TableSkeleton';
 import { useTableState } from '../../shared/components/table/hooks/useTableState';
+import { TableId } from '../../shared/components/table/tableIds';
 import { EmptyStateFlexible } from '../../shared/defguard-ui/components/EmptyStateFlexible/EmptyStateFlexible';
 import { isPresent } from '../../shared/defguard-ui/utils/isPresent';
 import { TablePageLayout } from '../../shared/layout/TablePageLayout/TablePageLayout';
@@ -17,7 +18,10 @@ import { canUseEnterpriseFeature, licenseActionCheck } from '../../shared/utils/
 import { ConnectionLogTable } from './ConnectionLogTable';
 
 const ConnectionLog = () => {
-  const tableState = useTableState({ initialSorting: [{ id: 'timestamp', desc: true }] });
+  const tableState = useTableState({
+    id: TableId.ConnectionLog,
+    initialSorting: [{ id: 'timestamp', desc: true }],
+  });
   const { search, dateRange, sorting, columnFilters, filterParams } = tableState;
 
   const { data: filterOptions } = useQuery(getConnectionEventFilterOptionsQueryOptions);

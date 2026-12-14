@@ -521,11 +521,13 @@ fn apply_os_rule_filters(
         requirements.contains(&OsRequirementFilter::AdJoined),
         &format!(" AND COALESCE({alias}.ad_domain_joined_required, false) = true"),
     );
-    append_bool_filter(
-        query_builder,
-        requirements.contains(&OsRequirementFilter::SecurityUpdates),
-        &format!(" AND {alias}.windows_security_update_max_age IS NOT NULL"),
-    );
+    if requirements.contains(&OsRequirementFilter::SecurityUpdates) {
+        let column = match os_type {
+            OsType::Android => "android_security_patch_level_max_age",
+            _ => "windows_security_update_max_age",
+        };
+        query_builder.push(format!(" AND {alias}.{column} IS NOT NULL"));
+    }
     append_bool_filter(
         query_builder,
         requirements.contains(&OsRequirementFilter::DeviceIntegrity),

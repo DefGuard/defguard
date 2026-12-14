@@ -22,6 +22,8 @@ pub enum PostureCheckError {
 #[derive(Debug)]
 pub enum FailureReason {
     MissingPostureData,
+    DeviceNotAttested,
+    DeviceNotVerified,
     OsNotAllowed,
     ClientVersionTooOld {
         required: String,
@@ -57,6 +59,8 @@ pub enum FailureReason {
 impl fmt::Display for FailureReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::DeviceNotAttested => write!(f, "device attestation is required"),
+            Self::DeviceNotVerified => write!(f, "device ownership verification is required"),
             Self::MissingPostureData => write!(f, "posture data is missing"),
             Self::OsNotAllowed => write!(f, "operating system is not allowed"),
             Self::ClientVersionTooOld { required, actual } => {
@@ -104,7 +108,13 @@ impl fmt::Display for FailureReason {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct IdentityRequirements {
+    pub attestation: bool,
+    pub verification: bool,
+}
+
 pub(crate) enum PostureResult {
-    Pass,
+    Pass(IdentityRequirements),
     Fail(Vec<FailureReason>),
 }

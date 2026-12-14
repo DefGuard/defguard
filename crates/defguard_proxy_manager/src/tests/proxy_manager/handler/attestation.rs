@@ -21,7 +21,7 @@ use defguard_core::{
 };
 use defguard_proto::{
     client_types::{AttestationFinishRequest, AttestationStartRequest},
-    device_identity::{
+    enterprise::attestation::{
         AttestationChallengeSolution, AttestationIdentity, AttestationStatus, IdentityErrorCode,
         TpmAttestationIdentity, TpmAttestationResponse, attestation_challenge_solution,
         attestation_identity,

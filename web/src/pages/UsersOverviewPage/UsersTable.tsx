@@ -25,6 +25,7 @@ import { TableValuesListCell } from '../../shared/components/TableValuesListCell
 import { useTableLayout } from '../../shared/components/table/hooks/useTableLayout';
 import { useTableState } from '../../shared/components/table/hooks/useTableState';
 import { TableLayout } from '../../shared/components/table/TableLayout/TableLayout';
+import { TableId } from '../../shared/components/table/tableIds';
 import { Avatar } from '../../shared/defguard-ui/components/Avatar/Avatar';
 import { Badge } from '../../shared/defguard-ui/components/Badge/Badge';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
@@ -77,7 +78,10 @@ const getEnableErrorMessage = (
 };
 
 export const UsersTable = () => {
-  const tableState = useTableState({ initialSorting: [{ id: 'name', desc: false }] });
+  const tableState = useTableState({
+    id: TableId.Users,
+    initialSorting: [{ id: 'name', desc: false }],
+  });
   const { columnFilters, search, sorting } = tableState;
 
   const CUSTOM_NO_GROUPS = 'CUSTOM_NO_GROUPS';

@@ -12,6 +12,7 @@ import { LicenseFeature } from '../../shared/api/types';
 import { Page } from '../../shared/components/Page/Page';
 import { TableSkeleton } from '../../shared/components/skeleton/TableSkeleton/TableSkeleton';
 import { useTableState } from '../../shared/components/table/hooks/useTableState';
+import { TableId } from '../../shared/components/table/tableIds';
 import type { TableColumnFiltersState } from '../../shared/components/table/types';
 import type { ButtonProps } from '../../shared/defguard-ui/components/Button/types';
 import { TablePageLayout } from '../../shared/layout/TablePageLayout/TablePageLayout';
@@ -61,7 +62,7 @@ const PostureChecksContent = () => {
     ...getDevicePostureVersionMetadataQueryOptions,
     enabled: shouldFetchPostureChecksEnterpriseData(canUseEnterprise),
   });
-  const tableState = useTableState();
+  const tableState = useTableState({ id: TableId.PostureChecks });
   const { columnFilters } = tableState;
   const [selectedRow, setSelectedRow] = useState<PostureCheckRow | null>(null);
   const queryClient = useQueryClient();
