@@ -1031,8 +1031,7 @@ const EditLocationForm = ({
             {(field) => (
               <field.FormToggle
                 label={m.location_connection_monitoring_toggle_label()}
-                // Without the license the API rejects enabling, but turning it off must work.
-                disabled={!canUseConnectionMonitoring && !field.state.value}
+                disabled={!canUseConnectionMonitoring}
               />
             )}
           </form.AppField>
