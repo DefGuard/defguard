@@ -368,9 +368,11 @@ fn valid_settings() -> Settings {
     }
 }
 
+type PurgeField = (&'static str, fn(&mut Settings) -> &mut i32, i32);
+
 #[test]
 fn test_validate_purge_settings_range() {
-    let fields: [(&str, fn(&mut Settings) -> &mut i32, i32); 4] = [
+    let fields: [PurgeField; 4] = [
         (
             "stats_purge_frequency_hours",
             |settings| &mut settings.stats_purge_frequency_hours,
