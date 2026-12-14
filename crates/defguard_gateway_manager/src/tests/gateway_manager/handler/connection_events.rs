@@ -113,6 +113,12 @@ async fn test_drops_connection_events_while_location_monitoring_is_disabled(
     context
         .mock_gateway()
         .send_connection_events(vec![build_connection_event()]);
+    // The handler reads the toggle when it takes a batch and takes messages in order, so
+    // forwarded peer stats mean the first batch saw monitoring off.
+    context
+        .mock_gateway()
+        .send_peer_stats(build_peer_stats("203.0.113.10:51820"));
+    context.recv_peer_stats().await;
 
     context.set_connection_monitoring(true).await;
     context
