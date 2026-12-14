@@ -13,7 +13,7 @@ use tonic::Code;
 use super::{AttestationData, qualifying_data};
 use crate::db::models::enrollment::{ENROLLMENT_TOKEN_TYPE, Token};
 
-const SESSION_TIMEOUT: Duration = Duration::from_secs(1800);
+const SESSION_TIMEOUT: Duration = Duration::from_mins(30);
 const WIREGUARD_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
 fn now() -> PrimitiveDateTime {

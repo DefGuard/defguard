@@ -6,6 +6,7 @@ use std::{borrow::Cow, collections::BTreeMap, iter, sync::LazyLock};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use defguard_common::datetime::to_primitive_utc;
+use der::Encode;
 use serde::Deserialize;
 use thiserror::Error;
 use time::PrimitiveDateTime;
@@ -319,11 +320,7 @@ mod tests {
             .expect("insert test CA");
         let cas = builder.build();
         let ca_key = cas.cas().keys().next().expect("one CA");
-        let ca_key_hex: String = ca_key
-            .as_ref()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let ca_key_hex = defguard_common::hex::to_lower_hex(ca_key);
         assert_eq!(certificate_sha256(&der), ca_key_hex);
     }
 

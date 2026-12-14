@@ -11,7 +11,7 @@ async fn test_invalid_forwarded_proto_is_not_treated_as_missing() {
     request
         .headers_mut()
         .insert(FORWARDED_PROTO, HeaderValue::from_bytes(&[0xff]).unwrap());
-    let (mut parts, _) = request.into_parts();
+    let (mut parts, ()) = request.into_parts();
     let headers = ForwardAuthHeaders::from_request_parts(&mut parts, &())
         .await
         .unwrap();

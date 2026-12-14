@@ -17,7 +17,7 @@ use defguard_common::{
 };
 use defguard_proto::enterprise::firewall::Protocol as ProtoProtocol;
 use ipnetwork::IpNetwork;
-use rand::{Rng, rngs::ThreadRng, thread_rng};
+use rand::{Rng, RngExt, rng, rngs::ThreadRng};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -68,13 +68,13 @@ fn set_test_license_business() {
 }
 
 fn random_user_with_id<R: Rng>(rng: &mut R, id: Id) -> User<Id> {
-    let mut user: User<Id> = rng.r#gen();
+    let mut user: User<Id> = rng.random();
     user.id = id;
     user
 }
 
 fn random_network_device_with_id<R: Rng>(rng: &mut R, id: Id) -> Device<Id> {
-    let device: Device = rng.r#gen();
+    let device: Device = rng.random();
     let mut device = device.with_id(id);
     device.device_type = DeviceType::Network;
     device
@@ -93,7 +93,7 @@ async fn create_test_user_with_devices<R: Rng>(
     pool: &PgPool,
     test_locations: &[&WireguardNetwork<Id>],
 ) -> User<Id> {
-    let user: User<NoId> = rng.r#gen();
+    let user: User<NoId> = rng.random();
     let user = user.save(pool).await.unwrap();
 
     for device_number in 1u8..=2 {
@@ -169,9 +169,9 @@ async fn create_test_users_and_devices(
     test_locations: Vec<&WireguardNetwork<Id>>,
 ) {
     // create two users
-    let user_1: User<NoId> = rng.r#gen();
+    let user_1: User<NoId> = rng.random();
     let user_1 = user_1.save(pool).await.unwrap();
-    let user_2: User<NoId> = rng.r#gen();
+    let user_2: User<NoId> = rng.random();
     let user_2 = user_2.save(pool).await.unwrap();
 
     // create two devices for each user and create network configurations for all test locations
@@ -335,7 +335,7 @@ async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectO
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default();
@@ -343,15 +343,15 @@ async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectO
     let mut location = location.save(&pool).await.unwrap();
 
     // Setup test users and their devices
-    let user_1: User<NoId> = rng.r#gen();
+    let user_1: User<NoId> = rng.random();
     let user_1 = user_1.save(&pool).await.unwrap();
-    let user_2: User<NoId> = rng.r#gen();
+    let user_2: User<NoId> = rng.random();
     let user_2 = user_2.save(&pool).await.unwrap();
-    let user_3: User<NoId> = rng.r#gen();
+    let user_3: User<NoId> = rng.random();
     let user_3 = user_3.save(&pool).await.unwrap();
-    let user_4: User<NoId> = rng.r#gen();
+    let user_4: User<NoId> = rng.random();
     let user_4 = user_4.save(&pool).await.unwrap();
-    let user_5: User<NoId> = rng.r#gen();
+    let user_5: User<NoId> = rng.random();
     let user_5 = user_5.save(&pool).await.unwrap();
 
     for user in [&user_1, &user_2, &user_3, &user_4, &user_5] {
@@ -708,7 +708,7 @@ async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectO
 async fn test_generate_firewall_rules_ipv6(_: PgPoolOptions, options: PgConnectOptions) {
     set_test_license_business();
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -718,15 +718,15 @@ async fn test_generate_firewall_rules_ipv6(_: PgPoolOptions, options: PgConnectO
     let mut location = location.save(&pool).await.unwrap();
 
     // Setup test users and their devices
-    let user_1: User<NoId> = rng.r#gen();
+    let user_1: User<NoId> = rng.random();
     let user_1 = user_1.save(&pool).await.unwrap();
-    let user_2: User<NoId> = rng.r#gen();
+    let user_2: User<NoId> = rng.random();
     let user_2 = user_2.save(&pool).await.unwrap();
-    let user_3: User<NoId> = rng.r#gen();
+    let user_3: User<NoId> = rng.random();
     let user_3 = user_3.save(&pool).await.unwrap();
-    let user_4: User<NoId> = rng.r#gen();
+    let user_4: User<NoId> = rng.random();
     let user_4 = user_4.save(&pool).await.unwrap();
-    let user_5: User<NoId> = rng.r#gen();
+    let user_5: User<NoId> = rng.random();
     let user_5 = user_5.save(&pool).await.unwrap();
 
     for user in [&user_1, &user_2, &user_3, &user_4, &user_5] {
@@ -1095,7 +1095,7 @@ async fn test_generate_firewall_rules_ipv4_and_ipv6(_: PgPoolOptions, options: P
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -1108,15 +1108,15 @@ async fn test_generate_firewall_rules_ipv4_and_ipv6(_: PgPoolOptions, options: P
     let mut location = location.save(&pool).await.unwrap();
 
     // Setup test users and their devices
-    let user_1: User<NoId> = rng.r#gen();
+    let user_1: User<NoId> = rng.random();
     let user_1 = user_1.save(&pool).await.unwrap();
-    let user_2: User<NoId> = rng.r#gen();
+    let user_2: User<NoId> = rng.random();
     let user_2 = user_2.save(&pool).await.unwrap();
-    let user_3: User<NoId> = rng.r#gen();
+    let user_3: User<NoId> = rng.random();
     let user_3 = user_3.save(&pool).await.unwrap();
-    let user_4: User<NoId> = rng.r#gen();
+    let user_4: User<NoId> = rng.random();
     let user_4 = user_4.save(&pool).await.unwrap();
-    let user_5: User<NoId> = rng.r#gen();
+    let user_5: User<NoId> = rng.random();
     let user_5 = user_5.save(&pool).await.unwrap();
 
     for user in [&user_1, &user_2, &user_3, &user_4, &user_5] {
@@ -1601,7 +1601,7 @@ async fn test_alias_kinds(_: PgPoolOptions, options: PgConnectOptions) {
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -1750,7 +1750,7 @@ async fn test_destination_alias_only_acl(_: PgPoolOptions, options: PgConnectOpt
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -1967,7 +1967,7 @@ async fn test_allow_all_groups_expands_all_group_members_into_firewall_sources(
 ) {
     set_test_license_business();
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -2093,7 +2093,7 @@ async fn test_allow_all_groups_deduplicates_shared_group_members_before_source_r
 ) {
     set_test_license_business();
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -2234,7 +2234,7 @@ async fn test_deny_all_groups_excludes_members_of_every_group_from_firewall_sour
 ) {
     set_test_license_business();
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -2355,7 +2355,7 @@ async fn test_deny_all_groups_deduplicates_shared_group_members_before_source_fi
 ) {
     set_test_license_business();
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -2505,7 +2505,7 @@ async fn test_empty_manual_destination_only_acl(_: PgPoolOptions, options: PgCon
     set_test_license_business();
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test locations with IPv4 and IPv6 addresses
     let mut location_ipv4 = WireguardNetwork::default()
@@ -2528,9 +2528,9 @@ async fn test_empty_manual_destination_only_acl(_: PgPoolOptions, options: PgCon
     let location_ipv4_and_ipv6 = location_ipv4_and_ipv6.save(&pool).await.unwrap();
 
     // Setup some test users and their devices
-    let user_1: User<NoId> = rng.r#gen();
+    let user_1: User<NoId> = rng.random();
     let user_1 = user_1.save(&pool).await.unwrap();
-    let user_2: User<NoId> = rng.r#gen();
+    let user_2: User<NoId> = rng.random();
     let user_2 = user_2.save(&pool).await.unwrap();
 
     for user in [&user_1, &user_2] {

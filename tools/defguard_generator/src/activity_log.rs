@@ -29,7 +29,11 @@ use defguard_event_logger::description::{
     get_api_event_description,
     get_enrollment_event_description as get_core_enrollment_event_description,
 };
-use rand::{Rng, rngs::ThreadRng, seq::SliceRandom};
+use rand::{
+    RngExt,
+    rngs::ThreadRng,
+    seq::{IndexedRandom, SliceRandom},
+};
 use time::Duration;
 
 #[allow(dead_code, clippy::large_enum_variant)]
@@ -438,7 +442,7 @@ pub async fn generate_activity_log(
 ) -> Result<()> {
     info!("Running activity log generator with config: {config:#?}");
 
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
 
     let mut users = prepare_users(pool, &mut rng, config.num_users.max(1)).await?;
 
@@ -491,7 +495,7 @@ pub async fn generate_activity_log(
             .expect("user_devices is non-empty");
         let kind = *kind_pool.choose(&mut rng).expect("kind_pool is non-empty");
 
-        let timestamp = now - Duration::seconds(rng.gen_range(0..span_seconds));
+        let timestamp = now - Duration::seconds(rng.random_range(0..span_seconds));
 
         let ctx = BuildContext {
             user,
@@ -650,7 +654,7 @@ fn build_event(rng: &mut ThreadRng, ctx: &BuildContext, kind: EventKind) -> Gene
             )
         }
         EventKind::MfaLoginFailed => {
-            let (mfa_method, message) = if rng.r#gen::<bool>() {
+            let (mfa_method, message) = if rng.random::<bool>() {
                 (
                     MFAMethod::OneTimePassword,
                     "TOTP code verification failed".to_string(),
@@ -850,18 +854,10 @@ fn build_event(rng: &mut ThreadRng, ctx: &BuildContext, kind: EventKind) -> Gene
             )
         }
         EventKind::GroupsBulkAssigned => {
-            let group_count = rng.gen_range(1..=ctx.groups.len().min(2));
-            let groups: Vec<Group<Id>> = ctx
-                .groups
-                .choose_multiple(rng, group_count)
-                .cloned()
-                .collect();
-            let user_count = rng.gen_range(1..=ctx.users.len().min(5));
-            let users: Vec<User<Id>> = ctx
-                .users
-                .choose_multiple(rng, user_count)
-                .cloned()
-                .collect();
+            let group_count = rng.random_range(1..=ctx.groups.len().min(2));
+            let groups: Vec<Group<Id>> = ctx.groups.sample(rng, group_count).cloned().collect();
+            let user_count = rng.random_range(1..=ctx.users.len().min(5));
+            let users: Vec<User<Id>> = ctx.users.sample(rng, user_count).cloned().collect();
             defguard(
                 EventType::GroupsBulkAssigned,
                 serde_json::to_value(GroupsBulkAssignedMetadata {
@@ -1096,7 +1092,7 @@ fn build_vpn_event(
 
 fn fabricate_security_key(rng: &mut ThreadRng, user_id: Id) -> WebAuthn<Id> {
     WebAuthn {
-        id: rng.gen_range(1_000..1_000_000),
+        id: rng.random_range(1_000..1_000_000),
         user_id,
         name: SECURITY_KEY_NAMES
             .choose(rng)
@@ -1115,7 +1111,7 @@ fn fabricate_security_key(rng: &mut ThreadRng, user_id: Id) -> WebAuthn<Id> {
 }
 
 fn fabricate_network_device(rng: &mut ThreadRng, user_id: Id) -> Device<Id> {
-    let mut device: Device = rng.r#gen();
+    let mut device: Device = rng.random();
     device.name = NETWORK_DEVICE_NAMES
         .choose(rng)
         .expect("NETWORK_DEVICE_NAMES is non-empty")
@@ -1123,7 +1119,7 @@ fn fabricate_network_device(rng: &mut ThreadRng, user_id: Id) -> Device<Id> {
     device.user_id = user_id;
     device.device_type = DeviceType::Network;
     device.description = None;
-    device.with_id(rng.gen_range(1_000..1_000_000))
+    device.with_id(rng.random_range(1_000..1_000_000))
 }
 
 fn random_user_agent(rng: &mut ThreadRng) -> &'static str {

@@ -884,7 +884,7 @@ impl ClientMfaServer {
                         debug!(
                             "No active license - skipping posture check for location {location}"
                         );
-                        PostureResult::Pass(Default::default())
+                        PostureResult::Pass(IdentityRequirements::default())
                     }
                     Err(PostureCheckError::DbError(e)) => {
                         error!("DB error during posture validation: {e}");

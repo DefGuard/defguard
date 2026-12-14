@@ -13,7 +13,7 @@ use defguard_proto::enterprise::{
 };
 use openssl::{hash::MessageDigest, nid::Nid, pkey::PKey, sign::Verifier};
 use prost::Message;
-use rand::{RngCore, rngs::OsRng};
+use rand::{TryRng, rngs::SysRng};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
 use time::Duration;
@@ -127,7 +127,7 @@ pub(crate) async fn issue(
     let identity = identity(pool, device.id, location_id, purpose, "issue").await?;
     // Append a nonce from the OS CSPRNG so identical requests still get distinct signed bytes.
     let mut nonce = [0; NONCE_LEN];
-    OsRng.try_fill_bytes(&mut nonce).map_err(|error| {
+    SysRng.try_fill_bytes(&mut nonce).map_err(|error| {
         error!(%error, device_id = device.id, location_id, ?purpose, "Failed to generate connection challenge nonce");
         Status::internal("failed to generate posture challenge nonce")
     })?;

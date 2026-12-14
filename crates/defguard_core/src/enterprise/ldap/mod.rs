@@ -1,18 +1,20 @@
 use std::{collections::HashSet, future::Future};
 
-use defguard_common::db::{
-    Id,
-    models::{
-        Settings, User,
-        group::Group,
-        settings::{LdapSyncStatus, update_current_settings},
+use defguard_common::{
+    db::{
+        Id,
+        models::{
+            Settings, User,
+            group::Group,
+            settings::{LdapSyncStatus, update_current_settings},
+        },
     },
+    random::gen_alphanumeric,
 };
 #[cfg(not(test))]
 use ldap3::Ldap;
 use ldap3::{Mod, dn_escape, ldap_escape};
 use model::UserObjectClass;
-use rand::Rng;
 use sqlx::PgPool;
 use sync::{get_ldap_sync_status, is_ldap_desynced, set_ldap_sync_status};
 use tokio::sync::mpsc::UnboundedSender;
@@ -693,11 +695,7 @@ impl LDAPConnection {
             // LDAP may not accept no password, this is a workaround when we don't have access to
             // the user's password
             debug!("Generating random password for user {user}, as no password has been specified");
-            let random_password = rand::thread_rng()
-                .sample_iter(&rand::distributions::Alphanumeric)
-                .take(32)
-                .map(char::from)
-                .collect::<String>();
+            let random_password = gen_alphanumeric(32);
 
             debug!("Generated random password for user {user}");
             random_password

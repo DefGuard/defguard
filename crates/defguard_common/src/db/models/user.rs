@@ -9,9 +9,8 @@ use argon2::{
 };
 use model_derive::Model;
 use rand::{
-    Rng,
-    distributions::{Alphanumeric, DistString, Standard},
-    prelude::Distribution,
+    Rng, RngExt,
+    distr::{Alphanumeric, Distribution, SampleString, StandardUniform},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgExecutor, PgPool, Type, query, query_as, query_scalar};
@@ -1294,72 +1293,42 @@ impl User<Id> {
     }
 }
 
-impl Distribution<User<Id>> for Standard {
+impl Distribution<User<Id>> for StandardUniform {
     fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> User<Id> {
-        User {
-            id: rng.r#gen(),
-            username: Alphanumeric.sample_string(rng, 8),
-            password_hash: rng
-                .r#gen::<bool>()
-                .then_some(Alphanumeric.sample_string(rng, 8)),
-            last_name: Alphanumeric.sample_string(rng, 8),
-            first_name: Alphanumeric.sample_string(rng, 8),
-            email: format!("{}@defguard.net", Alphanumeric.sample_string(rng, 6)),
-            // FIXME: generate an actual phone number
-            phone: rng
-                .r#gen::<bool>()
-                .then_some(Alphanumeric.sample_string(rng, 9)),
-            mfa_enabled: rng.r#gen(),
-            is_active: true,
-            openid_sub: rng
-                .r#gen::<bool>()
-                .then_some(Alphanumeric.sample_string(rng, 8)),
-            totp_enabled: rng.r#gen(),
-            email_mfa_enabled: rng.r#gen(),
-            totp_secret: (0..20).map(|_| rng.r#gen()).collect(),
-            email_mfa_secret: (0..20).map(|_| rng.r#gen()).collect(),
-            mfa_method: match rng.r#gen_range(0..4) {
-                0 => MFAMethod::None,
-                1 => MFAMethod::Webauthn,
-                2 => MFAMethod::OneTimePassword,
-                _ => MFAMethod::Email,
-            },
-            recovery_codes: (0..3).map(|_| Alphanumeric.sample_string(rng, 6)).collect(),
-            from_ldap: false,
-            ldap_pass_randomized: false,
-            ldap_rdn: None,
-            ldap_user_path: None,
-            ldap_remote_enrollment_completed: false,
-            enrollment_pending: false,
-        }
+        let id = rng.random();
+        rng.random::<User<NoId>>().with_id(id)
     }
 }
 
-impl Distribution<User<NoId>> for Standard {
+impl Distribution<User<NoId>> for StandardUniform {
     fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> User<NoId> {
         User {
             id: NoId,
             username: Alphanumeric.sample_string(rng, 8),
             password_hash: rng
-                .r#gen::<bool>()
+                .random::<bool>()
                 .then_some(Alphanumeric.sample_string(rng, 8)),
             last_name: Alphanumeric.sample_string(rng, 8),
             first_name: Alphanumeric.sample_string(rng, 8),
             email: format!("{}@defguard.net", Alphanumeric.sample_string(rng, 6)),
             // FIXME: generate an actual phone number
             phone: rng
-                .r#gen::<bool>()
+                .random::<bool>()
                 .then_some(Alphanumeric.sample_string(rng, 9)),
-            mfa_enabled: rng.r#gen(),
+            mfa_enabled: rng.random(),
             is_active: true,
             openid_sub: rng
-                .r#gen::<bool>()
+                .random::<bool>()
                 .then_some(Alphanumeric.sample_string(rng, 8)),
-            totp_enabled: rng.r#gen(),
-            email_mfa_enabled: rng.r#gen(),
-            totp_secret: (0..20).map(|_| rng.r#gen()).collect(),
-            email_mfa_secret: (0..20).map(|_| rng.r#gen()).collect(),
-            mfa_method: match rng.r#gen_range(0..4) {
+            totp_enabled: rng.random(),
+            email_mfa_enabled: rng.random(),
+            totp_secret: rng
+                .random::<bool>()
+                .then(|| rng.random::<[u8; 20]>().to_vec()),
+            email_mfa_secret: rng
+                .random::<bool>()
+                .then(|| rng.random::<[u8; 20]>().to_vec()),
+            mfa_method: match rng.random_range(0..4) {
                 0 => MFAMethod::None,
                 1 => MFAMethod::Webauthn,
                 2 => MFAMethod::OneTimePassword,

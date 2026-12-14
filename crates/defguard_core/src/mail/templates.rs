@@ -18,7 +18,7 @@ use time::{
     OffsetDateTime, PrimitiveDateTime, format_description::BorrowedFormatItem,
     macros::format_description,
 };
-use time_tz::{Offset, OffsetDateTimeExt, TimeZone, Tz, timezones};
+use time_tz::{Offset, TimeZone, ToTimezone, Tz, timezones};
 use tracing::{debug, warn};
 
 use super::{Attachment, Mail, MailError, MailMessage};

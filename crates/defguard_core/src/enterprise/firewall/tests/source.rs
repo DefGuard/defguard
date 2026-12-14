@@ -1,7 +1,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use defguard_common::gateway_types::{IpAddress, IpVersion};
-use rand::thread_rng;
+use rand::rng;
 
 use crate::enterprise::firewall::{
     get_source_addrs, get_source_network_devices, get_source_users,
@@ -10,7 +10,7 @@ use crate::enterprise::firewall::{
 
 #[test]
 fn test_get_relevant_users() {
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // prepare allowed and denied users lists with shared elements
     let user_1 = random_user_with_id(&mut rng, 1);
@@ -27,7 +27,7 @@ fn test_get_relevant_users() {
 
 #[test]
 fn test_get_relevant_network_devices() {
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // prepare allowed and denied network devices lists with shared elements
     let device_1 = random_network_device_with_id(&mut rng, 1);

@@ -36,7 +36,7 @@ fn certificate(common_name: &str, vendor: &str, kind: &str, not_after: &str) -> 
     })
 }
 
-fn bundle_json(certificates: Vec<Value>) -> String {
+fn bundle_json(certificates: &[Value]) -> String {
     json!({
         "generatedAt": "2026-11-01T00:00:00Z",
         "tpmCaCertificates": { "tag": "2026-06-10" },
@@ -54,7 +54,7 @@ fn sample_bundle() -> TpmTrustBundle {
         "2040-01-01T00:00:00Z",
     );
     tpm_ca["sources"] = json!(["tpm-ca-certificates", "microsoft"]);
-    parse_bundle(&bundle_json(vec![
+    parse_bundle(&bundle_json(&[
         tpm_ca,
         certificate(
             "Infineon OPTIGA ECC Manufacturing CA",
@@ -117,14 +117,14 @@ fn test_rejects_tampered_certificates() {
     let mut wrong_digest = certificate("A", "Intel", "root", "2040-01-01T00:00:00Z");
     wrong_digest["sha256"] = json!("00".repeat(32));
     assert!(matches!(
-        parse_bundle(&bundle_json(vec![wrong_digest])),
+        parse_bundle(&bundle_json(&[wrong_digest])),
         Err(TpmBundleError::Digest { .. })
     ));
 
     let mut bad_base64 = certificate("A", "Intel", "root", "2040-01-01T00:00:00Z");
     bad_base64["der"] = json!("not base64!");
     assert!(matches!(
-        parse_bundle(&bundle_json(vec![bad_base64])),
+        parse_bundle(&bundle_json(&[bad_base64])),
         Err(TpmBundleError::Base64 { .. })
     ));
 
@@ -132,7 +132,7 @@ fn test_rejects_tampered_certificates() {
     not_x509["der"] = json!(BASE64_STANDARD.encode([1, 2, 3]));
     not_x509["sha256"] = json!(sha256::digest([1u8, 2, 3].as_slice()));
     assert!(matches!(
-        parse_bundle(&bundle_json(vec![not_x509])),
+        parse_bundle(&bundle_json(&[not_x509])),
         Err(TpmBundleError::Certificate { .. })
     ));
 }
@@ -141,7 +141,7 @@ fn test_rejects_tampered_certificates() {
 fn test_rejects_bundle_without_roots() {
     let intermediate = certificate("A", "Intel", "intermediate", "2040-01-01T00:00:00Z");
     assert!(matches!(
-        parse_bundle(&bundle_json(vec![intermediate])),
+        parse_bundle(&bundle_json(&[intermediate])),
         Err(TpmBundleError::NoRoots)
     ));
 }

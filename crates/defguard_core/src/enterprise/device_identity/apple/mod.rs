@@ -5,7 +5,7 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use openssl::{
     error::ErrorStack,
     stack::Stack,
-    x509::{X509, X509StoreContext, store::X509StoreBuilder},
+    x509::{X509, X509StoreContext, X509StoreContextRef, store::X509StoreBuilder},
 };
 use serde_cbor::Value;
 use sha2::{Digest, Sha256};
@@ -154,8 +154,12 @@ fn verify_chain(leaf: &[u8], intermediates: &[Vec<u8>], root_pem: &[u8]) -> Resu
         candidates.push(parse(der)?)?;
     }
     let leaf = parse(leaf)?;
-    let verified = X509StoreContext::new()?
-        .init(&store, &leaf, &candidates, |context| context.verify_cert())?;
+    let verified = X509StoreContext::new()?.init(
+        &store,
+        &leaf,
+        &candidates,
+        X509StoreContextRef::verify_cert,
+    )?;
     if !verified {
         return Err(invalid("App Attest certificate chain is not trusted"));
     }

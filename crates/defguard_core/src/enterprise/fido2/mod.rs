@@ -164,7 +164,7 @@ async fn verify_client_fido2_assertion(
     let passkeys =
         WebAuthn::passkeys_for_user(pool, user_id, Some(AuthenticatorKind::Hardware)).await?;
     let signed = passkeys.iter().any(|passkey| {
-        credential_id.is_none_or(|credential_id| passkey.cred_id().as_ref() == credential_id)
+        credential_id.is_none_or(|credential_id| passkey.cred_id().as_slice() == credential_id)
             && to_ctap_public_key(passkey).is_some_and(|public_key| {
                 verify_assertion(rp_id, &public_key, challenge.as_bytes(), assertion)
             })

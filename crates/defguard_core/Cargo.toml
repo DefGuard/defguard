@@ -19,10 +19,10 @@ defguard_web_ui.workspace = true
 model_derive.workspace = true
 
 # mail (moved in-crate from the former defguard_mail crate)
-css-inline = "0.26"
+css-inline = { version = "0.28", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] } # match with qrcode
 lettre.workspace = true
-mrml = "6.0"
+mrml = "7.0"
 pulldown-cmark.workspace = true
 qrcode = { version = "0.15", default-features = false, features = ["image"] }
 
@@ -39,6 +39,7 @@ base64.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 ctap-hid-fido2.workspace = true
+der.workspace = true
 futures.workspace = true
 humantime.workspace = true
 # match version used by sqlx
@@ -138,16 +139,16 @@ ed25519-dalek.workspace = true
 getrandom.workspace = true
 hyper-util.workspace = true
 rcgen.workspace = true
-reqwest = { version = "0.12", features = [
+reqwest = { workspace = true, features = [
     "cookies",
     "json",
     "multipart",
-    "rustls-tls",
+    "rustls-tls-webpki-roots-no-provider",
     "stream",
 ], default-features = false }
 serde_qs = "1.0"
 tower.workspace = true
-webauthn-authenticator-rs = { version = "0.5", features = ["softpasskey"] }
+webauthn-authenticator-rs = { workspace = true, features = ["softpasskey"] }
 wiremock = "0.6"
 
 [build-dependencies]

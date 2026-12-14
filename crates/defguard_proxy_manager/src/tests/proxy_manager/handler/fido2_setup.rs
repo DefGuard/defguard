@@ -16,6 +16,7 @@ use defguard_core::{
     events::ApiEventType,
 };
 use defguard_proto::{client_types::MfaMethod, proxy::core_response};
+use der::Encode;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use webauthn_authenticator_rs::{
     AuthenticatorBackend, WebauthnAuthenticator,
@@ -60,11 +61,11 @@ fn soft_token(trusted: bool) -> (SoftToken, Vec<u8>) {
 }
 
 fn register(
-    authenticator: impl AuthenticatorBackend,
+    mut authenticator: impl AuthenticatorBackend,
     origin: Url,
     ccr: CreationChallengeResponse,
 ) -> String {
-    let rpkc: RegisterPublicKeyCredential = WebauthnAuthenticator::new(authenticator)
+    let rpkc: RegisterPublicKeyCredential = authenticator
         .do_registration(origin, ccr)
         .expect("software authenticator registration");
     serde_json::to_string(&rpkc).expect("serialize attestation")

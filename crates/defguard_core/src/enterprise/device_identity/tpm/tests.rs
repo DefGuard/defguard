@@ -161,7 +161,7 @@ fn test_verification_rejects_wrong_secret_context_keys_and_signature() {
             "signature_trailing" => evidence.signature.as_mut().unwrap().signature.push(0),
             "missing_signature" => evidence.signature = None,
             "identity" => {
-                evidence.identity_public[22..].copy_from_slice(&fixture.metadata.ak_public[22..])
+                evidence.identity_public[22..].copy_from_slice(&fixture.metadata.ak_public[22..]);
             }
             _ => unreachable!(),
         }
