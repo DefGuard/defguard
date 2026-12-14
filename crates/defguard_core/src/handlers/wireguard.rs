@@ -587,9 +587,11 @@ pub(crate) async fn modify_network(
     data.validate_client_mtu()?;
     data.validate_allowed_groups()?;
     data.validate_group_client_mtus()?;
-    data.validate_connection_monitoring_license()?;
 
     let network = find_network(network_id, &appstate.pool).await?;
+    if !network.connection_monitoring {
+        data.validate_connection_monitoring_license()?;
+    }
     // store network before mods
     let before = network.clone();
     let mut network = network.try_set_address(&data.address)?;

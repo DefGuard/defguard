@@ -11,7 +11,10 @@ use defguard_common::{
         },
     },
 };
-use defguard_core::handlers::Auth;
+use defguard_core::{
+    enterprise::license::{License, LicenseTier, SupportType, set_cached_license},
+    handlers::Auth,
+};
 use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -19,7 +22,7 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
-use time::{Duration, PrimitiveDateTime};
+use time::{Duration, OffsetDateTime, PrimitiveDateTime};
 
 use super::common::{
     client::TestClient, make_network, make_test_client, set_enterprise_license, setup_pool,
@@ -534,4 +537,64 @@ async fn test_enabling_location_connection_monitoring_requires_license(
 
     let location: Value = client.get(&path).send().await.json().await;
     assert_eq!(location["connection_monitoring"], true);
+}
+
+#[sqlx::test]
+async fn test_location_with_monitoring_stays_editable_after_license_expires(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let (client, _) = make_test_client(pool).await;
+
+    let auth = Auth::new("admin", "pass123");
+    let response = client.post("/api/v1/auth").json(&auth).send().await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    set_enterprise_license();
+    let response = client
+        .post("/api/v1/network")
+        .json(&location_json(true))
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let location: Value = response.json().await;
+    let path = format!("/api/v1/network/{}", location["id"]);
+
+    set_cached_license(Some(License::new(
+        "test_customer".to_owned(),
+        false,
+        Some(OffsetDateTime::now_utc() - Duration::days(1)),
+        None,
+        None,
+        LicenseTier::Enterprise,
+        SupportType::Basic,
+        Vec::new(),
+    )));
+
+    let mut body = location_json(true);
+    body["name"] = json!("renamed");
+    let response = client.put(&path).json(&body).send().await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "editing a monitored location must work after the license expires"
+    );
+    let location: Value = client.get(&path).send().await.json().await;
+    assert_eq!(location["name"], "renamed");
+    assert_eq!(location["connection_monitoring"], true);
+
+    let response = client.put(&path).json(&location_json(false)).send().await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "turning monitoring off must work after the license expires"
+    );
+
+    let response = client.put(&path).json(&location_json(true)).send().await;
+    assert_eq!(
+        response.status(),
+        StatusCode::FORBIDDEN,
+        "turning monitoring on again must need a license"
+    );
 }
