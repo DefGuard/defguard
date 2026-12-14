@@ -31,11 +31,10 @@ tonic.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-reqwest = { version = "0.12", features = [
+reqwest = { workspace = true, default-features = false, features = [
     "cookies",
     "json",
-    "rustls-tls",
-], default-features = false }
+] }
 tracing-subscriber.workspace = true
 
 [lints]

@@ -539,8 +539,7 @@ mod tests {
     fn init_rustls_crypto_provider() {
         static INIT: Once = Once::new();
         INIT.call_once(|| {
-            #[allow(deprecated)]
-            rustls::crypto::ring::default_provider()
+            rustls::crypto::aws_lc_rs::default_provider()
                 .install_default()
                 .ok();
         });
