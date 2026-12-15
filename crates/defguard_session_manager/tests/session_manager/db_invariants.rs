@@ -47,6 +47,41 @@ async fn count_active_sessions(pool: &sqlx::PgPool, location_id: Id, device_id: 
 }
 
 #[sqlx::test]
+async fn test_db_rejects_disconnected_session_with_psk(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let location = create_location(&pool).await;
+    let user = create_user(&pool).await;
+    let device = create_device(&pool, user.id).await;
+    attach_device_to_location(&pool, location.id, device.id).await;
+    let session_id = insert_session(&pool, location.id, user.id, device.id, "connected")
+        .await
+        .unwrap();
+    query("UPDATE vpn_client_session SET preshared_key = 'test-psk' WHERE id = $1")
+        .bind(session_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let error = query("UPDATE vpn_client_session SET state = 'disconnected' WHERE id = $1")
+        .bind(session_id)
+        .execute(&pool)
+        .await
+        .expect_err("constraint must reject a disconnected session with a PSK");
+    match error {
+        sqlx::Error::Database(error) => {
+            assert_eq!(error.code().as_deref(), Some("23514"));
+            assert_eq!(
+                error.constraint(),
+                Some("vpn_client_session_disconnected_without_psk")
+            );
+        }
+        other => panic!("expected check constraint error, got {other:?}"),
+    }
+}
+
+#[sqlx::test]
 async fn test_db_rejects_second_active_session_for_same_device_location(
     _: PgPoolOptions,
     options: PgConnectOptions,

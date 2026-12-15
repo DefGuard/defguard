@@ -1930,8 +1930,7 @@ impl ClientMfaServer {
             let is_connected = session.state == VpnClientSessionState::Connected;
             let is_mfa_session = session.is_mfa_session;
             let disconnect_timestamp = now_utc();
-            session.disconnected_at = Some(disconnect_timestamp);
-            session.state = VpnClientSessionState::Disconnected;
+            session.mark_disconnected(disconnect_timestamp);
             session.save(&mut *conn).await.map_err(|err| {
                 error!("Failed to revoke rejected posture session {session:?}: {err}");
                 Status::internal("unexpected error")
