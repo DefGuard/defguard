@@ -613,6 +613,10 @@ impl LDAPConnection {
         username: &str,
         password: &str,
     ) -> Result<User, LdapError> {
+        // LDAP can accept a bind with an empty password without authenticating the user.
+        if password.is_empty() {
+            return Err(LdapError::EmptyPassword);
+        }
         debug!("Performing LDAP user search: {username}");
         let username_escape = ldap_escape(username);
         let mut entries = self

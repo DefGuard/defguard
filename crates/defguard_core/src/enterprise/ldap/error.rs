@@ -17,6 +17,8 @@ pub enum LdapError {
     /// at conversion time and can never surface through Display or Debug.
     #[error("LDAP error: {0}")]
     Ldap(String),
+    #[error("LDAP user authentication requires a non-empty password")]
+    EmptyPassword,
     #[error("Object not found: {0}")]
     ObjectNotFound(String),
     #[error("Missing required LDAP settings: {0}")]
