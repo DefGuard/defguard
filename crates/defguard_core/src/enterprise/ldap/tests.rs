@@ -3179,6 +3179,31 @@ async fn test_sync_ldap_to_defguard_does_not_exceed_user_license_limit(
     )));
 }
 
+#[tokio::test]
+async fn test_ldap_rejects_empty_password_without_binding_user() {
+    let mut ldap_conn = LDAPConnection::create().await.unwrap();
+    let config = ldap_conn.config.clone();
+    let username = "ldap_empty_password";
+    let user = make_test_user(
+        username,
+        Some(username.to_owned()),
+        Some("ou=users,dc=example,dc=com".to_owned()),
+    );
+    ldap_conn.test_client_mut().add_test_user(&user, &config);
+
+    let result = ldap_conn.get_user_by_credentials(username, "").await;
+
+    assert!(
+        !ldap_conn
+            .test_client_mut()
+            .get_events()
+            .iter()
+            .any(|event| matches!(event, LdapEvent::UserBound { .. })),
+        "LDAP credential validation must not attempt a user bind for an empty password"
+    );
+    assert!(result.is_err(), "An empty LDAP password must be rejected");
+}
+
 #[sqlx::test]
 async fn test_ldap_login_does_not_create_user_when_user_license_limit_is_reached(
     _: PgPoolOptions,
