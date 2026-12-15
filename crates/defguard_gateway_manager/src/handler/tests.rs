@@ -22,7 +22,8 @@ use defguard_common::{
     gateway_types::WireguardPeer,
     secret::SecretStringWrapper,
 };
-use defguard_proto::gateway::{Configuration, PeerStats, core_response};
+use defguard_core::enterprise::license::{License, LicenseTier, SupportType, set_cached_license};
+use defguard_proto::gateway::{Configuration, PeerStats, core_response, update};
 use prost_types::Timestamp;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use time::macros::datetime;
@@ -181,6 +182,7 @@ fn gen_config_maps_network_fields() {
             rules: Vec::new(),
             snat_bindings: Vec::new(),
         }),
+        true,
     );
 
     assert_eq!(config.name, "test-network");
@@ -189,6 +191,7 @@ fn gen_config_maps_network_fields() {
     assert_eq!(config.addresses, ["10.10.0.1/24", "fd00::1/64"]);
     assert_eq!(config.mtu, 1420);
     assert_eq!(config.fwmark, 4321);
+    assert!(config.connection_monitoring);
 
     let peer = config
         .peers
@@ -212,10 +215,57 @@ fn gen_config_maps_network_fields() {
 
 #[test]
 fn gen_config_preserves_absent_firewall_config_and_empty_peers() {
-    let config = Configuration::new(&build_network(), Vec::new(), None);
+    let config = Configuration::new(&build_network(), Vec::new(), None, false);
 
     assert_eq!(config.peers, [] as [defguard_proto::gateway::Peer; 0]);
     assert!(config.firewall_config.is_none());
+    assert!(!config.connection_monitoring);
+}
+
+#[tokio::test]
+async fn test_network_update_carries_connection_monitoring() {
+    let (tx, mut rx) = unbounded_channel();
+    let mut handler = GatewayUpdatesHandler::new(test_network(false), "gateway", None, tx);
+    let mut location = test_network(false);
+
+    for (monitoring, tier, expected) in [
+        (true, None, false),
+        (true, Some(LicenseTier::Enterprise), true),
+        (false, Some(LicenseTier::Enterprise), false),
+    ] {
+        location.connection_monitoring = monitoring;
+        set_cached_license(tier.map(|tier| {
+            License::new(
+                "test-customer-id".to_owned(),
+                false,
+                None,
+                None,
+                None,
+                tier,
+                SupportType::Basic,
+                Vec::new(),
+            )
+        }));
+        handler
+            .handle_event(GatewayCommand::NetworkModified(
+                location.clone(),
+                Vec::new(),
+                None,
+            ))
+            .await
+            .unwrap();
+
+        let Some(core_response::Payload::Update(update)) = rx.try_recv().unwrap().payload else {
+            panic!("expected an update");
+        };
+        let Some(update::Update::Network(config)) = update.update else {
+            panic!("expected a network update");
+        };
+        assert_eq!(
+            config.connection_monitoring, expected,
+            "monitoring {monitoring}, license {tier:?}"
+        );
+    }
 }
 
 fn test_handler<'a>(mfa_enabled: bool) -> GatewayUpdatesHandler<'a> {

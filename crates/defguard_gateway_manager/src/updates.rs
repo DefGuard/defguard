@@ -11,6 +11,7 @@ use defguard_common::{
     gateway_types::{FirewallConfig, WireguardPeer},
     secret::SecretStringWrapper,
 };
+use defguard_core::enterprise::has_enterprise_access;
 use defguard_proto::{
     enterprise::firewall::FirewallConfig as ProtoFirewallConfig,
     gateway::{Configuration, CoreResponse, Peer, Update, UpdateType, core_response, update},
@@ -304,22 +305,17 @@ impl<'a> GatewayUpdatesHandler<'a> {
         update_type: UpdateType,
     ) -> Result<(), Status> {
         debug!("Sending network update for network {network}");
-        let peers = peers.into_iter().map(Into::into).collect();
-        let firewall_config = firewall_config.map(ProtoFirewallConfig::from);
+        let config = Configuration::new(
+            network,
+            peers,
+            firewall_config,
+            network.connection_monitoring && has_enterprise_access(None),
+        );
         if let Err(err) = self.tx.send(CoreResponse {
             id: 0,
             payload: Some(core_response::Payload::Update(Update {
                 update_type: update_type as i32,
-                update: Some(update::Update::Network(Configuration {
-                    name: network.name.clone(),
-                    private_key: network.prvkey.clone(),
-                    addresses: network.address().iter().map(ToString::to_string).collect(),
-                    port: network.port.cast_unsigned(),
-                    peers,
-                    firewall_config,
-                    mtu: network.mtu.cast_unsigned(),
-                    fwmark: network.fwmark as u32,
-                })),
+                update: Some(update::Update::Network(config)),
             })),
         }) {
             let msg = format!(
@@ -353,6 +349,7 @@ impl<'a> GatewayUpdatesHandler<'a> {
                     firewall_config: None,
                     mtu: DEFAULT_WIREGUARD_MTU.cast_unsigned(),
                     fwmark: 0,
+                    connection_monitoring: false,
                 })),
             })),
         }) {

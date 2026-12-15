@@ -26,6 +26,8 @@ use crate::{
 pub mod smtp;
 
 const SECRET_KEY_MIN_LEN: usize = 64;
+const MAX_PURGE_FREQUENCY_HOURS: i32 = 8760;
+const MAX_PURGE_THRESHOLD_DAYS: i32 = 36_500;
 
 global_value!(SETTINGS, Option<Settings>, None, set_settings, get_settings);
 pub const OPENID_KEY_SIZE: usize = 2048;
@@ -112,6 +114,12 @@ pub enum SettingsValidationError {
     InvalidDefguardUrl(String),
     #[error("LDAP attribute `{0}` cannot be used to store enrollment tokens")]
     ForbiddenLdapEnrollmentTokenAttr(String),
+    #[error("`{field}` must be between 1 and {max}, got {value}")]
+    PurgeSettingOutOfRange {
+        field: &'static str,
+        value: i32,
+        max: i32,
+    },
 }
 
 /// Attributes holding a credential or the entry's identifier, which a token must not overwrite.
@@ -295,6 +303,9 @@ pub struct Settings {
     pub password_reset_token_timeout_hours: i32,
     pub enrollment_session_timeout_minutes: i32,
     pub password_reset_session_timeout_minutes: i32,
+    pub enable_connection_event_purge: bool,
+    pub connection_event_purge_frequency_hours: i32,
+    pub connection_event_purge_threshold_days: i32,
 }
 
 // Implement manually to avoid exposing the license key.
@@ -643,7 +654,9 @@ impl Settings {
             public_proxy_url, default_admin_id, secret_key, openid_signing_key_der, \
             enable_stats_purge, stats_purge_frequency_hours, stats_purge_threshold_days, \
             enrollment_token_timeout_hours, password_reset_token_timeout_hours, \
-            enrollment_session_timeout_minutes, password_reset_session_timeout_minutes \
+            enrollment_session_timeout_minutes, password_reset_session_timeout_minutes, \
+            enable_connection_event_purge, connection_event_purge_frequency_hours, \
+            connection_event_purge_threshold_days \
             FROM \"settings\" WHERE id = 1",
         )
         .fetch_optional(executor)
@@ -712,6 +725,25 @@ impl Settings {
             return Err(SettingsValidationError::ForbiddenLdapEnrollmentTokenAttr(
                 attr.to_owned(),
             ));
+        }
+
+        for (field, value, max) in [
+            (
+                "connection_event_purge_frequency_hours",
+                self.connection_event_purge_frequency_hours,
+                MAX_PURGE_FREQUENCY_HOURS,
+            ),
+            (
+                "connection_event_purge_threshold_days",
+                self.connection_event_purge_threshold_days,
+                MAX_PURGE_THRESHOLD_DAYS,
+            ),
+        ] {
+            if !(1..=max).contains(&value) {
+                let error = SettingsValidationError::PurgeSettingOutOfRange { field, value, max };
+                warn!("{error}");
+                return Err(error);
+            }
         }
 
         Ok(())
@@ -798,7 +830,10 @@ impl Settings {
             ldap_disable_password_management = $73, \
             smtp_oauth_tenant_id = $74, \
             smtp_tls_verify_cert = $75, \
-            ldap_enrollment_token_attr = $76 \
+            ldap_enrollment_token_attr = $76, \
+            enable_connection_event_purge = $77, \
+            connection_event_purge_frequency_hours = $78, \
+            connection_event_purge_threshold_days = $79 \
             WHERE id = 1",
             self.openid_enabled,
             self.wireguard_enabled,
@@ -876,6 +911,9 @@ impl Settings {
             self.smtp.oauth_tenant_id,
             self.smtp.tls_verify_cert,
             self.ldap_enrollment_token_attr,
+            self.enable_connection_event_purge,
+            self.connection_event_purge_frequency_hours,
+            self.connection_event_purge_threshold_days,
         )
         .execute(executor)
         .await?;
@@ -1038,6 +1076,16 @@ impl Settings {
     #[must_use]
     pub fn stats_purge_threshold(&self) -> Duration {
         Duration::from_hours(self.stats_purge_threshold_days as u64 * 24)
+    }
+
+    #[must_use]
+    pub fn connection_event_purge_frequency(&self) -> Duration {
+        Duration::from_hours(self.connection_event_purge_frequency_hours as u64)
+    }
+
+    #[must_use]
+    pub fn connection_event_purge_threshold(&self) -> Duration {
+        Duration::from_hours(self.connection_event_purge_threshold_days as u64 * 24)
     }
 
     #[must_use]

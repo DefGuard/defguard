@@ -253,13 +253,14 @@ async fn license_status_check(
     let mut conn = pool.acquire().await?;
     for location in WireguardNetwork::all(pool).await? {
         // These locations have no license-gated gateway state to reconcile.
-        if !location.acl_enabled && !location.mfa_enabled && !location.is_service_location() {
+        if !location.acl_enabled && !location.has_license_gated_config() {
             continue;
         }
 
         let firewall_config = try_get_location_firewall_config(&location, &mut conn).await?;
 
-        if location.mfa_enabled || location.is_service_location() {
+        // Only a full config carries the connection monitoring flag.
+        if location.has_license_gated_config() {
             debug!("Rebuilding gateway peer list for location {location}");
             let peers = get_location_allowed_peers(&location, &mut conn).await?;
             let disable_firewall = location.acl_enabled && firewall_config.is_none();
@@ -713,5 +714,37 @@ mod test {
             reconcile_peers(&pool, location.id).await,
             [] as [WireguardPeer; 0]
         );
+    }
+
+    /// A license change re-sends the full config of a location with only monitoring on.
+    #[sqlx::test]
+    async fn test_license_status_check_resends_config_of_monitored_location(
+        _: PgPoolOptions,
+        options: PgConnectOptions,
+    ) {
+        let pool = setup_pool(options).await;
+        let mut location = WireguardNetwork::default()
+            .try_set_address("10.7.2.1/24")
+            .unwrap();
+        location.name = "monitored-location".to_owned();
+        location.connection_monitoring = true;
+        let monitored = location.save(&pool).await.unwrap();
+        let mut location = WireguardNetwork::default()
+            .try_set_address("10.7.3.1/24")
+            .unwrap();
+        location.name = "plain-location".to_owned();
+        location.save(&pool).await.unwrap();
+
+        let (gateway_tx, mut gateway_rx) = mpsc::unbounded_channel();
+        license_status_check(&pool, gateway_tx).await.unwrap();
+
+        let mut modified = Vec::new();
+        while let Ok(command) = gateway_rx.try_recv() {
+            let GatewayCommand::NetworkModified(location, _, _) = command else {
+                panic!("expected only network updates");
+            };
+            modified.push(location.id);
+        }
+        assert_eq!(modified, [monitored.id]);
     }
 }

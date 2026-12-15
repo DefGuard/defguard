@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE \"wireguard_network\" SET \"name\" = $2,\"address\" = $3,\"port\" = $4,\"pubkey\" = $5,\"prvkey\" = $6,\"endpoint\" = $7,\"dns\" = $8,\"mtu\" = $9,\"fwmark\" = $10,\"client_mtu\" = $11,\"allowed_ips\" = $12,\"allow_all_groups\" = $13,\"connected_at\" = $14,\"acl_enabled\" = $15,\"acl_default_allow\" = $16,\"allowed_ips_from_acl\" = $17,\"keepalive_interval\" = $18,\"peer_disconnect_threshold\" = $19,\"mfa_enabled\" = $20,\"service_location_mode\" = $21 WHERE id = $1",
+  "query": "UPDATE \"wireguard_network\" SET \"name\" = $2,\"address\" = $3,\"port\" = $4,\"pubkey\" = $5,\"prvkey\" = $6,\"endpoint\" = $7,\"dns\" = $8,\"mtu\" = $9,\"fwmark\" = $10,\"client_mtu\" = $11,\"allowed_ips\" = $12,\"allow_all_groups\" = $13,\"connected_at\" = $14,\"acl_enabled\" = $15,\"acl_default_allow\" = $16,\"allowed_ips_from_acl\" = $17,\"keepalive_interval\" = $18,\"peer_disconnect_threshold\" = $19,\"mfa_enabled\" = $20,\"service_location_mode\" = $21,\"connection_monitoring\" = $22 WHERE id = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -36,10 +36,11 @@
               ]
             }
           }
-        }
+        },
+        "Bool"
       ]
     },
     "nullable": []
   },
-  "hash": "40f223f6e6630efef4737ee44584a388cfbfefbece6b31131d85f784adfa9f39"
+  "hash": "8709b0adb677d26c802b620368990d498c92c3880039a129cbe68bfd51338562"
 }

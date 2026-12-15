@@ -481,6 +481,9 @@ pub struct SettingsNoSecrets {
     pub password_reset_token_timeout_hours: i32,
     pub enrollment_session_timeout_minutes: i32,
     pub password_reset_session_timeout_minutes: i32,
+    pub enable_connection_event_purge: bool,
+    pub connection_event_purge_frequency_hours: i32,
+    pub connection_event_purge_threshold_days: i32,
 }
 
 impl From<Settings> for SettingsNoSecrets {
@@ -563,6 +566,9 @@ impl From<Settings> for SettingsNoSecrets {
             password_reset_token_timeout_hours: value.password_reset_token_timeout_hours,
             enrollment_session_timeout_minutes: value.enrollment_session_timeout_minutes,
             password_reset_session_timeout_minutes: value.password_reset_session_timeout_minutes,
+            enable_connection_event_purge: value.enable_connection_event_purge,
+            connection_event_purge_frequency_hours: value.connection_event_purge_frequency_hours,
+            connection_event_purge_threshold_days: value.connection_event_purge_threshold_days,
         }
     }
 }

@@ -136,6 +136,9 @@ pub struct WireguardNetwork<I = NoId> {
     pub mfa_enabled: bool,
     #[model(enum)]
     pub service_location_mode: ServiceLocationMode,
+    /// Store connection events reported by this location's Gateways.
+    #[serde(default)]
+    pub connection_monitoring: bool,
 }
 
 /// Client MTU for members of the listed groups.
@@ -178,6 +181,7 @@ impl fmt::Debug for WireguardNetwork<Id> {
             .field("keepalive_interval", &self.keepalive_interval)
             .field("peer_disconnect_threshold", &self.peer_disconnect_threshold)
             .field("service_location_mode", &self.service_location_mode)
+            .field("connection_monitoring", &self.connection_monitoring)
             .finish()
     }
 }
@@ -268,6 +272,7 @@ impl WireguardNetwork {
             allowed_ips_from_acl,
             mfa_enabled,
             service_location_mode,
+            connection_monitoring: false,
         }
     }
 }
@@ -277,6 +282,12 @@ impl<I> WireguardNetwork<I> {
     #[must_use]
     pub fn is_service_location(&self) -> bool {
         self.service_location_mode != ServiceLocationMode::Disabled
+    }
+
+    /// Returns `true` if a license change requires resending this location's full gateway config.
+    #[must_use]
+    pub fn has_license_gated_config(&self) -> bool {
+        self.mfa_enabled || self.is_service_location() || self.connection_monitoring
     }
 
     /// Address list getter.
@@ -372,7 +383,8 @@ impl WireguardNetwork<Id> {
             peer_disconnect_threshold, acl_enabled, acl_default_allow, \
             allowed_ips_from_acl, \
             mfa_enabled \"mfa_enabled!: bool\", \
-            service_location_mode \"service_location_mode: ServiceLocationMode\" \
+            service_location_mode \"service_location_mode: ServiceLocationMode\", \
+            connection_monitoring \
             FROM wireguard_network WHERE name = $1",
             name
         )
@@ -401,7 +413,8 @@ impl WireguardNetwork<Id> {
             peer_disconnect_threshold, acl_enabled, acl_default_allow, \
             allowed_ips_from_acl, \
             mfa_enabled \"mfa_enabled!: bool\", \
-            service_location_mode \"service_location_mode: ServiceLocationMode\" \
+            service_location_mode \"service_location_mode: ServiceLocationMode\", \
+            connection_monitoring \
             FROM wireguard_network WHERE id IN \
             (SELECT wireguard_network_id FROM wireguard_network_device \
             WHERE device_id = $1 ORDER BY id LIMIT 1)",
@@ -428,7 +441,8 @@ impl WireguardNetwork<Id> {
             peer_disconnect_threshold, acl_enabled, acl_default_allow, \
             allowed_ips_from_acl, \
             mfa_enabled \"mfa_enabled!: bool\", \
-            service_location_mode \"service_location_mode: ServiceLocationMode\" \
+            service_location_mode \"service_location_mode: ServiceLocationMode\", \
+            connection_monitoring \
             FROM wireguard_network WHERE id IN \
             (SELECT wireguard_network_id FROM wireguard_network_device \
             WHERE device_id = $1) \
@@ -451,7 +465,8 @@ impl WireguardNetwork<Id> {
             peer_disconnect_threshold, acl_enabled, acl_default_allow, \
             allowed_ips_from_acl, \
             mfa_enabled \"mfa_enabled!: bool\", \
-            service_location_mode \"service_location_mode: ServiceLocationMode\" \
+            service_location_mode \"service_location_mode: ServiceLocationMode\", \
+            connection_monitoring \
             FROM aclrulenetwork r \
             JOIN wireguard_network n ON n.id = r.network_id \
             WHERE r.rule_id = $1",
@@ -1352,7 +1367,8 @@ impl WireguardNetwork<Id> {
              wn.peer_disconnect_threshold, wn.acl_enabled, wn.acl_default_allow, \
              wn.allowed_ips_from_acl, \
              wn.mfa_enabled \"mfa_enabled!: bool\", \
-             wn.service_location_mode \"service_location_mode: ServiceLocationMode\" \
+             wn.service_location_mode \"service_location_mode: ServiceLocationMode\", \
+             wn.connection_monitoring \
              FROM wireguard_network wn \
              JOIN location_mfa_flow lmf ON lmf.location_id = wn.id \
              JOIN mfa_flow_step mfs ON mfs.flow_id = lmf.flow_id \
@@ -1654,6 +1670,7 @@ impl Default for WireguardNetwork {
             allowed_ips_from_acl: false,
             mfa_enabled: false,
             service_location_mode: ServiceLocationMode::default(),
+            connection_monitoring: false,
         }
     }
 }

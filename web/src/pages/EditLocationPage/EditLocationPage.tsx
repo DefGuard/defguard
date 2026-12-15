@@ -63,6 +63,7 @@ import {
 import { confirmLocationPostureChange } from '../../shared/utils/postureWarning';
 import { Validate } from '../../shared/validate';
 import postureCheckShield from './assets/posture_check_shield.png';
+import { ConnectionLogDescription } from './components/ConnectionLogDescription/ConnectionLogDescription';
 import { knownFlowAssignments } from './components/LocationMfaSection/assignments';
 import { LocationMfaSection } from './components/LocationMfaSection/LocationMfaSection';
 import { getPostureChecksSectionState } from './postureChecksSection';
@@ -187,6 +188,7 @@ const formSchema = z
     service_location_mode: z.enum(LocationServiceMode),
     firewall: z.enum(LocationFirewall),
     allowed_ips_from_acl: z.boolean(),
+    connection_monitoring: z.boolean(),
   })
   .superRefine((value, context) => {
     refineClientMtu(value, context);
@@ -389,6 +391,7 @@ const EditLocationForm = ({
     licenseInfo,
     LicenseFeature.AclAllowedIps,
   ).result;
+  const canUseConnectionMonitoring = canUseEnterpriseFeature(licenseInfo).result;
   const canUseBusiness = canUseBusinessFeature(licenseInfo).result;
   // Group-scoped MFA assignments require an Enterprise license.
   const canUseMfaGroupOverrides = canUseEnterpriseFeature(licenseInfo).result;
@@ -451,6 +454,18 @@ const EditLocationForm = ({
       </>
     );
   }, [serviceLocationLocked]);
+
+  const connectionMonitoringLabelContent = useMemo(() => {
+    if (canUseConnectionMonitoring) return undefined;
+    return (
+      <>
+        <p>{m.license_enterprise_required()}</p>
+        <a href={externalLink.defguard.pricing} target="_blank" rel="noreferrer">
+          {m.license_upgrade_to_unlock()}
+        </a>
+      </>
+    );
+  }, [canUseConnectionMonitoring]);
 
   const firewallLabelContent = useMemo(() => {
     if (!firewallLocked) return undefined;
@@ -567,6 +582,7 @@ const EditLocationForm = ({
       service_location_mode: location.service_location_mode,
       firewall: locationToFirewall(location),
       allowed_ips_from_acl: location.allowed_ips_from_acl,
+      connection_monitoring: location.connection_monitoring,
     }),
     [location],
   );
@@ -1005,6 +1021,21 @@ const EditLocationForm = ({
             </>
           )}
         </form.Subscribe>
+        <EditPageFormSection
+          label={m.location_edit_section_connection_monitoring()}
+          labelContent={connectionMonitoringLabelContent}
+        >
+          <ConnectionLogDescription />
+          <SizedBox height={ThemeSpacing.Xl} />
+          <form.AppField name="connection_monitoring">
+            {(field) => (
+              <field.FormToggle
+                label={m.location_connection_monitoring_toggle_label()}
+                disabled={!canUseConnectionMonitoring}
+              />
+            )}
+          </form.AppField>
+        </EditPageFormSection>
         <EditPageFormSection
           label={m.cmp_nav_item_posture_checks()}
           labelContent={postureChecksLabelContent}

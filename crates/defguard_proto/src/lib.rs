@@ -333,6 +333,7 @@ impl Configuration {
         location: &WireguardNetwork<Id>,
         peers: Vec<WireguardPeer>,
         maybe_firewall_config: Option<FirewallConfig>,
+        connection_monitoring: bool,
     ) -> Self {
         Self {
             name: location.name.clone(),
@@ -343,6 +344,7 @@ impl Configuration {
             firewall_config: maybe_firewall_config.map(Into::into),
             mtu: location.mtu.cast_unsigned(),
             fwmark: location.fwmark as u32,
+            connection_monitoring,
         }
     }
 }
