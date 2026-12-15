@@ -284,6 +284,7 @@ async fn test_replacing_posture_session_emits_vpn_session_deauthorized_event(
         .expect("failed to reload old posture session")
         .expect("expected old posture session");
     assert_eq!(old_session.state, VpnClientSessionState::Disconnected);
+    assert!(old_session.preshared_key.is_none());
 }
 
 /// A caller with no token must be refused. Without this, knowing a device's public key is
@@ -895,6 +896,7 @@ async fn test_posture_check_failure_revokes_active_session(
         .expect("expected active posture session");
     assert_eq!(active_session.state, VpnClientSessionState::Disconnected);
     assert!(active_session.disconnected_at.is_some());
+    assert!(active_session.preshared_key.is_none());
     assert!(
         VpnClientSession::get_all_active_device_sessions_in_location(&pool, location.id, device.id)
             .await

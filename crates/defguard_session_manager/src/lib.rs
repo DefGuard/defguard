@@ -2,10 +2,7 @@ use defguard_common::{
     datetime::now_utc,
     db::{
         Id,
-        models::{
-            Device, User, WireguardNetwork,
-            vpn_client_session::{VpnClientSession, VpnClientSessionState},
-        },
+        models::{Device, User, WireguardNetwork, vpn_client_session::VpnClientSession},
     },
     gateway_event::GatewayCommand,
     messages::peer_stats_update::PeerStatsUpdate,
@@ -291,8 +288,7 @@ impl SessionManager {
         let is_mfa_session = session.is_mfa_session;
 
         // update session record in DB
-        session.disconnected_at = Some(disconnect_timestamp);
-        session.state = VpnClientSessionState::Disconnected;
+        session.mark_disconnected(disconnect_timestamp);
         session.save(&mut *transaction).await?;
 
         // fetch related objects necessary for event context

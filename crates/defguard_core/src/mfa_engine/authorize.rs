@@ -156,8 +156,7 @@ pub async fn disconnect_session(
         })?;
 
     let disconnect_timestamp = now_utc();
-    session.disconnected_at = Some(disconnect_timestamp);
-    session.state = VpnClientSessionState::Disconnected;
+    session.mark_disconnected(disconnect_timestamp);
     session.save(&mut *conn).await.map_err(|err| {
         error!("Failed to update VPN session {}: {err}", session.id);
         AuthorizeError::Db(err)

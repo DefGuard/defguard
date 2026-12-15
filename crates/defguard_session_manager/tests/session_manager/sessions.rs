@@ -337,6 +337,7 @@ async fn test_never_connected_posture_new_session_disconnects_after_threshold(
         VpnClientSessionState::Disconnected
     );
     assert!(disconnected_session.disconnected_at.is_some());
+    assert!(disconnected_session.preshared_key.is_none());
     assert!(
         VpnClientSession::try_get_active_session(&pool, location.id, device.id)
             .await

@@ -198,6 +198,12 @@ impl VpnClientSession {
 }
 
 impl VpnClientSession<Id> {
+    pub fn mark_disconnected(&mut self, timestamp: PrimitiveDateTime) {
+        self.state = VpnClientSessionState::Disconnected;
+        self.disconnected_at = Some(timestamp);
+        self.preshared_key = None;
+    }
+
     /// Tries to fetch the latest active session for a given location and device
     ///
     /// A session is considered active if it's state is `New` or `Connected`

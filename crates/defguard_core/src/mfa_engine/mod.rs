@@ -12,23 +12,19 @@ use std::{
     time::{Duration, Instant},
 };
 
-use defguard_common::{
-    db::{
-        Id,
-        models::{
-            Device, ThrottleScope, User, WireguardNetwork,
-            device::WireguardNetworkDevice,
-            mfa_flow::MfaFlow,
-            vpn_client_mfa_session::{
-                EphemeralState, MFA_FAILED_ATTEMPT_CAP, MfaAttribution, MfaSessionContext,
-                StepOutcome, StepsSnapshot, VPN_MFA_SESSION_TIMEOUT, VpnClientMfaSession,
-                VpnMfaFlowKind,
-            },
-            vpn_client_session::VpnClientMfaMethod,
+use defguard_common::db::{
+    Id,
+    models::{
+        Device, ThrottleScope, User, WireguardNetwork,
+        device::WireguardNetworkDevice,
+        mfa_flow::MfaFlow,
+        vpn_client_mfa_session::{
+            EphemeralState, MFA_FAILED_ATTEMPT_CAP, MfaAttribution, MfaSessionContext, StepOutcome,
+            StepsSnapshot, VPN_MFA_SESSION_TIMEOUT, VpnClientMfaSession, VpnMfaFlowKind,
         },
-        wireguard_key::WireguardKey,
+        vpn_client_session::VpnClientMfaMethod,
     },
-    secret::SecretStringWrapper,
+    wireguard_key::generate_preshared_key,
 };
 use sqlx::{PgConnection, PgPool};
 use tokio::sync::mpsc::UnboundedSender;
@@ -415,8 +411,7 @@ impl MfaEngine {
             })?
             .map(|flow| flow.title);
 
-        let key = WireguardKey::generate();
-        let preshared_key = SecretStringWrapper::from(key.public());
+        let preshared_key = generate_preshared_key();
 
         let vpn_client_session = create_new_session(
             &self.channels,

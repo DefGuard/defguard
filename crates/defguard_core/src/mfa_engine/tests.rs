@@ -127,6 +127,54 @@ fn make_engine(
     )
 }
 
+#[sqlx::test]
+async fn test_superseding_mfa_session_clears_previous_psk(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let location = create_mfa_location(&pool).await;
+    let user = create_user(&pool).await;
+    let device = create_device(&pool, user.id).await;
+    attach_device_to_location(&pool, location.id, device.id).await;
+    let mut previous = VpnClientSession::new(location.id, user.id, device.id, None, true);
+    previous.preshared_key = Some("old-psk".into());
+    let previous = previous.save(&pool).await.unwrap();
+    let (engine, _events, _gateway) = make_engine(pool.clone());
+    let mut conn = pool.acquire().await.unwrap();
+    let replacement = super::authorize::create_new_session(
+        &engine.channels,
+        &mut conn,
+        &location,
+        &user,
+        &device,
+        true,
+        "new-psk".into(),
+    )
+    .await
+    .unwrap();
+    let previous = VpnClientSession::find_by_id(&pool, previous.id)
+        .await
+        .unwrap()
+        .unwrap();
+    let replacement = VpnClientSession::find_by_id(&pool, replacement.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        previous.state,
+        defguard_common::db::models::vpn_client_session::VpnClientSessionState::Disconnected
+    );
+    assert!(previous.preshared_key.is_none());
+    assert_eq!(
+        replacement
+            .preshared_key
+            .as_ref()
+            .map(SecretStringWrapper::expose_secret),
+        Some("new-psk")
+    );
+}
+
 async fn create_user(pool: &PgPool) -> User<Id> {
     User::new(
         "mfa-engine-test-user".to_owned(),
