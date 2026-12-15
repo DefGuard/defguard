@@ -284,6 +284,12 @@ impl<I> WireguardNetwork<I> {
         self.service_location_mode != ServiceLocationMode::Disabled
     }
 
+    /// Returns `true` if a license change requires resending this location's full gateway config.
+    #[must_use]
+    pub fn has_license_gated_config(&self) -> bool {
+        self.mfa_enabled || self.is_service_location() || self.connection_monitoring
+    }
+
     /// Address list getter.
     pub fn address(&self) -> &[IpNetwork] {
         self.address.as_slice()

@@ -253,19 +253,14 @@ async fn license_status_check(
     let mut conn = pool.acquire().await?;
     for location in WireguardNetwork::all(pool).await? {
         // These locations have no license-gated gateway state to reconcile.
-        if !location.acl_enabled
-            && !location.mfa_enabled
-            && !location.is_service_location()
-            && !location.connection_monitoring
-        {
+        if !location.acl_enabled && !location.has_license_gated_config() {
             continue;
         }
 
         let firewall_config = try_get_location_firewall_config(&location, &mut conn).await?;
 
         // Only a full config carries the connection monitoring flag.
-        if location.mfa_enabled || location.is_service_location() || location.connection_monitoring
-        {
+        if location.has_license_gated_config() {
             debug!("Rebuilding gateway peer list for location {location}");
             let peers = get_location_allowed_peers(&location, &mut conn).await?;
             let disable_firewall = location.acl_enabled && firewall_config.is_none();
