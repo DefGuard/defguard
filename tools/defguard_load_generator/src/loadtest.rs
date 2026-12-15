@@ -165,14 +165,14 @@ async fn execute_polling_request(
     {
         Ok(response) => {
             let status = response.status();
-            if !status.is_success() {
-                Err(RequestError::Http(status))
-            } else {
+            if status.is_success() {
                 match response.bytes().await {
                     Ok(_) => Ok(status),
                     Err(error) if error.is_timeout() => Err(RequestError::Timeout),
                     Err(error) => Err(RequestError::Transport(error)),
                 }
+            } else {
+                Err(RequestError::Http(status))
             }
         }
         Err(error) if error.is_timeout() => Err(RequestError::Timeout),

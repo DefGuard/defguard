@@ -529,7 +529,17 @@ pub async fn generate_activity_log(
 }
 
 fn build_kind_pool(locations_available: bool, groups_available: bool) -> Vec<EventKind> {
-    use EventKind::*;
+    use EventKind::{
+        DeviceAdded, DeviceRemoved, EnrollmentCompleted, EnrollmentDeviceAdded, EnrollmentStarted,
+        EnrollmentTokenAdded, GroupMemberAdded, GroupMemberRemoved, GroupsBulkAssigned, Login,
+        LoginFailed, Logout, MfaDisabled, MfaEmailDisabled, MfaEmailEnabled, MfaLogin,
+        MfaLoginFailed, MfaSecurityKeyAdded, MfaSecurityKeyRemoved, MfaTotpDisabled,
+        MfaTotpEnabled, NetworkDeviceAdded, NetworkDeviceRemoved, PasswordChanged,
+        PasswordChangedByAdmin, PasswordReset, PasswordResetCompleted, PasswordResetRequested,
+        PasswordResetStarted, RecoveryCodeLoginFailed, RecoveryCodeUsed, UserAdded,
+        UserMfaDisabled, UserRemoved, VpnConnected, VpnDisconnected, VpnMfaConnected,
+        VpnMfaDisconnected, VpnMfaSuccess,
+    };
 
     let mut weighted: Vec<(EventKind, u8)> = vec![
         (Login, 8),
