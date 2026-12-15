@@ -31,7 +31,7 @@ tonic.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-reqwest = { workspace = true, default-features = false, features = [
+reqwest = { workspace = true, features = [
     "cookies",
     "json",
 ] }
