@@ -180,6 +180,7 @@ pub fn client_config(
     core_client_cert_der: &[u8],
     core_client_cert_key_der: &[u8],
 ) -> Result<rustls::ClientConfig, CertConfigError> {
+    #[allow(deprecated)]
     let provider = Arc::new(crypto::ring::default_provider());
     let roots = root_store_from_ca(ca_cert_der)?;
     let verifier_roots = root_store_from_ca(ca_cert_der)?;
