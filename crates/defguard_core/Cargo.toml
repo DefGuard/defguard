@@ -145,7 +145,7 @@ reqwest = { workspace = true, features = [
     "multipart",
     "rustls-tls-webpki-roots-no-provider",
     "stream",
-], default-features = false }
+] }
 serde_qs = "1.0"
 tower.workspace = true
 webauthn-authenticator-rs = { workspace = true, features = ["softpasskey"] }
