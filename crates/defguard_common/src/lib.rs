@@ -1,5 +1,5 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use rsa::{BigUint, RsaPrivateKey, traits::PublicKeyParts};
+use rsa::{PrivateKey, traits::PublicKeyParts};
 use sha2::{Digest, Sha256};
 
 pub mod auth;
@@ -46,17 +46,17 @@ pub const KEY_LENGTH: usize = 32;
 ///
 /// Used as the key ID (`kid`) for OpenID Connect signing keys.
 #[must_use]
-pub fn rsa_jwk_thumbprint(key: &RsaPrivateKey) -> String {
-    rsa_jwk_thumbprint_from_public(key.n(), key.e())
+pub fn rsa_jwk_thumbprint(key: &PrivateKey) -> String {
+    rsa_jwk_thumbprint_from_public(&key.n_bytes(), &key.e_bytes())
 }
 
-/// Compute the RFC 7638 JWK thumbprint from an RSA public modulus and exponent.
+/// Compute the RFC 7638 JWK thumbprint from minimal big-endian RSA modulus and exponent bytes.
 ///
 /// The JWK members are emitted in the lexicographic order required by
 /// RFC 7638 (`e`, `kty`, `n`) with no whitespace; do not reorder or reformat.
-fn rsa_jwk_thumbprint_from_public(n: &BigUint, e: &BigUint) -> String {
-    let n = URL_SAFE_NO_PAD.encode(n.to_bytes_be());
-    let e = URL_SAFE_NO_PAD.encode(e.to_bytes_be());
+fn rsa_jwk_thumbprint_from_public(n: &[u8], e: &[u8]) -> String {
+    let n = URL_SAFE_NO_PAD.encode(n);
+    let e = URL_SAFE_NO_PAD.encode(e);
     let canonical = format!(r#"{{"e":"{e}","kty":"RSA","n":"{n}"}}"#);
     let digest = Sha256::digest(canonical.as_bytes());
     URL_SAFE_NO_PAD.encode(digest)
@@ -65,8 +65,8 @@ fn rsa_jwk_thumbprint_from_public(n: &BigUint, e: &BigUint) -> String {
 #[cfg(test)]
 mod tests {
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-    use rand::rngs::OsRng;
-    use rsa::{BigUint, RsaPrivateKey};
+    use getrandom::SysRng;
+    use rsa::PrivateKey;
 
     use super::{resolve_reported_version, rsa_jwk_thumbprint_from_public};
 
@@ -90,16 +90,15 @@ mod tests {
         // Feed the known public parameters through the shipped helper so a
         // regression in its canonicalization (member order, key names,
         // encoding) is caught against the RFC's golden thumbprint.
-        let n = BigUint::from_bytes_be(&URL_SAFE_NO_PAD.decode(n_b64u).expect("valid base64url"));
-        let e = BigUint::from_bytes_be(&URL_SAFE_NO_PAD.decode(e_b64u).expect("valid base64url"));
+        let n = URL_SAFE_NO_PAD.decode(n_b64u).expect("valid base64url");
+        let e = URL_SAFE_NO_PAD.decode(e_b64u).expect("valid base64url");
 
         assert_eq!(rsa_jwk_thumbprint_from_public(&n, &e), expected);
     }
 
     #[test]
     fn test_rsa_jwk_thumbprint_is_urlsafe_base64() {
-        let mut rng = OsRng;
-        let key = RsaPrivateKey::new(&mut rng, 2048).expect("failed to generate key");
+        let key = PrivateKey::new(&mut SysRng, 2048).expect("failed to generate key");
         let thumbprint = super::rsa_jwk_thumbprint(&key);
 
         // Must be exactly 43 characters (SHA-256 digest base64url-nopad)
