@@ -1,9 +1,27 @@
 use http::Uri;
+use hyper_rustls::MaybeHttpsStream;
+use tracing::debug;
+
+fn log_tls_session<T>(conn: &MaybeHttpsStream<T>, uri: &Uri) {
+    let MaybeHttpsStream::Https(stream) = conn else {
+        return;
+    };
+    let (_, conn) = stream.inner().get_ref();
+    debug!(
+        "TLS session with {uri}: version={:?}, cipher_suite={:?}, key_exchange={:?}, alpn={:?}",
+        conn.protocol_version(),
+        conn.negotiated_cipher_suite().map(|suite| suite.suite()),
+        conn.negotiated_key_exchange_group()
+            .map(rustls::crypto::SupportedKxGroup::name),
+        conn.alpn_protocol().map(String::from_utf8_lossy),
+    );
+}
 
 /// Rewrites the request URI scheme to https for the TLS connector.
 ///
 /// Tonic expects an http URI for its endpoint, but a custom connector performs
 /// the TLS handshake and requires https to select the TLS path.
+/// Also logs the negotiated TLS parameters at debug level after each handshake.
 #[derive(Clone, Debug)]
 pub struct HttpsSchemeConnector<C> {
     inner: C,
@@ -17,9 +35,12 @@ impl<C> HttpsSchemeConnector<C> {
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
-impl<C> tower_service::Service<Uri> for HttpsSchemeConnector<C>
+impl<C, T> tower_service::Service<Uri> for HttpsSchemeConnector<C>
 where
-    C: tower_service::Service<Uri, Error = BoxError> + Clone + Send + 'static,
+    C: tower_service::Service<Uri, Response = MaybeHttpsStream<T>, Error = BoxError>
+        + Clone
+        + Send
+        + 'static,
     C::Future: Send,
 {
     type Error = BoxError;
@@ -45,6 +66,10 @@ where
             }
         };
         let mut inner = self.inner.clone();
-        Box::pin(async move { inner.call(https_uri).await })
+        Box::pin(async move {
+            let conn = inner.call(https_uri.clone()).await?;
+            log_tls_session(&conn, &https_uri);
+            Ok(conn)
+        })
     }
 }
