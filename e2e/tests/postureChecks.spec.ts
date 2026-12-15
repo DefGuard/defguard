@@ -85,8 +85,8 @@ const osCases: {
   },
   {
     system: { os: 'Android', version: 'Android 14 or higher', period: 'Within 90 days' },
-    summary: ['Android 14 and higher'],
-    row: 'Android 14+',
+    summary: ['Android 14 and higher', 'Within 90 days'],
+    row: 'Android 14+, Security updates',
     drawer: { Version: ['Android 14+'], 'Security patch': ['Within 90 days'] },
   },
 ];
