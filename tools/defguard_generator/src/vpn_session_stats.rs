@@ -212,14 +212,13 @@ async fn truncate_with_restart(pool: &PgPool) -> Result<()> {
 async fn prepare_gateway(pool: &PgPool, location_id: Id) -> Result<Gateway<Id>> {
     // check if a gateway exists already
     let existing_gateways = Gateway::find_by_location_id(pool, location_id).await?;
-    match existing_gateways.into_iter().next() {
-        Some(gateway) => Ok(gateway),
-        None => {
-            let gateway = Gateway::new(location_id, "test", "localhost", 50055, "Generator")
-                .save(pool)
-                .await?;
-            Ok(gateway)
-        }
+    if let Some(gateway) = existing_gateways.into_iter().next() {
+        Ok(gateway)
+    } else {
+        let gateway = Gateway::new(location_id, "test", "localhost", 50055, "Generator")
+            .save(pool)
+            .await?;
+        Ok(gateway)
     }
 }
 #[allow(clippy::too_many_arguments)]
