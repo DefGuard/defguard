@@ -2,8 +2,8 @@ use semver::Version;
 
 /// Parses a version string leniently, accepting `MAJOR`, `MAJOR.MINOR`, or full
 /// semver by zero-padding missing components. Strips a leading `v` prefix.
-pub(super) fn parse_version_lenient(s: &str) -> Option<Version> {
-    let s = s.strip_prefix('v').unwrap_or(s);
+pub(super) fn parse_version_lenient(version_string: &str) -> Option<Version> {
+    let s = version_string.trim_prefix('v');
     if let Ok(v) = Version::parse(s) {
         return Some(v);
     }
@@ -54,7 +54,12 @@ pub(super) fn version_meets_minimum(
 /// client-reported version string parsed leniently — only its major component
 /// is compared; minor and patch are ignored.
 pub(super) fn major_version_meets_minimum(required: i32, actual: &str) -> Option<bool> {
-    let act = parse_version_lenient(actual)?;
+    let mut s = actual;
+    // Ignore everything after a dash. Needed for Linux kernel version matching.
+    if let Some(index) = s.find('-') {
+        s = &s[..index];
+    }
+    let act = parse_version_lenient(s)?;
     Some(act.major >= required as u64)
 }
 
@@ -106,6 +111,11 @@ mod unit_tests {
         assert_eq!(major_version_meets_minimum(23, "22.04"), Some(false));
         // Unparseable actual — None.
         assert_eq!(major_version_meets_minimum(22, "not-a-version"), None);
+        // Fedora 44 kernel version
+        assert_eq!(
+            major_version_meets_minimum(7, "7.3.8-200.fc44-x86_64"),
+            Some(true)
+        );
     }
 
     #[test]
