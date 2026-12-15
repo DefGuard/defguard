@@ -138,6 +138,7 @@ tokio = { version = "1", features = [
     "sync",
     "time",
 ] }
+tokio-rustls = { version = "0.26", default-features = false }
 tokio-stream = "0.1"
 tokio-util = "0.7"
 tonic = { version = "0.14", features = [

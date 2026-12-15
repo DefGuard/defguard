@@ -12,11 +12,18 @@ http.workspace = true
 hyper-rustls.workspace = true
 rustls.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["net"] }
+tokio-rustls.workspace = true
+tokio-stream.workspace = true
 tonic.workspace = true
 tower-service.workspace = true
 x509-parser.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+defguard_certs.workspace = true
+rcgen.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true

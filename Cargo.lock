@@ -1873,11 +1873,15 @@ dependencies = [
 name = "defguard_grpc_tls"
 version = "0.0.0"
 dependencies = [
+ "defguard_certs",
  "http",
  "hyper-rustls",
+ "rcgen",
  "rustls",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
+ "tokio-stream",
  "tonic",
  "tower-service",
  "tracing",

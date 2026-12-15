@@ -8,17 +8,24 @@
 //! - A lightweight in-memory cache (refreshed periodically) avoids database access
 //!   during the handshake and keeps verification synchronous.
 
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    fmt::Display,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 
 use hyper_rustls::HttpsConnectorBuilder;
 use rustls::{
     CertificateError, DistinguishedName, Error as RustlsError, RootCertStore, SignatureScheme,
+    SupportedProtocolVersion,
     client::{
         WebPkiServerVerifier,
         danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
     },
-    crypto,
+    crypto::{CryptoProvider, aws_lc_rs},
     pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime},
+    version::TLS13,
 };
 use thiserror::Error;
 use tokio::sync::watch;
@@ -29,6 +36,22 @@ use x509_parser::parse_x509_certificate;
 use crate::connector::HttpsSchemeConnector;
 
 const TEN_SECS: Duration = Duration::from_secs(10);
+
+/// ML-KEM hybrids exist only in TLS 1.3.
+pub(crate) static PQ_PROTOCOL_VERSIONS: &[&SupportedProtocolVersion] = &[&TLS13];
+
+/// Offers only X25519MLKEM768, so peers without post-quantum support fail instead of downgrading.
+pub(crate) static PQ_PROVIDER: LazyLock<Arc<CryptoProvider>> = LazyLock::new(|| {
+    Arc::new(CryptoProvider {
+        kx_groups: vec![aws_lc_rs::kx_group::X25519MLKEM768],
+        ..aws_lc_rs::default_provider()
+    })
+});
+
+/// Prefixes the error with `context`.
+pub(crate) fn tls_err<E: Display>(context: &'static str) -> impl FnOnce(E) -> CertConfigError {
+    move |err| CertConfigError::TlsConfig(format!("{context}: {err}"))
+}
 
 /// Errors that can occur while building a TLS config with a pinned verifier.
 #[derive(Debug, Error)]
@@ -134,12 +157,14 @@ impl ServerCertVerifier for CertVerifier {
     }
 }
 
-/// Build a root store from the configured CA for WebPKI validation.
-fn root_store_from_ca(ca_cert_der: &[u8]) -> Result<RootCertStore, CertConfigError> {
+/// Build a root store from the CA certificates.
+pub(crate) fn root_store_from_ca(
+    ca_certs: impl IntoIterator<Item = CertificateDer<'static>>,
+) -> Result<RootCertStore, CertConfigError> {
     let mut roots = RootCertStore::empty();
-    roots
-        .add(CertificateDer::from(ca_cert_der.to_vec()))
-        .map_err(|err| CertConfigError::TlsConfig(err.to_string()))?;
+    for ca in ca_certs {
+        roots.add(ca).map_err(tls_err("invalid CA certificate"))?;
+    }
     Ok(roots)
 }
 
@@ -154,6 +179,9 @@ fn root_store_from_ca(ca_cert_der: &[u8]) -> Result<RootCertStore, CertConfigErr
 /// The PEM arguments are the raw PEM bytes (or a string slice coerced to bytes).
 /// Both certificate and key must be in PKCS#8 / SEC1 PEM format as produced by
 /// `defguard_certs`.
+#[deprecated(
+    note = "does not enforce post-quantum key exchange; use `server::pq_server_config` with `server::pq_tls_incoming`"
+)]
 pub fn server_tls_config(
     component_cert_pem: impl AsRef<[u8]>,
     component_key_pem: impl AsRef<[u8]>,
@@ -180,22 +208,21 @@ pub fn client_config(
     core_client_cert_der: &[u8],
     core_client_cert_key_der: &[u8],
 ) -> Result<rustls::ClientConfig, CertConfigError> {
-    let provider = Arc::new(crypto::aws_lc_rs::default_provider());
-    let roots = root_store_from_ca(ca_cert_der)?;
-    let verifier_roots = root_store_from_ca(ca_cert_der)?;
-    let verifier = WebPkiServerVerifier::builder_with_provider(
-        Arc::new(verifier_roots),
-        Arc::clone(&provider),
-    )
-    .build()
-    .map_err(|err| CertConfigError::TlsConfig(err.to_string()))?;
+    let provider = Arc::clone(&PQ_PROVIDER);
+    let roots = Arc::new(root_store_from_ca([CertificateDer::from(
+        ca_cert_der.to_vec(),
+    )])?);
+    let verifier =
+        WebPkiServerVerifier::builder_with_provider(Arc::clone(&roots), Arc::clone(&provider))
+            .build()
+            .map_err(|err| CertConfigError::TlsConfig(err.to_string()))?;
 
     let client_cert = CertificateDer::from(core_client_cert_der.to_vec());
     let client_key = PrivateKeyDer::try_from(core_client_cert_key_der.to_vec())
         .map_err(|err| CertConfigError::TlsConfig(format!("invalid client key DER: {err}")))?;
 
     let builder = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
+        .with_protocol_versions(PQ_PROTOCOL_VERSIONS)
         .map_err(|err| CertConfigError::TlsConfig(err.to_string()))?;
     let mut config = builder
         .with_root_certificates(roots)
