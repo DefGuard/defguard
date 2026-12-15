@@ -10,23 +10,6 @@ pub fn generate_preshared_key() -> SecretStringWrapper {
     SecretStringWrapper::from(BASE64_STANDARD.encode(key))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_preshared_key_is_random_and_redacted() {
-        let first = generate_preshared_key();
-        let second = generate_preshared_key();
-        assert_eq!(
-            BASE64_STANDARD.decode(first.expose_secret()).unwrap().len(),
-            32
-        );
-        assert!(first != second, "two calls returned the same PSK");
-        assert!(!format!("{first:?}").contains(first.expose_secret()));
-    }
-}
-
 /// Utility structure for WireGuard keypair.
 pub struct WireguardKey {
     private: StaticSecret,
@@ -52,5 +35,22 @@ impl WireguardKey {
     #[must_use]
     pub fn public(&self) -> String {
         BASE64_STANDARD.encode(self.public.to_bytes())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_preshared_key_is_random_and_redacted() {
+        let first = generate_preshared_key();
+        let second = generate_preshared_key();
+        assert_eq!(
+            BASE64_STANDARD.decode(first.expose_secret()).unwrap().len(),
+            32
+        );
+        assert!(first != second, "two calls returned the same PSK");
+        assert!(!format!("{first:?}").contains(first.expose_secret()));
     }
 }
