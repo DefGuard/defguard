@@ -135,16 +135,14 @@ impl UserManager {
         Ok(())
     }
 
-    /// Disable user, log out all his sessions and update Gateway state.
+    /// Disable the user, revoke their credentials, and update gateway state.
     pub async fn disable_user(
         &mut self,
         user: &mut User<Id>,
         conn: &mut PgConnection,
     ) -> Result<(), UserManagementError> {
-        user.is_active = false;
-        user.save(&mut *conn).await?;
+        user.deactivate(conn).await?;
         update_counts(&mut *conn).await?;
-        user.logout_all_sessions(&mut *conn).await?;
 
         self.sync_allowed_user_devices(user, conn).await?;
 
