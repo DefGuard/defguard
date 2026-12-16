@@ -39,7 +39,6 @@ base64.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 ctap-hid-fido2.workspace = true
-der.workspace = true
 futures.workspace = true
 humantime.workspace = true
 # match version used by sqlx
