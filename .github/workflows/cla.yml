@@ -1,0 +1,73 @@
+# .github/workflows/cla.yml
+# Requires a signed Contributor Assignment Agreement (CLA.md) before a PR can be merged.
+# Uses a fork of CLA Assistant Lite (upstream contributor-assistant/github-action,
+# archived 2026-03-23). Pin to a full commit SHA from YOUR fork.
+
+name: "CLA"
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, closed, synchronize]
+
+permissions:
+  actions: write
+  contents: read        # signatures live in a separate private repo
+  pull-requests: write
+  statuses: write
+
+jobs:
+  cla:
+    runs-on: ubuntu-latest
+    # React only to PR events or to comments on PRs that contain the signing phrase / recheck
+    if: >
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request &&
+       (github.event.comment.body == 'recheck' ||
+        github.event.comment.body == 'I have read the Individual Contributor Assignment Agreement and I hereby sign the Individual Contributor Assignment Agreement'))
+    steps:
+      # Short-lived (1 h) token from the "Defguard CLA" GitHub App,
+      # scoped to DefGuard/cla-signatures with Contents: write only.
+      # It is revoked automatically when the job ends.
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.CLA_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CLA_APP_PRIVATE_KEY }}
+          owner: DefGuard
+          repositories: cla-signatures
+          permission-contents: write
+
+      - name: CLA Assistant
+        uses: DefGuard/contributor-assistant-github-action@58daaf842ac3e26d08c2bdf26770d6e9c5b965a9
+        env:
+          # Built-in token: comments and status on the PR in this repo
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # App token: writes signatures to DefGuard/cla-signatures
+          PERSONAL_ACCESS_TOKEN: ${{ steps.app-token.outputs.token }}
+        with:
+          # Link to a FIXED version of the agreement (tag or commit), not a moving branch,
+          # so you can prove which text each person accepted.
+          path-to-document: "https://github.com/DefGuard/defguard/blob/cla-v1/CLA.md"
+
+          # Signatures stored outside the public repo
+          remote-organization-name: "DefGuard"
+          remote-repository-name: "cla-signatures"
+          path-to-signatures: "signatures/individual-v1.json"
+          branch: "main"
+
+          # Team members, bots, and other contributors who are allowed to merge PRs without signing the CLA.
+          allowlist: "dependabot[bot],renovate[bot],github-actions[bot],blazej-teonite,filipslezaklab,j-chmielewski,jacobdefguard,jakub-tldr,mike767,moubctez,t-aleksander,teon,Va1ter,kchudy"
+
+          # Must match the sentence at the end of CLA.md exactly
+          custom-pr-sign-comment: "I have read the Individual Contributor Assignment Agreement and I hereby sign the Individual Contributor Assignment Agreement"
+          custom-notsigned-prcomment: >
+            Thank you for your contribution! Before we can merge it, please read the
+            [Individual Contributor Assignment Agreement](https://github.com/DefGuard/defguard/blob/cla-v1/CLA.md)
+            (Defguard sp. z o.o.) and sign it by posting the comment below in this pull request.
+          custom-allsigned-prcomment: "All contributors have signed the Contributor Assignment Agreement. ✅"
+          create-file-commit-message: "Create CLA signatures file"
+          signed-commit-message: "$contributorName signed the CLA in $owner/$repo#$pullRequestNo"
+          lock-pullrequest-aftermerge: false
