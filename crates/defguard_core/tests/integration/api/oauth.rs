@@ -7,7 +7,7 @@ use defguard_common::db::{
         oauth2client::{OAuth2Client, OAuth2ClientSafe},
     },
 };
-use defguard_core::handlers::{Auth, openid_clients::NewOpenIDClient};
+use defguard_core::handlers::{AddUserData, Auth, openid_clients::NewOpenIDClient};
 use reqwest::{
     StatusCode, Url,
     header::{AUTHORIZATION, CONTENT_TYPE},
@@ -18,7 +18,9 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 
-use super::common::{client::TestClient, make_client_with_db, setup_pool};
+use super::common::{
+    client::TestClient, fetch_user_details, get_db_user, make_client_with_db, setup_pool,
+};
 use crate::api::PaginatedApiResponse;
 
 #[sqlx::test]
@@ -922,7 +924,15 @@ async fn issue_token_pair(client: &TestClient, pool: &PgPool) -> (OAuth2Client<I
         .await
         .unwrap();
     let code = authorize_and_get_code(client, &oauth_client).await;
+    let token_pair = exchange_authorization_code(client, &oauth_client, &code).await;
+    (oauth_client, authorized_app.id, token_pair)
+}
 
+async fn exchange_authorization_code(
+    client: &TestClient,
+    oauth_client: &OAuth2Client<Id>,
+    code: &str,
+) -> TokenPair {
     let response = client
         .post("/api/v1/oauth/token")
         .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
@@ -938,7 +948,7 @@ async fn issue_token_pair(client: &TestClient, pool: &PgPool) -> (OAuth2Client<I
         .await;
     assert_eq!(response.status(), StatusCode::OK);
     let tokens: Value = response.json().await;
-    let token_pair = TokenPair {
+    TokenPair {
         access_token: tokens["access_token"]
             .as_str()
             .expect("no access_token in token response")
@@ -947,9 +957,7 @@ async fn issue_token_pair(client: &TestClient, pool: &PgPool) -> (OAuth2Client<I
             .as_str()
             .expect("no refresh_token in token response")
             .to_owned(),
-    };
-
-    (oauth_client, authorized_app.id, token_pair)
+    }
 }
 
 fn new_test_authorization_code() -> AuthCode {
@@ -1053,6 +1061,167 @@ async fn token_row_count(pool: &PgPool, authorized_app_id: Id) -> i64 {
     .fetch_one(pool)
     .await
     .unwrap()
+}
+
+const DEACTIVATION_TEST_USER: &str = "oauth-user";
+const DEACTIVATION_TEST_PASSWORD: &str = "TestPass12345!";
+const DEACTIVATION_TEST_REDIRECT_URI: &str = "http://test.server.tnt:12345/";
+
+async fn seed_oauth_credentials_for_deactivation(
+    client: &TestClient,
+    pool: &PgPool,
+) -> (Id, OAuth2Client<Id>, Id) {
+    let auth = Auth::new("admin", "pass123");
+    let response = client.post("/api/v1/auth").json(&auth).send().await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let new_user = AddUserData {
+        username: DEACTIVATION_TEST_USER.into(),
+        first_name: "OAuth".into(),
+        last_name: "User".into(),
+        email: "oauth-user@example.com".into(),
+        password: Some(DEACTIVATION_TEST_PASSWORD.into()),
+        phone: None,
+    };
+    let response = client.post("/api/v1/user").json(&new_user).send().await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let user = get_db_user(pool, DEACTIVATION_TEST_USER).await;
+
+    let oauth_client = OAuth2Client::new(
+        vec![DEACTIVATION_TEST_REDIRECT_URI.into()],
+        vec!["openid".into()],
+        "Deactivation test client".into(),
+    )
+    .save(pool)
+    .await
+    .unwrap();
+    let authorized_app = OAuth2AuthorizedApp::new(user.id, oauth_client.id)
+        .save(pool)
+        .await
+        .unwrap();
+    OAuth2Token::new(
+        authorized_app.id,
+        DEACTIVATION_TEST_REDIRECT_URI.into(),
+        "openid".into(),
+    )
+    .save(pool)
+    .await
+    .unwrap();
+    AuthCode::new(
+        user.id,
+        oauth_client.client_id.clone(),
+        DEACTIVATION_TEST_REDIRECT_URI.into(),
+        "openid".into(),
+        None,
+        None,
+    )
+    .save(pool)
+    .await
+    .unwrap();
+    (user.id, oauth_client, authorized_app.id)
+}
+
+async fn oauth_credential_counts(
+    pool: &PgPool,
+    user_id: Id,
+    authorized_app_id: Id,
+) -> (i64, usize) {
+    let token_pairs = token_row_count(pool, authorized_app_id).await;
+    let codes = AuthCode::all(pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|code| code.user_id == user_id)
+        .count();
+    (token_pairs, codes)
+}
+
+#[sqlx::test]
+async fn test_bulk_disable_revokes_oauth_credentials(_: PgPoolOptions, options: PgConnectOptions) {
+    let (client, pool) = make_client_with_db(setup_pool(options).await).await;
+    let (user_id, _, app_id) = seed_oauth_credentials_for_deactivation(&client, &pool).await;
+    assert_eq!(
+        oauth_credential_counts(&pool, user_id, app_id).await,
+        (1, 1)
+    );
+
+    let response = client
+        .post("/api/v1/user/bulk-disable")
+        .json(&json!({"users": [user_id]}))
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(!get_db_user(&pool, DEACTIVATION_TEST_USER).await.is_active);
+    assert_eq!(
+        oauth_credential_counts(&pool, user_id, app_id).await,
+        (0, 0)
+    );
+}
+
+#[sqlx::test]
+async fn test_disabling_single_user_revokes_oauth_credentials(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let (client, pool) = make_client_with_db(setup_pool(options).await).await;
+    let (user_id, _, app_id) = seed_oauth_credentials_for_deactivation(&client, &pool).await;
+    assert_eq!(
+        oauth_credential_counts(&pool, user_id, app_id).await,
+        (1, 1)
+    );
+
+    let mut details = fetch_user_details(&client, DEACTIVATION_TEST_USER).await;
+    details.user.is_active = false;
+    let response = client
+        .put(format!("/api/v1/user/{DEACTIVATION_TEST_USER}"))
+        .json(&details.user)
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(!get_db_user(&pool, DEACTIVATION_TEST_USER).await.is_active);
+    assert_eq!(
+        oauth_credential_counts(&pool, user_id, app_id).await,
+        (0, 0)
+    );
+}
+
+#[sqlx::test]
+async fn test_reenable_preserves_oauth_consent_but_not_credentials(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let (client, pool) = make_client_with_db(setup_pool(options).await).await;
+    let (user_id, oauth_client, app_id) =
+        seed_oauth_credentials_for_deactivation(&client, &pool).await;
+    assert_eq!(
+        oauth_credential_counts(&pool, user_id, app_id).await,
+        (1, 1)
+    );
+
+    for action in ["bulk-disable", "bulk-enable"] {
+        let response = client
+            .post(format!("/api/v1/user/{action}"))
+            .json(&json!({"users": [user_id]}))
+            .send()
+            .await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    assert!(get_db_user(&pool, DEACTIVATION_TEST_USER).await.is_active);
+    assert_eq!(
+        oauth_credential_counts(&pool, user_id, app_id).await,
+        (0, 0)
+    );
+
+    let auth = Auth::new(DEACTIVATION_TEST_USER, DEACTIVATION_TEST_PASSWORD);
+    let response = client.post("/api/v1/auth").json(&auth).send().await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let code = authorize_and_get_code(&client, &oauth_client).await;
+    exchange_authorization_code(&client, &oauth_client, &code).await;
+    assert_eq!(
+        oauth_credential_counts(&pool, user_id, app_id).await,
+        (1, 0)
+    );
 }
 
 /// Regression test for DG2608-3: the refresh_token grant must authenticate the OAuth2 client.

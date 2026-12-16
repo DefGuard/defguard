@@ -86,16 +86,14 @@ pub async fn delete_user_and_cleanup_devices(
     Ok(())
 }
 
-/// Disable user, log out all his sessions and update gateways state.
+/// Disable the user, revoke their credentials, and update gateway state.
 pub async fn disable_user(
     user: &mut User<Id>,
     conn: &mut PgConnection,
     gateway_tx: &Sender<GatewayCommand>,
 ) -> Result<(), UserManagementError> {
-    user.is_active = false;
-    user.save(&mut *conn).await?;
+    user.deactivate(conn).await?;
     update_counts(&mut *conn).await?;
-    user.logout_all_sessions(&mut *conn).await?;
     sync_allowed_user_devices(user, conn, gateway_tx).await?;
     Ok(())
 }

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM oauth2token t USING oauth2authorizedapp a WHERE t.oauth2authorizedapp_id = a.id AND a.user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ff8564f60f34e371a63a0f1cfed20ec28ab45a9b6e1a0c1f982e996f6016a90d"
+}
