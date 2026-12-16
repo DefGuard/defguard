@@ -552,6 +552,9 @@ pub async fn authorization(
                                                 "User not found".into(),
                                             ))?;
 
+                                    if !user.is_active {
+                                        return Err(WebError::Forbidden("user is disabled"));
+                                    }
                                     user.verify_mfa_state(&appstate.pool).await?;
 
                                     // Session exists even if user hasn't completed MFA verification
@@ -711,6 +714,10 @@ pub async fn secure_authorization(
     Query(data): Query<AuthenticationRequest>,
     private_cookies: PrivateCookieJar,
 ) -> Result<(StatusCode, HeaderMap, PrivateCookieJar), WebError> {
+    if !session_info.user.is_active {
+        return Err(WebError::Forbidden("user is disabled"));
+    }
+
     let error;
     let mut is_redirect_allowed = false;
     if let Some(oauth2client) =
@@ -1002,25 +1009,36 @@ pub async fn token(
             };
 
             if let Some(code) = &form.code {
-                // Look for `AuthCode`. If found, it will be deleted from the database to avoid
-                // concurrent requests that might return multiple tokens for the same code.
-                // This addresses DG25-24 and conforms to RFC 6749.
-                if let Some(auth_code) = AuthCode::find_code(&appstate.pool, code).await? {
-                    debug!("Consumed authorization_code {code}, client_id `{form_client_id}`");
-                    if let Some(client) = oauth2client.or(form.oauth2client(&appstate.pool).await) {
-                        if !client.enabled {
-                            error!("OAuth client id `{}` is disabled", client.name);
-                            let response = StandardErrorResponse::new(
-                                CoreErrorResponseType::UnauthorizedClient,
-                                None,
-                                None,
-                            );
-                            return Ok(ApiResponse::json(response, StatusCode::BAD_REQUEST));
-                        }
+                let client = match oauth2client {
+                    Some(client) => Some(client),
+                    None => form.oauth2client(&appstate.pool).await,
+                };
+                if let Some(client) = client {
+                    if !client.enabled {
+                        error!("OAuth client id `{}` is disabled", client.name);
+                        let response = StandardErrorResponse::new(
+                            CoreErrorResponseType::UnauthorizedClient,
+                            None,
+                            None,
+                        );
+                        return Ok(ApiResponse::json(response, StatusCode::BAD_REQUEST));
+                    }
 
+                    // Consume only an unexpired code issued to this client. The atomic delete
+                    // prevents concurrent requests from redeeming the same code (DG25-24).
+                    if let Some(auth_code) =
+                        AuthCode::consume_for_client(&appstate.pool, code, &client.client_id)
+                            .await?
+                    {
                         if let Some(user) =
                             User::find_by_id(&appstate.pool, auth_code.user_id).await?
                         {
+                            if !user.is_active {
+                                return Ok(error_response(
+                                    CoreErrorResponseType::InvalidGrant,
+                                    StatusCode::BAD_REQUEST,
+                                ));
+                            }
                             if let Some(authorized_app) =
                                 OAuth2AuthorizedApp::find_by_user_and_oauth2client_id(
                                     &appstate.pool,
@@ -1092,10 +1110,13 @@ pub async fn token(
                             error!("User id {} not found", auth_code.user_id);
                         }
                     } else {
-                        error!("OAuth client id `{form_client_id}` not found");
+                        return Ok(error_response(
+                            CoreErrorResponseType::InvalidGrant,
+                            StatusCode::BAD_REQUEST,
+                        ));
                     }
                 } else {
-                    error!("OAuth auth code not found");
+                    error!("OAuth client id `{form_client_id}` not found");
                 }
             } else {
                 error!("No code provided in request for client id `{form_client_id}`");
@@ -1210,6 +1231,10 @@ pub async fn userinfo(State(appstate): State<AppState>, headers: HeaderMap) -> A
     let Some(user) = User::find_by_id(&appstate.pool, authorized_app.user_id).await? else {
         return Err(WebError::Authorization("User not found".into()));
     };
+
+    if !user.is_active {
+        return Err(WebError::Authorization("Invalid token".into()));
+    }
 
     let user_claims = UserClaims::from_user(&user, &client, &oauth2token);
 
