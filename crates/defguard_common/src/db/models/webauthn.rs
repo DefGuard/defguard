@@ -243,7 +243,38 @@ mod tests {
     use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
     use super::*;
-    use crate::db::{models::User, setup_pool};
+    use crate::{
+        db::{models::User, setup_pool},
+        hex::hex_decode,
+    };
+
+    /// A software passkey as Defguard 2.2 (webauthn-rs 0.5) stored it in `webauthn.passkey`.
+    /// Stored keys are never re-encoded, so a webauthn-rs upgrade that changes the CBOR
+    /// layout needs a data migration, or users lose their security keys.
+    const PASSKEY_2_2: &str = "a16463726564ab67637265645f696458203026d51981b1615366b132a64bb35cf6\
+        55e542c728e641f71869ceb3b36163976463726564a265747970655f654553323536636b6579a16645435f4543\
+        32a36563757276656953454350323536523161785820d58ca8db9d9384617e53406fd8841d3e6c426fe7928fc1\
+        f050bb828af121a72a617958206281323bac1a79844622de060a518cba1632ab303ac2c69b2958c27a20826b32\
+        67636f756e746572006a7472616e73706f727473f66d757365725f7665726966696564f56f6261636b75705f65\
+        6c696769626c65f46c6261636b75705f7374617465f473726567697374726174696f6e5f706f6c696379687265\
+        7175697265646a657874656e73696f6e73a46c637265645f70726f746563746749676e6f72656472686d61635f\
+        6372656174655f7365637265746c4e6f745265717565737465646561707069646c4e6f74526571756573746564\
+        6a637265645f70726f70736749676e6f7265646b6174746573746174696f6ea264646174616553656c665f686d\
+        65746164617461644e6f6e65726174746573746174696f6e5f666f726d6174667061636b6564";
+    const PASSKEY_2_2_CRED_ID: &str =
+        "3026d51981b1615366b132a64bb35cf655e542c728e641f71869ceb3b3616397";
+
+    #[test]
+    fn test_deserialize_passkey_stored_by_2_2() {
+        let stored = hex_decode(PASSKEY_2_2).unwrap();
+        let passkeys = deserialize_passkeys(&[stored]).expect("decode a 2.2 passkey");
+        assert_eq!(passkeys.len(), 1);
+        assert_eq!(
+            passkeys[0].cred_id().as_ref(),
+            hex_decode(PASSKEY_2_2_CRED_ID).unwrap()
+        );
+        assert!(to_ctap_public_key(&passkeys[0]).is_some());
+    }
 
     #[sqlx::test]
     async fn test_find_by_attestation_certs(_: PgPoolOptions, options: PgConnectOptions) {
