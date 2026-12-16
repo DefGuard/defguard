@@ -6,7 +6,6 @@ use std::{borrow::Cow, collections::BTreeMap, iter, sync::LazyLock};
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use defguard_common::datetime::to_primitive_utc;
-use der::Encode;
 use serde::Deserialize;
 use thiserror::Error;
 use time::PrimitiveDateTime;

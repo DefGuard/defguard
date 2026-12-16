@@ -57,8 +57,6 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 claims = "0.8"
 clap = { version = "4.6", features = ["derive", "env"] }
 ctap-hid-fido2 = { version = "3.5", default-features = false, features = ["aws-lc-rs"] }
-# must match x509-cert used by webauthn-rs-core, or `Encode` won't apply to its certificates
-der = "0.8"
 ed25519-dalek = { version = "3.0", features = ["rand_core", "serde"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 futures = "0.3"
@@ -161,11 +159,11 @@ ua-parser = "0.2"
 utoipa = { version = "6", features = ["axum_extras", "time", "uuid"] }
 utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 uuid = { version = "1.24", features = ["v4"] }
-webauthn-authenticator-rs = "0.6"
-webauthn-rs = { version = "0.6", features = [
+webauthn-authenticator-rs = "0.5"
+webauthn-rs = { version = "0.5", features = [
     "danger-allow-state-serialisation",
 ] }
-webauthn-rs-proto = "0.6"
+webauthn-rs-proto = "0.5"
 x25519-dalek = { version = "3.0", features = ["getrandom", "static_secrets"] }
 x509-parser = "0.18"
 

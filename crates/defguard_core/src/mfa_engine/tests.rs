@@ -1436,7 +1436,7 @@ async fn register_test_fido2_passkey(
     let (challenge, registration_state) = webauthn
         .start_passkey_registration(Uuid::new_v4(), username, username, None)
         .expect("failed to start passkey registration");
-    let mut authenticator = SoftPasskey::new(true);
+    let mut authenticator = WebauthnAuthenticator::new(SoftPasskey::new(true));
     let registration = authenticator
         .do_registration(origin, challenge)
         .expect("failed to register software passkey");
@@ -1453,7 +1453,7 @@ async fn register_test_fido2_passkey(
         }
     });
     let passkey: Passkey = serde_json::from_value(serialized_passkey).expect("deserialize passkey");
-    let credential_id = passkey.cred_id().clone();
+    let credential_id = passkey.cred_id().as_ref().to_vec();
     WebAuthn::new(
         user_id,
         "registered test key".to_owned(),
