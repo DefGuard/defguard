@@ -554,6 +554,9 @@ pub async fn authorization(
                                                 "User not found".into(),
                                             ))?;
 
+                                    if !user.is_active {
+                                        return Err(WebError::Forbidden("user is disabled"));
+                                    }
                                     user.verify_mfa_state(&appstate.pool).await?;
 
                                     // Session exists even if user hasn't completed MFA verification
@@ -713,6 +716,10 @@ pub async fn secure_authorization(
     Query(data): Query<AuthenticationRequest>,
     private_cookies: PrivateCookieJar,
 ) -> Result<(StatusCode, HeaderMap, PrivateCookieJar), WebError> {
+    if !session_info.user.is_active {
+        return Err(WebError::Forbidden("user is disabled"));
+    }
+
     let error;
     let mut is_redirect_allowed = false;
     if let Some(oauth2client) =
@@ -1028,6 +1035,12 @@ pub async fn token(
                         if let Some(user) =
                             User::find_by_id(&appstate.pool, auth_code.user_id).await?
                         {
+                            if !user.is_active {
+                                return Ok(error_response(
+                                    CoreErrorResponseType::InvalidGrant,
+                                    StatusCode::BAD_REQUEST,
+                                ));
+                            }
                             if let Some(authorized_app) =
                                 OAuth2AuthorizedApp::find_by_user_and_oauth2client_id(
                                     &appstate.pool,
@@ -1220,6 +1233,10 @@ pub async fn userinfo(State(appstate): State<AppState>, headers: HeaderMap) -> A
     let Some(user) = User::find_by_id(&appstate.pool, authorized_app.user_id).await? else {
         return Err(WebError::Authorization("User not found".into()));
     };
+
+    if !user.is_active {
+        return Err(WebError::Authorization("Invalid token".into()));
+    }
 
     let user_claims = UserClaims::from_user(&user, &client, &oauth2token);
 

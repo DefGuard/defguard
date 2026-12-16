@@ -1195,6 +1195,25 @@ impl User<Id> {
         Ok(())
     }
 
+    /// Disable the account and revoke its sessions and OAuth2 credentials in the caller's transaction.
+    pub async fn deactivate(&mut self, transaction: &mut PgConnection) -> sqlx::Result<()> {
+        self.is_active = false;
+        self.save(&mut *transaction).await?;
+        self.logout_all_sessions(&mut *transaction).await?;
+
+        query!(
+            "DELETE FROM oauth2token t USING oauth2authorizedapp a \
+            WHERE t.oauth2authorizedapp_id = a.id AND a.user_id = $1",
+            self.id,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        query!("DELETE FROM authorization_code WHERE user_id = $1", self.id)
+            .execute(&mut *transaction)
+            .await?;
+        Ok(())
+    }
+
     pub async fn logout_all_sessions<'e, E>(&self, executor: E) -> sqlx::Result<()>
     where
         E: PgExecutor<'e>,
