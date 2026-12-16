@@ -143,7 +143,7 @@ impl OAuth2Token {
         Self::reap_expired(pool, token).await
     }
 
-    /// Find by refresh token for a specific OAuth2 client. Expired tokens are removed.
+    /// Find an active user's refresh token for a specific OAuth2 client. Expired tokens are removed.
     pub async fn find_by_refresh_token_for_client(
         pool: &PgPool,
         refresh_token: &str,
@@ -155,7 +155,8 @@ impl OAuth2Token {
             t.expires_in \
             FROM oauth2token t \
             JOIN oauth2authorizedapp a ON a.id = t.oauth2authorizedapp_id \
-            WHERE t.refresh_token = $1 AND a.oauth2client_id = $2",
+            JOIN \"user\" u ON u.id = a.user_id \
+            WHERE t.refresh_token = $1 AND a.oauth2client_id = $2 AND u.is_active",
             refresh_token,
             oauth2client_id,
         )
