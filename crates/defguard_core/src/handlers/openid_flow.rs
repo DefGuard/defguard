@@ -1004,22 +1004,27 @@ pub async fn token(
             };
 
             if let Some(code) = &form.code {
-                // Look for `AuthCode`. If found, it will be deleted from the database to avoid
-                // concurrent requests that might return multiple tokens for the same code.
-                // This addresses DG25-24 and conforms to RFC 6749.
-                if let Some(auth_code) = AuthCode::find_code(&appstate.pool, code).await? {
-                    debug!("Consumed authorization_code {code}, client_id `{form_client_id}`");
-                    if let Some(client) = oauth2client.or(form.oauth2client(&appstate.pool).await) {
-                        if !client.enabled {
-                            error!("OAuth client id `{}` is disabled", client.name);
-                            let response = StandardErrorResponse::new(
-                                CoreErrorResponseType::UnauthorizedClient,
-                                None,
-                                None,
-                            );
-                            return Ok(ApiResponse::json(response, StatusCode::BAD_REQUEST));
-                        }
+                let client = match oauth2client {
+                    Some(client) => Some(client),
+                    None => form.oauth2client(&appstate.pool).await,
+                };
+                if let Some(client) = client {
+                    if !client.enabled {
+                        error!("OAuth client id `{}` is disabled", client.name);
+                        let response = StandardErrorResponse::new(
+                            CoreErrorResponseType::UnauthorizedClient,
+                            None,
+                            None,
+                        );
+                        return Ok(ApiResponse::json(response, StatusCode::BAD_REQUEST));
+                    }
 
+                    // Consume only an unexpired code issued to this client. The atomic delete
+                    // prevents concurrent requests from redeeming the same code (DG25-24).
+                    if let Some(auth_code) =
+                        AuthCode::consume_for_client(&appstate.pool, code, &client.client_id)
+                            .await?
+                    {
                         if let Some(user) =
                             User::find_by_id(&appstate.pool, auth_code.user_id).await?
                         {
@@ -1094,10 +1099,13 @@ pub async fn token(
                             error!("User id {} not found", auth_code.user_id);
                         }
                     } else {
-                        error!("OAuth client id `{form_client_id}` not found");
+                        return Ok(error_response(
+                            CoreErrorResponseType::InvalidGrant,
+                            StatusCode::BAD_REQUEST,
+                        ));
                     }
                 } else {
-                    error!("OAuth auth code not found");
+                    error!("OAuth client id `{form_client_id}` not found");
                 }
             } else {
                 error!("No code provided in request for client id `{form_client_id}`");

@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use defguard_common::db::{
     Id,
     models::{
-        OAuth2AuthorizedApp, OAuth2Token,
+        AuthCode, OAuth2AuthorizedApp, OAuth2Token,
         oauth2client::{OAuth2Client, OAuth2ClientSafe},
     },
 };
@@ -950,6 +950,98 @@ async fn issue_token_pair(client: &TestClient, pool: &PgPool) -> (OAuth2Client<I
     };
 
     (oauth_client, authorized_app.id, token_pair)
+}
+
+fn new_test_authorization_code() -> AuthCode {
+    AuthCode::new(
+        1,
+        "owner-client".into(),
+        "http://test.server.tnt:12345/".into(),
+        "openid".into(),
+        None,
+        None,
+    )
+}
+
+#[sqlx::test]
+async fn test_authorization_code_is_bound_to_client(_: PgPoolOptions, options: PgConnectOptions) {
+    let (_client, pool) = make_client_with_db(setup_pool(options).await).await;
+    let grant = new_test_authorization_code().save(&pool).await.unwrap();
+
+    let rejected = AuthCode::consume_for_client(&pool, &grant.code, "other-client")
+        .await
+        .unwrap();
+    assert!(rejected.is_none());
+
+    let consumed = AuthCode::consume_for_client(&pool, &grant.code, &grant.client_id)
+        .await
+        .unwrap()
+        .expect("a rejected lookup must not consume the owner's code");
+    assert_eq!(consumed.client_id, grant.client_id);
+}
+
+#[sqlx::test]
+async fn test_expired_authorization_code_is_rejected(_: PgPoolOptions, options: PgConnectOptions) {
+    let (_client, pool) = make_client_with_db(setup_pool(options).await).await;
+    let mut expired = new_test_authorization_code();
+    expired.auth_time -= 600;
+    let expired = expired.save(&pool).await.unwrap();
+    let fresh = new_test_authorization_code().save(&pool).await.unwrap();
+
+    let rejected = AuthCode::consume_for_client(&pool, &expired.code, &expired.client_id)
+        .await
+        .unwrap();
+    assert!(rejected.is_none());
+    let consumed = AuthCode::consume_for_client(&pool, &fresh.code, &fresh.client_id)
+        .await
+        .unwrap();
+    assert!(consumed.is_some());
+}
+
+#[sqlx::test]
+async fn test_concurrent_authorization_code_redemption_succeeds_once(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let (client, pool) = make_client_with_db(pool).await;
+    let (oauth_client, _, _) = issue_token_pair(&client, &pool).await;
+    let code = authorize_and_get_code(&client, &oauth_client).await;
+
+    let body = format!(
+        "grant_type=authorization_code&\
+        code={code}&\
+        redirect_uri=http%3A%2F%2Ftest.server.tnt%3A12345%2F&\
+        client_id={}&\
+        client_secret={}",
+        oauth_client.client_id, oauth_client.client_secret
+    );
+    let redeem = || {
+        client
+            .post("/api/v1/oauth/token")
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+            .body(body.clone())
+            .send()
+    };
+    let (first, second) = tokio::join!(redeem(), redeem());
+
+    let (winner, loser) = match (first.status(), second.status()) {
+        (StatusCode::OK, StatusCode::BAD_REQUEST) => (first, second),
+        (StatusCode::BAD_REQUEST, StatusCode::OK) => (second, first),
+        (first, second) => panic!("expected one successful redemption, got {first} and {second}"),
+    };
+    let error: Value = loser.json().await;
+    assert_eq!(error["error"], "invalid_grant");
+    let tokens: Value = winner.json().await;
+    let access_token = tokens["access_token"]
+        .as_str()
+        .expect("successful redemption did not return an access token");
+    let response = client
+        .get("/api/v1/oauth/userinfo")
+        .header(AUTHORIZATION, &format!("Bearer {access_token}"))
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
 }
 
 /// Count the token rows currently stored for an authorized app.
