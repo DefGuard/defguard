@@ -842,7 +842,7 @@ async fn test_unconfigured_network_devices_are_kept_in_rule(
 
     // selected devices are still part of the rule
     let info = rule
-        .to_info(&mut *pool.acquire().await.unwrap())
+        .to_info(&mut pool.acquire().await.unwrap())
         .await
         .unwrap();
     assert_eq!(info.allowed_network_devices.len(), 1);
