@@ -30,6 +30,7 @@ use crate::{
     handlers::{
         ApiResponse, ApiResult,
         pagination::{PaginatedApiResponse, PaginatedApiResult, PaginationParams},
+        push_ilike_pattern,
         user::SortOrder,
     },
 };
@@ -231,12 +232,8 @@ pub(crate) async fn list_devices_overview(
 fn apply_filters(query_builder: &mut QueryBuilder<Postgres>, filters: &DeviceOverviewFilterParams) {
     if let Some(search) = filters.search.as_deref().filter(|s| !s.is_empty()) {
         query_builder
-            .push(" AND CONCAT_WS(' ', d.name, u.username, u.first_name, u.last_name) ILIKE ")
-            .push_bind(format!(
-                "%{}%",
-                crate::handlers::escape_like_pattern(search)
-            ))
-            .push(r" ESCAPE '\' ");
+            .push(" AND CONCAT_WS(' ', d.name, u.username, u.first_name, u.last_name) ILIKE ");
+        push_ilike_pattern(query_builder, search);
     }
     if !filters.state.is_empty() {
         query_builder
@@ -687,7 +684,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn apply_filters_escapes_ilike_wildcards() {
+    fn test_apply_filters_escapes_ilike_wildcards() {
         let mut query_builder: QueryBuilder<Postgres> =
             QueryBuilder::new("SELECT 1 FROM device d WHERE 1=1");
         let filters = DeviceOverviewFilterParams {

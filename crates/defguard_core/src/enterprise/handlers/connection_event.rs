@@ -24,6 +24,7 @@ use crate::{
     handlers::{
         ApiResponse, ApiResult,
         pagination::{PaginatedApiResponse, PaginatedApiResult, PaginationParams, SortOrder},
+        push_ilike_pattern,
     },
 };
 
@@ -376,16 +377,11 @@ fn push_filtered_source(
     push_address_match(query_builder, "ce.destination_ip", &parsed.destination);
     push_port_match(query_builder, &parsed.ports);
     if let Some(search_term) = search_term {
-        query_builder
-            .push(
-                " AND CONCAT_WS(' ', host(ce.source_ip), host(ce.destination_ip), wn.name, \
+        query_builder.push(
+            " AND CONCAT_WS(' ', host(ce.source_ip), host(ce.destination_ip), wn.name, \
                 g.name, r.name, d.name) ILIKE ",
-            )
-            .push_bind(format!(
-                "%{}%",
-                crate::handlers::escape_like_pattern(search_term)
-            ))
-            .push(r" ESCAPE '\' ");
+        );
+        push_ilike_pattern(query_builder, search_term);
     }
 }
 
