@@ -20,7 +20,7 @@ use thiserror::Error;
 
 use super::{
     AddUserData, ApiResponse, ApiResult, PasswordChange, PasswordChangeSelf,
-    StartEnrollmentRequest, Username, user_for_admin_or_self,
+    StartEnrollmentRequest, Username, push_ilike_pattern, user_for_admin_or_self,
 };
 #[cfg(feature = "openapi")]
 use crate::handlers::ApiErrorResponse;
@@ -395,12 +395,10 @@ fn apply_filters(query_builder: &mut QueryBuilder<Postgres>, filters: &UserFilte
     }
 
     if let Some(search_term) = &filters.search {
-        query_builder
-            .push(
-                " AND CONCAT(u.username, ' ', u.first_name, ' ', u.last_name, ' ', u.email) ILIKE ",
-            )
-            .push_bind(format!("%{search_term}%"))
-            .push(" ");
+        query_builder.push(
+            " AND CONCAT(u.username, ' ', u.first_name, ' ', u.last_name, ' ', u.email) ILIKE ",
+        );
+        push_ilike_pattern(query_builder, search_term);
     }
 }
 
