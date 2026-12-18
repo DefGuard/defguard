@@ -99,6 +99,15 @@ pub(super) fn verify(
                 trust: EkTrust::Trusted,
             })
         }
+        (
+            DeviceAttestationChallenge::AndroidKeystore,
+            attestation_challenge_solution::Result::AndroidKeystore(_),
+        ) => Err(Rejection {
+            status: Status::unimplemented(
+                "Android Keystore attestation verification is unavailable",
+            ),
+            invalid_evidence: false,
+        }),
         _ => Err(Rejection {
             status: Status::invalid_argument("attestation backend does not match challenge"),
             invalid_evidence: false,

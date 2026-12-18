@@ -290,6 +290,8 @@ pub enum DeviceAttestationChallenge {
         /// The Base64 App Attest key identifier supplied at Start.
         key_id: String,
     },
+    /// Android Keystore generates the identity key after Start and needs no backend-specific reference values.
+    AndroidKeystore,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Type)]

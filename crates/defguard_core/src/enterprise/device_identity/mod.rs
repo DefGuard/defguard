@@ -54,6 +54,9 @@ mod tests;
 mod integration_tests;
 
 #[cfg(test)]
+mod android_integration_tests;
+
+#[cfg(test)]
 mod apple_integration_tests;
 
 #[cfg(test)]

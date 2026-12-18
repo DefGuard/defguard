@@ -17,7 +17,9 @@ use super::{
 };
 use crate::{
     db::models::enrollment::Token,
-    enterprise::db::models::device_identity::{DeviceAttestationPayload, DeviceAttestationState},
+    enterprise::db::models::device_identity::{
+        DeviceAttestationChallenge, DeviceAttestationPayload, DeviceAttestationState,
+    },
 };
 
 /// Issues a challenge for an existing device and enrollment session.
@@ -58,6 +60,10 @@ pub async fn generate_attestation_challenge(
         attestation_identity::Backend::AppleAppAttest(identity) => (
             attestation_challenge::Challenge::AppleAppAttest(()),
             apple::challenge(&identity.key_id).map_err(apple_error)?,
+        ),
+        attestation_identity::Backend::AndroidKeystore(()) => (
+            attestation_challenge::Challenge::AndroidKeystore(()),
+            DeviceAttestationChallenge::AndroidKeystore,
         ),
     };
 
