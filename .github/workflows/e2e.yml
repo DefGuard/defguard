@@ -62,6 +62,15 @@ jobs:
       - name: Pull images
         run: docker compose --file './docker-compose.e2e.yaml' pull
 
+      # Which core, gateway and proxy builds were tested (version, commit, digest), saved
+      # next to results.json for the test results collected in DefGuard/testing.
+      - name: Record tested images
+        continue-on-error: true
+        run: |
+          mkdir -p e2e/results
+          bash .github/scripts/e2e-tested-images.sh './docker-compose.e2e.yaml' > e2e/results/tested-images.json
+          cat e2e/results/tested-images.json
+
       - name: Install E2E dependencies
         working-directory: ./e2e
         run: pnpm install --frozen-lockfile
@@ -156,6 +165,15 @@ jobs:
       - name: Pull images
         run: docker compose --file './docker-compose.e2e.yaml' pull
 
+      # Which core, gateway and proxy builds were tested (version, commit, digest), saved
+      # next to results.json for the test results collected in DefGuard/testing.
+      - name: Record tested images
+        continue-on-error: true
+        run: |
+          mkdir -p e2e/results
+          bash .github/scripts/e2e-tested-images.sh './docker-compose.e2e.yaml' > e2e/results/tested-images.json
+          cat e2e/results/tested-images.json
+
       - name: Install E2E dependencies
         working-directory: ./e2e
         run: pnpm install --frozen-lockfile
@@ -245,6 +263,15 @@ jobs:
 
       - name: Pull images
         run: docker compose --file './docker-compose.e2e-auto-adoption.yaml' pull
+
+      # Which core, gateway and proxy builds were tested (version, commit, digest), saved
+      # next to results.json for the test results collected in DefGuard/testing.
+      - name: Record tested images
+        continue-on-error: true
+        run: |
+          mkdir -p e2e/results
+          bash .github/scripts/e2e-tested-images.sh './docker-compose.e2e-auto-adoption.yaml' > e2e/results/tested-images.json
+          cat e2e/results/tested-images.json
 
       - name: Install E2E dependencies
         working-directory: ./e2e
