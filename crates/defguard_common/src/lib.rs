@@ -16,7 +16,7 @@ pub mod messages;
 pub mod random;
 pub mod rsa_key;
 pub mod secret;
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 pub mod types;
 pub mod utils;

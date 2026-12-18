@@ -12,7 +12,10 @@ use defguard_common::db::{
 };
 use defguard_core::{
     db::models::enrollment::Token,
-    enterprise::fido2::attestation::{certificate_sha256, trust_test_authenticator},
+    enterprise::{
+        fido2::attestation::{certificate_sha256, trust_test_authenticator},
+        license::{LicenseTier, test_support::set_test_license},
+    },
     events::ApiEventType,
 };
 use defguard_proto::{client_types::MfaMethod, proxy::core_response};
@@ -28,8 +31,7 @@ use webauthn_rs::prelude::{CreationChallengeResponse, RegisterPublicKeyCredentia
 use super::support::{
     assert_error_response, complete_proxy_handshake, create_polling_token, create_user_with_device,
     generate_totp_code, send_code_mfa_setup_finish_fido2, send_code_mfa_setup_start,
-    send_mfa_config_authorize, send_mfa_config_start, set_test_license_business,
-    set_test_license_enterprise, setup_user_totp_mfa,
+    send_mfa_config_authorize, send_mfa_config_start, setup_user_totp_mfa,
 };
 use crate::tests::common::HandlerTestContext;
 
@@ -122,7 +124,7 @@ async fn fido2_setup_start(
 
 #[sqlx::test]
 async fn test_fido2_setup_registers_security_key(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
     let origin = set_webauthn_origin(&context).await;
@@ -215,7 +217,7 @@ async fn test_fido2_setup_registers_security_key(_: PgPoolOptions, options: PgCo
 
 #[sqlx::test]
 async fn test_fido2_finish_without_start_is_rejected(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
     set_webauthn_origin(&context).await;
@@ -244,7 +246,7 @@ async fn test_fido2_finish_without_start_is_rejected(_: PgPoolOptions, options: 
 
 #[sqlx::test]
 async fn test_fido2_finish_missing_fields_is_rejected(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
     let origin = set_webauthn_origin(&context).await;
@@ -276,7 +278,7 @@ async fn assert_registration_rejected(
     authenticator: impl AuthenticatorBackend,
     options: PgConnectOptions,
 ) {
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
     let origin = set_webauthn_origin(&context).await;
@@ -333,7 +335,7 @@ async fn test_fido2_setup_start_requires_enterprise_license(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
     set_webauthn_origin(&context).await;
@@ -353,7 +355,7 @@ async fn test_fido2_setup_start_requires_enterprise_license(
         "a refused FIDO2 setup must not store a passkey registration"
     );
 
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
     fido2_setup_start(&mut context, &session_token).await;
 
     context.finish().await.expect_server_finished().await;
@@ -366,7 +368,7 @@ async fn test_fido2_setup_finish_requires_enterprise_license(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
     let origin = set_webauthn_origin(&context).await;
@@ -376,7 +378,7 @@ async fn test_fido2_setup_finish_requires_enterprise_license(
     let ccr = fido2_setup_start(&mut context, &session_token).await;
     let attestation = register(authenticator, origin, ccr);
 
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let response = send_code_mfa_setup_finish_fido2(
         &mut context,
         &session_token,
@@ -397,7 +399,7 @@ async fn test_fido2_setup_finish_requires_enterprise_license(
 
     // The same attestation finishes once the license allows FIDO2 again, so only the license
     // refused it.
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
     let finish = send_code_mfa_setup_finish_fido2(
         &mut context,
         &session_token,

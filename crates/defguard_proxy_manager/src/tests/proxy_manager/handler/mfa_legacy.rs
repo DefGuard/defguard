@@ -10,8 +10,12 @@ use defguard_common::{
     },
     gateway_event::GatewayCommand,
     secret::SecretStringWrapper,
+    testing::fixtures::create_user,
 };
-use defguard_core::events::{BidiStreamEventType, DesktopClientMfaEvent};
+use defguard_core::{
+    enterprise::license::{LicenseTier, test_support::set_test_license},
+    events::{BidiStreamEventType, DesktopClientMfaEvent},
+};
 use defguard_proto::{
     client_types::{ClientMfaFinishRequest, LocationMfaMode, MfaMethod, NewDevice},
     proxy::{AwaitRemoteMfaFinishRequest, CoreRequest, DeviceInfo, core_request, core_response},
@@ -23,12 +27,11 @@ use tonic::Code;
 use super::support::{
     assert_device_config_response, assert_error_response_details, assert_vpn_session_exists,
     biometric_pub_key, complete_proxy_handshake, configure_oidc_provider, create_enrollment_token,
-    create_external_mfa_network, create_mfa_network, create_mfa_network_with_methods, create_user,
+    create_external_mfa_network, create_mfa_network, create_mfa_network_with_methods,
     create_user_with_device, expect_bidi_mfa_success, generate_totp_code, link_user_oidc_identity,
     make_device_info, register_biometric_key, send_mfa_finish, send_mfa_finish_no_recv,
     send_mfa_finish_raw, send_mfa_start, send_mfa_start_raw, send_mfa_start_with_challenge,
-    set_test_license_business, setup_user_email_mfa, setup_user_totp_mfa, sign_challenge,
-    start_enrollment_session,
+    setup_user_email_mfa, setup_user_totp_mfa, sign_challenge, start_enrollment_session,
 };
 use crate::tests::common::{HandlerTestContext, RECEIVE_TIMEOUT};
 
@@ -47,7 +50,7 @@ async fn test_legacy_device_config_includes_internal_mode_with_fido2(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
@@ -138,7 +141,7 @@ async fn test_legacy_totp_login_completes_with_fido2_on_location(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
@@ -379,7 +382,7 @@ async fn test_legacy_mobile_approve_completes_with_fido2_on_location(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
@@ -529,7 +532,7 @@ async fn test_legacy_email_login_completes_with_fido2_on_location(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
@@ -572,7 +575,7 @@ async fn test_legacy_start_rejects_fido2_on_real_location_without_session(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
@@ -612,7 +615,7 @@ async fn test_legacy_start_rejects_partial_internal_set_with_generic_update_mess
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
@@ -668,7 +671,7 @@ async fn test_mfa_finish_succeeds_after_oidc_completion(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
     configure_oidc_provider(&context.pool).await;

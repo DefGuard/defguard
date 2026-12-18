@@ -11,12 +11,19 @@ use defguard_common::{
         },
     },
     gateway_event::GatewayCommand,
+    testing::fixtures::create_user,
 };
 use defguard_core::{
-    enterprise::db::models::{
-        device_identity::DeviceIdentity,
-        openid_provider::{
-            DirectorySyncTarget, DirectorySyncUserBehavior, OpenIdProvider, OpenIdProviderKind,
+    enterprise::{
+        db::models::{
+            device_identity::DeviceIdentity,
+            openid_provider::{
+                DirectorySyncTarget, DirectorySyncUserBehavior, OpenIdProvider, OpenIdProviderKind,
+            },
+        },
+        license::{
+            LicenseTier,
+            test_support::{clear_test_license, set_test_license},
         },
     },
     events::{BidiStreamEventType, EnrollmentEvent},
@@ -34,15 +41,14 @@ use tokio::time::timeout;
 
 use super::support::{
     STRONG_PASSWORD, assert_device_config_response, assert_error_response,
-    assert_error_response_full, clear_test_license, complete_proxy_handshake, configure_ldap,
-    configure_smtp, create_acl_network, create_enrollment_token, create_mfa_network,
-    create_multi_step_mfa_network, create_multi_step_mfa_network_with_steps, create_network,
-    create_network_device, create_network_device_enrollment_token, create_polling_token,
-    create_user, create_user_with_device, generate_totp_code, insert_acl_rule_for_network,
-    make_device_info, send_activate_user, send_activate_user_without_password,
-    send_code_mfa_setup_finish, send_code_mfa_setup_start, send_mfa_config_authorize,
-    send_mfa_config_start, set_test_license_business, set_test_license_enterprise,
-    setup_user_totp_mfa, start_enrollment_session, totp_code_from_base32_secret,
+    assert_error_response_full, complete_proxy_handshake, configure_ldap, configure_smtp,
+    create_acl_network, create_enrollment_token, create_mfa_network, create_multi_step_mfa_network,
+    create_multi_step_mfa_network_with_steps, create_network, create_network_device,
+    create_network_device_enrollment_token, create_polling_token, create_user_with_device,
+    generate_totp_code, insert_acl_rule_for_network, make_device_info, send_activate_user,
+    send_activate_user_without_password, send_code_mfa_setup_finish, send_code_mfa_setup_start,
+    send_mfa_config_authorize, send_mfa_config_start, setup_user_totp_mfa,
+    start_enrollment_session, totp_code_from_base32_secret,
 };
 use crate::tests::{
     common::{HandlerTestContext, TEST_TIMEOUT},
@@ -285,7 +291,7 @@ async fn test_new_device_omits_multi_step_location_for_legacy_client(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     // A multi-step location (derives `None`) and a legacy-derivable internal one.
     let multi_step = create_multi_step_mfa_network(&context.pool).await;
@@ -1585,7 +1591,7 @@ async fn test_enrollment_config_includes_acl_allowed_ips(
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
 
     let network = create_acl_network(&context.pool).await;
     let acl_destination: IpNetwork = "192.168.1.0/24".parse().unwrap();

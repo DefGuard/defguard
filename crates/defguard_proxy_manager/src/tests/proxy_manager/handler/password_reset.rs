@@ -7,7 +7,7 @@ use defguard_common::{
             settings::{Settings, update_current_settings},
         },
     },
-    testing::smtp::MockSmtpServer,
+    testing::{fixtures::create_user, smtp::MockSmtpServer},
 };
 use defguard_core::{
     db::models::enrollment::{PASSWORD_RESET_TOKEN_TYPE, Token},
@@ -24,7 +24,7 @@ use tokio::time::timeout;
 
 use super::support::{
     STRONG_PASSWORD, assert_error_response, complete_proxy_handshake, create_enrollment_token,
-    create_password_reset_token, create_user, send_password_reset, send_password_reset_init,
+    create_password_reset_token, send_password_reset, send_password_reset_init,
     send_password_reset_start,
 };
 use crate::tests::common::{HandlerTestContext, TEST_TIMEOUT};

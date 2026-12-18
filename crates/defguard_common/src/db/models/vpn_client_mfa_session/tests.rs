@@ -1,13 +1,21 @@
-use std::{
-    collections::HashSet,
-    sync::atomic::{AtomicUsize, Ordering},
-    time::Duration,
-};
+use std::{collections::HashSet, time::Duration};
 
 use serde_json::json;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use super::*;
+use crate::{
+    db::{
+        Id,
+        models::{
+            biometric_auth::BiometricChallenge, vpn_client_session::VpnClientMfaMethod,
+            wireguard::WireguardNetwork,
+        },
+        setup_pool,
+    },
+    testing::fixtures::{create_device, create_user},
+};
+
 #[test]
 fn step_methods_serde_is_canonical_and_rejects_duplicates() {
     let step = Step {
@@ -31,24 +39,6 @@ fn step_methods_serde_is_canonical_and_rejects_duplicates() {
     assert!(duplicate.is_err());
 }
 
-use crate::db::{
-    Id,
-    models::{
-        biometric_auth::BiometricChallenge,
-        device::{Device, DeviceType},
-        user::User,
-        vpn_client_session::VpnClientMfaMethod,
-        wireguard::WireguardNetwork,
-    },
-    setup_pool,
-};
-
-static COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-fn next_suffix() -> String {
-    COUNTER.fetch_add(1, Ordering::Relaxed).to_string()
-}
-
 async fn create_location(pool: &sqlx::PgPool) -> WireguardNetwork<Id> {
     create_location_with_address(pool, "10.0.6.1/24").await
 }
@@ -60,36 +50,6 @@ async fn create_location_with_address(pool: &sqlx::PgPool, address: &str) -> Wir
         .save(pool)
         .await
         .unwrap()
-}
-
-async fn create_user(pool: &sqlx::PgPool) -> User<Id> {
-    let suffix = next_suffix();
-    User::new(
-        format!("mfa-session-user-{suffix}"),
-        None,
-        "Ln".to_owned(),
-        "Fn".to_owned(),
-        format!("mfa-{suffix}@t.com"),
-        None,
-    )
-    .save(pool)
-    .await
-    .unwrap()
-}
-
-async fn create_device(pool: &sqlx::PgPool, user_id: Id) -> Device<Id> {
-    let suffix = next_suffix();
-    Device::new(
-        format!("mfa-session-device-{suffix}"),
-        format!("device-pubkey-{suffix}"),
-        user_id,
-        DeviceType::User,
-        None,
-        true,
-    )
-    .save(pool)
-    .await
-    .unwrap()
 }
 
 async fn start_session(pool: &sqlx::PgPool) -> (VpnClientMfaSession<Id>, StartOutcome) {

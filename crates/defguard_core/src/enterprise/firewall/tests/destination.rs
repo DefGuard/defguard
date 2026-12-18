@@ -13,13 +13,14 @@ use defguard_proto::enterprise::firewall::Protocol as ProtoProtocol;
 use rand::rng;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
-use super::{create_acl_rule, create_test_users_and_devices, set_test_license_business};
+use super::{create_acl_rule, create_test_users_and_devices};
 use crate::enterprise::{
     db::models::acl::{
         AclAlias, AclAliasDestinationRange, AclRule, AclRuleDestinationRange, AliasKind, PortRange,
         RuleState,
     },
     firewall::{process_destination_addrs, try_get_location_firewall_config},
+    license::{LicenseTier, test_support::set_test_license},
 };
 
 #[test]
@@ -129,7 +130,7 @@ async fn test_any_address_overwrites_manual_destination(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
@@ -202,7 +203,7 @@ async fn test_any_address_overwrites_destination_alias_addrs(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
@@ -293,7 +294,7 @@ async fn test_manual_destination_includes_component_alias_address_range(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
@@ -385,7 +386,7 @@ async fn test_manual_destination_merges_rule_and_component_alias_address_ranges(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
@@ -482,7 +483,7 @@ async fn test_any_port_preserves_destination_addresses_and_protocols(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
@@ -583,7 +584,7 @@ async fn test_any_protocol_preserves_destination_addresses_and_ports(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
@@ -687,7 +688,7 @@ async fn test_destination_alias_any_port_preserves_addresses_and_protocols(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
@@ -804,7 +805,7 @@ async fn test_destination_alias_any_protocol_preserves_addresses_and_ports(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
@@ -914,7 +915,7 @@ async fn test_destination_alias_any_protocol_preserves_addresses_and_ports(
 
 #[sqlx::test]
 async fn test_destination_alias_rules_use_acl_rule_id(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();

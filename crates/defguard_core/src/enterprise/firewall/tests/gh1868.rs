@@ -18,7 +18,8 @@ use sqlx::{
 
 use crate::enterprise::{
     db::models::acl::{AclRule, RuleState},
-    firewall::{tests::set_test_license_business, try_get_location_firewall_config},
+    firewall::try_get_location_firewall_config,
+    license::{LicenseTier, test_support::set_test_license},
 };
 
 async fn setup_user_and_device(
@@ -82,7 +83,7 @@ async fn test_gh1868_ipv6_rule_is_not_created_with_v4_only_destination(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     let mut rng = rng();
 
@@ -143,7 +144,7 @@ async fn test_gh1868_ipv4_rule_is_not_created_with_v6_only_destination(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
@@ -203,7 +204,7 @@ async fn test_gh1868_ipv4_and_ipv6_rules_are_created_with_any_destination(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
