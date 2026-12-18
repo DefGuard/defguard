@@ -13,7 +13,7 @@ use sqlx::PgPool;
 use tonic::Status;
 
 use super::{
-    apple, database_error,
+    android, apple, database_error,
     session::{lock_attestation_session, record_attestation_failure},
     tpm::{
         TpmError, VerifiedIdentity,
@@ -22,7 +22,8 @@ use super::{
     verify::{Rejection, Verified, verify},
 };
 use crate::{
-    db::models::enrollment::Token, enterprise::db::models::device_identity::DeviceAttestationState,
+    db::models::enrollment::Token,
+    enterprise::db::models::device_identity::{DeviceAttestationState, DeviceIdentityBackend},
 };
 
 /// Registers the device's first identity if the evidence is valid and the key is trusted.
@@ -35,8 +36,16 @@ pub async fn verify_attestation(
     device: &Device<Id>,
     solution: &AttestationChallengeSolution,
 ) -> Result<IdentityState, Status> {
-    let trust = apple::Trust::PRODUCTION;
-    finish_attestation(pool, enrollment, device, solution, ek_trust::verify, trust).await
+    finish_attestation(
+        pool,
+        enrollment,
+        device,
+        solution,
+        ek_trust::verify,
+        apple::Trust::PRODUCTION,
+        android::ATTESTATION_ROOTS_PEM,
+    )
+    .await
 }
 
 pub(super) async fn finish_attestation(
@@ -46,7 +55,18 @@ pub(super) async fn finish_attestation(
     solution: &AttestationChallengeSolution,
     verify_ek: fn(&VerifiedIdentity) -> Result<EkTrust, TpmError>,
     apple_trust: apple::Trust,
+    android_roots_pem: &'static [u8],
 ) -> Result<IdentityState, Status> {
+    let device_id = device.id;
+    if matches!(
+        solution.result,
+        Some(attestation_challenge_solution::Result::AndroidKeystore(_))
+    ) {
+        debug!(
+            device_id,
+            "Finishing Android Keystore enrollment attestation"
+        );
+    }
     let result = match solution.result.clone() {
         Some(attestation_challenge_solution::Result::Error(_)) => {
             return Err(Status::failed_precondition(
@@ -75,12 +95,26 @@ pub(super) async fn finish_attestation(
 
     // The write transaction checks that this snapshot is still current, so verify without locks.
     let payload = state.payload.clone();
-    let device_id = device.id;
     let verified = tokio::task::spawn_blocking(move || {
-        verify(device_id, payload, result, verify_ek, apple_trust)
+        verify(
+            device_id,
+            payload,
+            result,
+            verify_ek,
+            apple_trust,
+            android_roots_pem,
+        )
     })
     .await
-    .map_err(|_| Status::internal("attestation verification task failed"))?;
+    .map_err(|error| {
+        error!(
+            device_id,
+            cancelled = error.is_cancelled(),
+            panicked = error.is_panic(),
+            "Enrollment attestation verification task failed"
+        );
+        Status::internal("attestation verification task failed")
+    })?;
     let Verified { identity, trust } = match verified {
         Ok(verified) => verified,
         Err(Rejection {
@@ -135,10 +169,13 @@ pub(super) async fn finish_attestation(
         .save_verified(&mut transaction, DeviceAttestationStatus::Attested, now)
         .await
         .map_err(|error| {
-            error!("Failed to register attested device identity: {error}");
+            error!(device_id, %error, "Failed to register attested device identity");
             Status::internal("failed to register device identity")
         })?;
     transaction.commit().await.map_err(database_error)?;
+    if identity.backend == DeviceIdentityBackend::AndroidKeystore {
+        info!(device_id, "Registered Android Keystore device identity");
+    }
     Ok(IdentityState {
         identity_id: device.id.to_string(),
         attestation_status: AttestationStatus::Attested.into(),

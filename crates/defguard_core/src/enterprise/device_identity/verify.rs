@@ -3,6 +3,7 @@ use defguard_proto::enterprise::attestation::attestation_challenge_solution;
 use tonic::Status;
 
 use super::{
+    android::{self, AndroidError},
     apple::{self, AppleError},
     apple_error, crypto_error,
     tpm::{self, TpmError, VerifiedIdentity, ek_trust::EkTrust},
@@ -48,12 +49,29 @@ impl From<AppleError> for Rejection {
     }
 }
 
+impl From<AndroidError> for Rejection {
+    fn from(error: AndroidError) -> Self {
+        let (status, invalid_evidence) = match error {
+            AndroidError::InvalidEvidence(message) => (Status::invalid_argument(message), true),
+            AndroidError::Crypto(_) | AndroidError::MissingTrustAnchors => (
+                Status::internal("Android Key Attestation verification failed"),
+                false,
+            ),
+        };
+        Self {
+            status,
+            invalid_evidence,
+        }
+    }
+}
+
 pub(super) fn verify(
     device_id: Id,
     payload: DeviceAttestationPayload,
     result: attestation_challenge_solution::Result,
     verify_ek: fn(&VerifiedIdentity) -> Result<EkTrust, TpmError>,
     apple_trust: apple::Trust,
+    android_roots_pem: &[u8],
 ) -> Result<Verified, Rejection> {
     match (&payload.backend, result) {
         (
@@ -95,6 +113,39 @@ pub(super) fn verify(
                     tpm_ek_public: None,
                     tpm_ek_certificate_chain_der: None,
                     apple_key_id: Some(key_id.clone()),
+                },
+                trust: EkTrust::Trusted,
+            })
+        }
+        (
+            DeviceAttestationChallenge::AndroidKeystore,
+            attestation_challenge_solution::Result::AndroidKeystore(evidence),
+        ) => {
+            let public_key_der = android::verify_attestation(
+                &payload.data,
+                &evidence.certificate_chain_der,
+                android_roots_pem,
+            )
+            .inspect_err(|error| match error {
+                AndroidError::InvalidEvidence(reason) => {
+                    warn!(
+                        device_id,
+                        reason, "Rejected Android Key Attestation evidence"
+                    );
+                }
+                AndroidError::Crypto(_) | AndroidError::MissingTrustAnchors => {
+                    error!(device_id, %error, "Android Key Attestation verification failed");
+                }
+            })?;
+            Ok(Verified {
+                identity: DeviceIdentity {
+                    device_id,
+                    backend: DeviceIdentityBackend::AndroidKeystore,
+                    public_key_der,
+                    apple_sign_count: None,
+                    tpm_ek_public: None,
+                    tpm_ek_certificate_chain_der: None,
+                    apple_key_id: None,
                 },
                 trust: EkTrust::Trusted,
             })

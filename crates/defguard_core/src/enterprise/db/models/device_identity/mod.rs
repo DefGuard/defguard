@@ -18,6 +18,7 @@ use time::PrimitiveDateTime;
 pub enum DeviceIdentityBackend {
     Tpm,
     AppleAppAttest,
+    AndroidKeystore,
 }
 
 /// Hardware identity material loaded explicitly for attestation and possession verification.
@@ -168,6 +169,17 @@ impl DeviceIdentity {
                     ));
                 }
             }
+            DeviceIdentityBackend::AndroidKeystore => {
+                if self.apple_sign_count.is_some()
+                    || self.apple_key_id.is_some()
+                    || self.tpm_ek_public.is_some()
+                    || self.tpm_ek_certificate_chain_der.is_some()
+                {
+                    return Err(DeviceIdentityError::InvalidState(
+                        "Android identity contains Apple or TPM provenance",
+                    ));
+                }
+            }
         }
         Ok(())
     }
@@ -290,6 +302,8 @@ pub enum DeviceAttestationChallenge {
         /// The Base64 App Attest key identifier supplied at Start.
         key_id: String,
     },
+    /// Android Keystore generates the identity key after Start and needs no backend-specific reference values.
+    AndroidKeystore,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Type)]
