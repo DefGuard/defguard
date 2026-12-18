@@ -58,23 +58,27 @@ test.describe('Reset password', () => {
     await logout(page);
   });
 
-  test('Reset disabled user password', async ({ page, browser, request }) => {
-    await waitForBase(page);
-    await setupSMTP(browser);
-    await apiClearMailbox(request);
-    await waitForEdgePasswordResetEnabled(page);
-    await page.goto(testsConfig.ENROLLMENT_URL);
-    await selectPasswordReset(page);
-    await setEmail(user.mail, page);
-    const resetLink = await getPasswordResetLink(request, user.mail);
-    await disableUser(browser, user);
-    await page.goto(resetLink);
+  test(
+    'Reset disabled user password',
+    { tag: '@scenario:core-password-mgmt-password-reset-disabled-user' },
+    async ({ page, browser, request }) => {
+      await waitForBase(page);
+      await setupSMTP(browser);
+      await apiClearMailbox(request);
+      await waitForEdgePasswordResetEnabled(page);
+      await page.goto(testsConfig.ENROLLMENT_URL);
+      await selectPasswordReset(page);
+      await setEmail(user.mail, page);
+      const resetLink = await getPasswordResetLink(request, user.mail);
+      await disableUser(browser, user);
+      await page.goto(resetLink);
 
-    await expect(
-      page.locator('h1', { hasText: 'Link expired or invalid.' }),
-    ).toBeVisible();
-    await expect(page.locator('button[data-variant="primary"]')).toBeVisible();
+      await expect(
+        page.locator('h1', { hasText: 'Link expired or invalid.' }),
+      ).toBeVisible();
+      await expect(page.locator('button[data-variant="primary"]')).toBeVisible();
 
-    await expect(page.getByTestId('field-password')).toBeHidden();
-  });
+      await expect(page.getByTestId('field-password')).toBeHidden();
+    },
+  );
 });

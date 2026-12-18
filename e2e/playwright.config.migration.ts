@@ -14,7 +14,11 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: 1,
-  reporter: [['html', { open: 'never' }]],
+  reporter: [
+    ['html', { open: 'never' }],
+    // Machine-readable results for the test results collected in DefGuard/testing.
+    ['json', { outputFile: 'results/results.json' }],
+  ],
   use: {
     baseURL: testsConfig.BASE_URL,
     trace: 'retain-on-failure',

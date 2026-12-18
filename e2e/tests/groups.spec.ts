@@ -13,18 +13,22 @@ import { waitForBase } from '../utils/waitForBase';
 test.describe('Test groups', () => {
   test.beforeEach(() => dockerRestart());
 
-  test('Create group', async ({ page, browser }) => {
-    const groups = ['test_group1', 'test_group2', 'test_group3'];
+  test(
+    'Create group',
+    { tag: '@scenario:core-groups-group-added' },
+    async ({ page, browser }) => {
+      const groups = ['test_group1', 'test_group2', 'test_group3'];
 
-    for (const group of groups) {
-      await createGroup(browser, group);
-    }
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.identity.groups);
-    for (const group of groups) {
-      await expect(page.locator('text=' + group + '')).toBeVisible();
-    }
-  });
+      for (const group of groups) {
+        await createGroup(browser, group);
+      }
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.identity.groups);
+      for (const group of groups) {
+        await expect(page.locator('text=' + group + '')).toBeVisible();
+      }
+    },
+  );
 
   test('Add user to admin group', async ({ page, browser }) => {
     const testUser = { ...testUserTemplate, username: 'test' };
@@ -47,39 +51,43 @@ test.describe('Test groups', () => {
       routes.base + routes.profile + testUser.username + routes.tab.details,
     );
   });
-  test('Bulk assign users to new group', async ({ page, browser }) => {
-    const testUser = { ...testUserTemplate, username: 'testuserfirst' };
-    const testUser2 = { ...testUserTemplate, username: 'testusersecond' };
-    const group_name = 'test_group2';
-    testUser2.mail = 'test2@test.com';
-    testUser2.phone = '9087654321';
+  test(
+    'Bulk assign users to new group',
+    { tag: '@scenario:core-users-groups-bulk-assigned' },
+    async ({ page, browser }) => {
+      const testUser = { ...testUserTemplate, username: 'testuserfirst' };
+      const testUser2 = { ...testUserTemplate, username: 'testusersecond' };
+      const group_name = 'test_group2';
+      testUser2.mail = 'test2@test.com';
+      testUser2.phone = '9087654321';
 
-    await waitForBase(page);
-    await createGroup(browser, group_name);
-    await loginBasic(page, defaultUserAdmin);
+      await waitForBase(page);
+      await createGroup(browser, group_name);
+      await loginBasic(page, defaultUserAdmin);
 
-    await apiCreateUser(page, testUser);
-    await apiCreateUser(page, testUser2);
-    await page.goto(routes.base + routes.identity.users);
-    const firstUser = getRow(getTable(page, 'users-table'), testUser.username);
-    await toggleRowSelection(firstUser);
-    const secondUser = getRow(getTable(page, 'users-table'), testUser2.username);
-    await toggleRowSelection(secondUser);
+      await apiCreateUser(page, testUser);
+      await apiCreateUser(page, testUser2);
+      await page.goto(routes.base + routes.identity.users);
+      const firstUser = getRow(getTable(page, 'users-table'), testUser.username);
+      await toggleRowSelection(firstUser);
+      const secondUser = getRow(getTable(page, 'users-table'), testUser2.username);
+      await toggleRowSelection(secondUser);
 
-    await page.getByTestId('users-bulk-actions').click();
-    await page.getByTestId('users-bulk-assign-to-group').click();
-    await page
-      .locator('.modal')
-      .locator('.checkbox')
-      .filter({ hasText: group_name })
-      .click();
-    await page.locator('.modal').getByTestId('submit').click();
-    await page.locator('.modal').waitFor({ state: 'hidden' });
-    await page.goto(routes.base + routes.identity.users);
+      await page.getByTestId('users-bulk-actions').click();
+      await page.getByTestId('users-bulk-assign-to-group').click();
+      await page
+        .locator('.modal')
+        .locator('.checkbox')
+        .filter({ hasText: group_name })
+        .click();
+      await page.locator('.modal').getByTestId('submit').click();
+      await page.locator('.modal').waitFor({ state: 'hidden' });
+      await page.goto(routes.base + routes.identity.users);
 
-    await expect(firstUser).toContainText(group_name);
-    await expect(secondUser).toContainText(group_name);
-  });
+      await expect(firstUser).toContainText(group_name);
+      await expect(secondUser).toContainText(group_name);
+    },
+  );
   test('Rename group', async ({ page, browser }) => {
     const group = 'rename_me';
     const newName = 'renamed_group';

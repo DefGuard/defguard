@@ -451,157 +451,164 @@ test.describe('Firewall rules', () => {
       ]);
     });
 
-    test('Rule without any allowed users, groups or devices is rejected', async ({
-      page,
-    }) => {
-      await loginBasic(page, defaultUserAdmin);
-      await openNewRuleForm(page, 'no permissions');
-      await page.getByTestId('field-use_manual_destination_settings').click();
-      await formToggle(page, 'All users have access').click();
-      await formToggle(page, 'All groups have access').click();
-      await formToggle(page, 'All network devices have access').click();
-      await page.getByRole('button', { name: 'Create rule' }).click();
-      await expect(
-        page.getByText('Configure at least one allowed user, group, or network device.'),
-      ).toHaveCount(3);
-      await expect(page.getByTestId('field-name')).toHaveValue('no permissions');
+    test(
+      'Rule without any allowed users, groups or devices is rejected',
+      { tag: '@scenario:core-firewall-rule-add-validation' },
+      async ({ page }) => {
+        await loginBasic(page, defaultUserAdmin);
+        await openNewRuleForm(page, 'no permissions');
+        await page.getByTestId('field-use_manual_destination_settings').click();
+        await formToggle(page, 'All users have access').click();
+        await formToggle(page, 'All groups have access').click();
+        await formToggle(page, 'All network devices have access').click();
+        await page.getByRole('button', { name: 'Create rule' }).click();
+        await expect(
+          page.getByText(
+            'Configure at least one allowed user, group, or network device.',
+          ),
+        ).toHaveCount(3);
+        await expect(page.getByTestId('field-name')).toHaveValue('no permissions');
 
-      await page.goto(routes.base + routes.firewall.rules);
-      await page.getByTestId('rules-tab-pending').click();
-      await expectEmptyState(getTable(page), 'no-data');
-    });
+        await page.goto(routes.base + routes.firewall.rules);
+        await page.getByTestId('rules-tab-pending').click();
+        await expectEmptyState(getTable(page), 'no-data');
+      },
+    );
 
-    test('Editing deployed rule keeps all its settings after deploy', async ({
-      page,
-      browser,
-    }) => {
-      await createUser(browser, testUser);
-      await createGroup(browser, 'developers');
-      await createGroup(browser, 'contractors');
-      await startNetworkDeviceEnrollment(browser, defaultUserAdmin, { name: 'scanner' });
-      await loginBasic(page, defaultUserAdmin);
-      await apiCreateDestination(page, 'web servers');
-      await apiCreateAlias(page, 'web ports');
+    test(
+      'Editing deployed rule keeps all its settings after deploy',
+      { tag: '@scenario:core-firewall-rule-edit-deployed' },
+      async ({ page, browser }) => {
+        await createUser(browser, testUser);
+        await createGroup(browser, 'developers');
+        await createGroup(browser, 'contractors');
+        await startNetworkDeviceEnrollment(browser, defaultUserAdmin, {
+          name: 'scanner',
+        });
+        await loginBasic(page, defaultUserAdmin);
+        await apiCreateDestination(page, 'web servers');
+        await apiCreateAlias(page, 'web ports');
 
-      await openNewRuleForm(page, 'full rule');
-      await formToggle(page, 'Include all locations').click();
-      await page.getByRole('button', { name: 'Edit locations' }).click();
-      await selectInModal(page, 'Select locations', [firstLocation.name]);
-      await page
-        .getByRole('button', { name: 'Select predefined destination(s)' })
-        .click();
-      await selectInModal(page, 'Select predefined destination(s)', ['web servers']);
-      await page.getByTestId('field-use_manual_destination_settings').click();
-      await page.getByRole('button', { name: 'Apply aliases' }).click();
-      await selectInModal(page, 'Select aliases', ['web ports']);
-      await formToggle(page, 'Any address').click();
-      await addAddresses(page, ['10.5.0.0/24']);
-      await formToggle(page, 'Any port').click();
-      await page.getByTestId('field-ports').fill('80, 443');
-      await formToggle(page, 'Any protocol').click();
-      await page.getByTestId('field-protocols-6').click();
+        await openNewRuleForm(page, 'full rule');
+        await formToggle(page, 'Include all locations').click();
+        await page.getByRole('button', { name: 'Edit locations' }).click();
+        await selectInModal(page, 'Select locations', [firstLocation.name]);
+        await page
+          .getByRole('button', { name: 'Select predefined destination(s)' })
+          .click();
+        await selectInModal(page, 'Select predefined destination(s)', ['web servers']);
+        await page.getByTestId('field-use_manual_destination_settings').click();
+        await page.getByRole('button', { name: 'Apply aliases' }).click();
+        await selectInModal(page, 'Select aliases', ['web ports']);
+        await formToggle(page, 'Any address').click();
+        await addAddresses(page, ['10.5.0.0/24']);
+        await formToggle(page, 'Any port').click();
+        await page.getByTestId('field-ports').fill('80, 443');
+        await formToggle(page, 'Any protocol').click();
+        await page.getByTestId('field-protocols-6').click();
 
-      await formToggle(page, 'All users have access').click();
-      await page.getByRole('button', { name: 'Edit users' }).first().click();
-      await selectInModal(page, 'Select allowed users', [testUser.username]);
-      await formToggle(page, 'All groups have access').click();
-      await page.getByRole('button', { name: 'Edit groups' }).first().click();
-      await selectInModal(page, 'Select allowed groups', ['developers']);
-      await formToggle(page, 'All network devices have access').click();
-      await page.getByRole('button', { name: 'Edit network devices' }).first().click();
-      await selectInModal(page, 'Select allowed network devices', ['printer']);
+        await formToggle(page, 'All users have access').click();
+        await page.getByRole('button', { name: 'Edit users' }).first().click();
+        await selectInModal(page, 'Select allowed users', [testUser.username]);
+        await formToggle(page, 'All groups have access').click();
+        await page.getByRole('button', { name: 'Edit groups' }).first().click();
+        await selectInModal(page, 'Select allowed groups', ['developers']);
+        await formToggle(page, 'All network devices have access').click();
+        await page.getByRole('button', { name: 'Edit network devices' }).first().click();
+        await selectInModal(page, 'Select allowed network devices', ['printer']);
 
-      await page.getByTestId('field-restrict_users').click();
-      await page.getByTestId('field-deny_all_users-false').click();
-      await restriction(page, 'users')
-        .getByRole('button', { name: 'Edit users' })
-        .click();
-      await selectInModal(page, 'Select restricted users', [defaultUserAdmin.username]);
-      await page.getByTestId('field-restrict_groups').click();
-      await page.getByTestId('field-deny_all_groups-false').click();
-      await restriction(page, 'groups')
-        .getByRole('button', { name: 'Edit groups' })
-        .click();
-      await selectInModal(page, 'Select restricted groups', ['contractors']);
-      await page.getByTestId('field-restrict_devices').click();
-      await page.getByTestId('field-deny_all_network_devices-false').click();
-      await restriction(page, 'devices')
-        .getByRole('button', { name: 'Edit network devices' })
-        .click();
-      await selectInModal(page, 'Select restricted network devices', ['scanner']);
-      await submitRule(page);
+        await page.getByTestId('field-restrict_users').click();
+        await page.getByTestId('field-deny_all_users-false').click();
+        await restriction(page, 'users')
+          .getByRole('button', { name: 'Edit users' })
+          .click();
+        await selectInModal(page, 'Select restricted users', [defaultUserAdmin.username]);
+        await page.getByTestId('field-restrict_groups').click();
+        await page.getByTestId('field-deny_all_groups-false').click();
+        await restriction(page, 'groups')
+          .getByRole('button', { name: 'Edit groups' })
+          .click();
+        await selectInModal(page, 'Select restricted groups', ['contractors']);
+        await page.getByTestId('field-restrict_devices').click();
+        await page.getByTestId('field-deny_all_network_devices-false').click();
+        await restriction(page, 'devices')
+          .getByRole('button', { name: 'Edit network devices' })
+          .click();
+        await selectInModal(page, 'Select restricted network devices', ['scanner']);
+        await submitRule(page);
 
-      await openPendingRule(page, 'full rule');
-      await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
-      await expect(getRow(getTable(page), 'full rule')).toBeHidden();
+        await openPendingRule(page, 'full rule');
+        await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
+        await expect(getRow(getTable(page), 'full rule')).toBeHidden();
 
-      await page.goto(routes.base + routes.firewall.rules);
-      await openRuleEdit(page, 'full rule');
-      await page.getByTestId('field-name').fill('full rule edited');
-      await page.getByRole('button', { name: 'Save changes' }).click();
-      await page.waitForURL('**' + routes.firewall.rules + '**');
+        await page.goto(routes.base + routes.firewall.rules);
+        await openRuleEdit(page, 'full rule');
+        await page.getByTestId('field-name').fill('full rule edited');
+        await page.getByRole('button', { name: 'Save changes' }).click();
+        await page.waitForURL('**' + routes.firewall.rules + '**');
 
-      const pending = await openPendingRule(page, 'full rule edited');
-      await expect(await getCell(getTable(page), pending, 'Status')).toHaveText(
-        'Modified',
-      );
-      await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
-      await expect(pending).toBeHidden();
+        const pending = await openPendingRule(page, 'full rule edited');
+        await expect(await getCell(getTable(page), pending, 'Status')).toHaveText(
+          'Modified',
+        );
+        await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
+        await expect(pending).toBeHidden();
 
-      await page.goto(routes.base + routes.firewall.rules);
-      const deployed = getRow(getTable(page), 'full rule edited');
-      await expect(await getCell(getTable(page), deployed, 'Status')).toHaveText(
-        'Active',
-      );
-      await expect(await getCell(getTable(page), deployed, 'Locations')).toHaveText(
-        firstLocation.name,
-      );
-      await expect(
-        await getCell(getTable(page), deployed, 'Predefined destinations'),
-      ).toHaveText('web servers');
-      await openRuleEdit(page, 'full rule edited');
+        await page.goto(routes.base + routes.firewall.rules);
+        const deployed = getRow(getTable(page), 'full rule edited');
+        await expect(await getCell(getTable(page), deployed, 'Status')).toHaveText(
+          'Active',
+        );
+        await expect(await getCell(getTable(page), deployed, 'Locations')).toHaveText(
+          firstLocation.name,
+        );
+        await expect(
+          await getCell(getTable(page), deployed, 'Predefined destinations'),
+        ).toHaveText('web servers');
+        await openRuleEdit(page, 'full rule edited');
 
-      await expect(permissionChips(page, 'Include all locations')).toHaveText([
-        firstLocation.name,
-      ]);
-      await expect(page.locator('.selected-destinations .name')).toHaveText([
-        'web servers',
-      ]);
-      await expect(page.locator('.aliases-selected .chip')).toHaveText(['web ports']);
-      await expect(
-        page
-          .locator('.chip-input')
-          .filter({ has: page.getByTestId('field-addresses') })
-          .locator('.chip'),
-      ).toHaveText(['10.5.0.0/24']);
-      await expect(page.getByTestId('field-ports')).toHaveValue('80, 443');
-      await expect(page.getByTestId('field-protocols-6')).toHaveAttribute(
-        'data-value',
-        'true',
-      );
-      await expect(page.getByTestId('field-protocols-17')).toHaveAttribute(
-        'data-value',
-        'false',
-      );
-      await expect(permissionChips(page, 'All users have access')).toHaveText([
-        testUser.username,
-      ]);
-      await expect(permissionChips(page, 'All groups have access')).toHaveText([
-        'developers',
-      ]);
-      await expect(permissionChips(page, 'All network devices have access')).toHaveText([
-        'printer',
-      ]);
-      await expect(restriction(page, 'users').locator('.selected .chip')).toHaveText([
-        defaultUserAdmin.username,
-      ]);
-      await expect(restriction(page, 'groups').locator('.selected .chip')).toHaveText([
-        'contractors',
-      ]);
-      await expect(restriction(page, 'devices').locator('.selected .chip')).toHaveText([
-        'scanner',
-      ]);
-    });
+        await expect(permissionChips(page, 'Include all locations')).toHaveText([
+          firstLocation.name,
+        ]);
+        await expect(page.locator('.selected-destinations .name')).toHaveText([
+          'web servers',
+        ]);
+        await expect(page.locator('.aliases-selected .chip')).toHaveText(['web ports']);
+        await expect(
+          page
+            .locator('.chip-input')
+            .filter({ has: page.getByTestId('field-addresses') })
+            .locator('.chip'),
+        ).toHaveText(['10.5.0.0/24']);
+        await expect(page.getByTestId('field-ports')).toHaveValue('80, 443');
+        await expect(page.getByTestId('field-protocols-6')).toHaveAttribute(
+          'data-value',
+          'true',
+        );
+        await expect(page.getByTestId('field-protocols-17')).toHaveAttribute(
+          'data-value',
+          'false',
+        );
+        await expect(permissionChips(page, 'All users have access')).toHaveText([
+          testUser.username,
+        ]);
+        await expect(permissionChips(page, 'All groups have access')).toHaveText([
+          'developers',
+        ]);
+        await expect(permissionChips(page, 'All network devices have access')).toHaveText(
+          ['printer'],
+        );
+        await expect(restriction(page, 'users').locator('.selected .chip')).toHaveText([
+          defaultUserAdmin.username,
+        ]);
+        await expect(restriction(page, 'groups').locator('.selected .chip')).toHaveText([
+          'contractors',
+        ]);
+        await expect(restriction(page, 'devices').locator('.selected .chip')).toHaveText([
+          'scanner',
+        ]);
+      },
+    );
   });
 
   test('Add disabled rule', async ({ page }) => {
@@ -623,52 +630,59 @@ test.describe('Firewall rules', () => {
     ).toHaveText('Disabled');
   });
 
-  test('Rule without name and destination is rejected', async ({ page }) => {
-    await loginBasic(page, defaultUserAdmin);
-    await openNewRuleForm(page, '');
-    await page.getByRole('button', { name: 'Create rule' }).click();
-    await expect(page.getByText('Field is required')).toBeVisible();
-    await expect(page.getByText('Configure manual destination.')).toBeVisible();
+  test(
+    'Rule without name and destination is rejected',
+    { tag: '@scenario:core-firewall-rule-add-validation' },
+    async ({ page }) => {
+      await loginBasic(page, defaultUserAdmin);
+      await openNewRuleForm(page, '');
+      await page.getByRole('button', { name: 'Create rule' }).click();
+      await expect(page.getByText('Field is required')).toBeVisible();
+      await expect(page.getByText('Configure manual destination.')).toBeVisible();
 
-    await page.getByTestId('field-name').fill('empty manual');
-    await page.getByTestId('field-use_manual_destination_settings').click();
-    await formToggle(page, 'Any address').click();
-    await page.getByRole('button', { name: 'Create rule' }).click();
-    await expect(
-      page.getByText(
-        'Manual destination settings are enabled. Provide a value or enable Any.',
-      ),
-    ).toBeVisible();
+      await page.getByTestId('field-name').fill('empty manual');
+      await page.getByTestId('field-use_manual_destination_settings').click();
+      await formToggle(page, 'Any address').click();
+      await page.getByRole('button', { name: 'Create rule' }).click();
+      await expect(
+        page.getByText(
+          'Manual destination settings are enabled. Provide a value or enable Any.',
+        ),
+      ).toBeVisible();
 
-    await page.goto(routes.base + routes.firewall.rules);
-    await page.getByTestId('rules-tab-pending').click();
-    await expectEmptyState(getTable(page), 'no-data');
-  });
+      await page.goto(routes.base + routes.firewall.rules);
+      await page.getByTestId('rules-tab-pending').click();
+      await expectEmptyState(getTable(page), 'no-data');
+    },
+  );
 
-  test('Rule allowing and excluding the same user is rejected', async ({
-    page,
-    browser,
-  }) => {
-    await createUser(browser, testUser);
-    await loginBasic(page, defaultUserAdmin);
-    await openNewRuleForm(page, 'conflict rule');
-    await page.getByTestId('field-use_manual_destination_settings').click();
-    await formToggle(page, 'All users have access').click();
-    await page.getByRole('button', { name: 'Edit users' }).first().click();
-    await selectInModal(page, 'Select allowed users', [testUser.username]);
-    await page.getByTestId('field-restrict_users').click();
-    await page.getByTestId('field-deny_all_users-false').click();
-    await restriction(page, 'users').getByRole('button', { name: 'Edit users' }).click();
-    await selectInModal(page, 'Select restricted users', [testUser.username]);
-    await page.getByRole('button', { name: 'Create rule' }).click();
-    await expect(
-      page.getByText('The same entry cannot be both allowed and restricted.').first(),
-    ).toBeVisible();
+  test(
+    'Rule allowing and excluding the same user is rejected',
+    { tag: '@scenario:core-firewall-rule-add-validation' },
+    async ({ page, browser }) => {
+      await createUser(browser, testUser);
+      await loginBasic(page, defaultUserAdmin);
+      await openNewRuleForm(page, 'conflict rule');
+      await page.getByTestId('field-use_manual_destination_settings').click();
+      await formToggle(page, 'All users have access').click();
+      await page.getByRole('button', { name: 'Edit users' }).first().click();
+      await selectInModal(page, 'Select allowed users', [testUser.username]);
+      await page.getByTestId('field-restrict_users').click();
+      await page.getByTestId('field-deny_all_users-false').click();
+      await restriction(page, 'users')
+        .getByRole('button', { name: 'Edit users' })
+        .click();
+      await selectInModal(page, 'Select restricted users', [testUser.username]);
+      await page.getByRole('button', { name: 'Create rule' }).click();
+      await expect(
+        page.getByText('The same entry cannot be both allowed and restricted.').first(),
+      ).toBeVisible();
 
-    await page.goto(routes.base + routes.firewall.rules);
-    await page.getByTestId('rules-tab-pending').click();
-    await expectEmptyState(getTable(page), 'no-data');
-  });
+      await page.goto(routes.base + routes.firewall.rules);
+      await page.getByTestId('rules-tab-pending').click();
+      await expectEmptyState(getTable(page), 'no-data');
+    },
+  );
 
   test('Search rules', async ({ page }) => {
     await loginBasic(page, defaultUserAdmin);
@@ -685,76 +699,94 @@ test.describe('Firewall rules', () => {
     await expect(getRow(getTable(page), 'db rule')).toHaveCount(0);
   });
 
-  test('Edit pending rule', async ({ page }) => {
-    await loginBasic(page, defaultUserAdmin);
-    await apiCreateRule(page, 'pending rule');
+  test(
+    'Edit pending rule',
+    { tag: '@scenario:core-firewall-rule-edit-pending' },
+    async ({ page }) => {
+      await loginBasic(page, defaultUserAdmin);
+      await apiCreateRule(page, 'pending rule');
 
-    await openPendingRule(page, 'pending rule');
-    await openRuleEdit(page, 'pending rule');
-    await page.getByTestId('field-name').fill('renamed rule');
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await page.waitForURL('**' + routes.firewall.rules + '**');
+      await openPendingRule(page, 'pending rule');
+      await openRuleEdit(page, 'pending rule');
+      await page.getByTestId('field-name').fill('renamed rule');
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await page.waitForURL('**' + routes.firewall.rules + '**');
 
-    const row = await openPendingRule(page, 'renamed rule');
-    await expect(await getCell(getTable(page), row, 'Status')).toHaveText('New');
-    await expect(page.getByTestId('rules-tab-pending')).toHaveText('Pending (1)');
-    await expect(getRow(getTable(page), 'pending rule')).toHaveCount(0);
-    await page.getByTestId('rules-tab-deployed').click();
-    await expectEmptyState(getTable(page), 'no-data');
-  });
+      const row = await openPendingRule(page, 'renamed rule');
+      await expect(await getCell(getTable(page), row, 'Status')).toHaveText('New');
+      await expect(page.getByTestId('rules-tab-pending')).toHaveText('Pending (1)');
+      await expect(getRow(getTable(page), 'pending rule')).toHaveCount(0);
+      await page.getByTestId('rules-tab-deployed').click();
+      await expectEmptyState(getTable(page), 'no-data');
+    },
+  );
 
-  test('Delete pending rule', async ({ page }) => {
-    await loginBasic(page, defaultUserAdmin);
-    await apiCreateRule(page, 'pending rule');
+  test(
+    'Delete pending rule',
+    { tag: '@scenario:core-firewall-rule-delete' },
+    async ({ page }) => {
+      await loginBasic(page, defaultUserAdmin);
+      await apiCreateRule(page, 'pending rule');
 
-    const row = await openPendingRule(page, 'pending rule');
-    await openRowMenu(row);
-    await page.locator('.menu').getByText('Delete', { exact: true }).click();
-    await expect(row).toBeHidden();
+      const row = await openPendingRule(page, 'pending rule');
+      await openRowMenu(row);
+      await page.locator('.menu').getByText('Delete', { exact: true }).click();
+      await expect(row).toBeHidden();
 
-    await page.reload();
-    await expectEmptyState(getTable(page), 'no-data');
-    await page.getByTestId('rules-tab-deployed').click();
-    await expectEmptyState(getTable(page), 'no-data');
-  });
+      await page.reload();
+      await expectEmptyState(getTable(page), 'no-data');
+      await page.getByTestId('rules-tab-deployed').click();
+      await expectEmptyState(getTable(page), 'no-data');
+    },
+  );
 
-  test('Edit deployed rule', async ({ page }) => {
-    await loginBasic(page, defaultUserAdmin);
-    const id = await apiCreateRule(page, 'old name');
-    await apiApplyRules(page, [id]);
+  test(
+    'Edit deployed rule',
+    { tag: '@scenario:core-firewall-rule-edit-deployed' },
+    async ({ page }) => {
+      await loginBasic(page, defaultUserAdmin);
+      const id = await apiCreateRule(page, 'old name');
+      await apiApplyRules(page, [id]);
 
-    await page.goto(routes.base + routes.firewall.rules);
-    await openRuleEdit(page, 'old name');
-    await page.getByTestId('field-name').fill('new name');
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await page.waitForURL('**' + routes.firewall.rules + '**');
+      await page.goto(routes.base + routes.firewall.rules);
+      await openRuleEdit(page, 'old name');
+      await page.getByTestId('field-name').fill('new name');
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await page.waitForURL('**' + routes.firewall.rules + '**');
 
-    const pending = await openPendingRule(page, 'new name');
-    await expect(await getCell(getTable(page), pending, 'Status')).toHaveText('Modified');
-    await page.getByTestId('rules-tab-deployed').click();
-    await expect(getRow(getTable(page), 'old name')).toBeVisible();
-    await expect(getRow(getTable(page), 'new name')).toHaveCount(0);
+      const pending = await openPendingRule(page, 'new name');
+      await expect(await getCell(getTable(page), pending, 'Status')).toHaveText(
+        'Modified',
+      );
+      await page.getByTestId('rules-tab-deployed').click();
+      await expect(getRow(getTable(page), 'old name')).toBeVisible();
+      await expect(getRow(getTable(page), 'new name')).toHaveCount(0);
 
-    await page.getByTestId('rules-tab-pending').click();
-    await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
-    await expect(getRow(getTable(page), 'new name')).toBeHidden();
-    await page.reload();
-    await page.getByTestId('rules-tab-deployed').click();
-    await expect(getRow(getTable(page), 'new name')).toBeVisible();
-    await expect(getRow(getTable(page), 'old name')).toHaveCount(0);
-  });
+      await page.getByTestId('rules-tab-pending').click();
+      await page.getByRole('button', { name: 'Deploy all pending (1)' }).click();
+      await expect(getRow(getTable(page), 'new name')).toBeHidden();
+      await page.reload();
+      await page.getByTestId('rules-tab-deployed').click();
+      await expect(getRow(getTable(page), 'new name')).toBeVisible();
+      await expect(getRow(getTable(page), 'old name')).toHaveCount(0);
+    },
+  );
 
-  test('Deleted deployed rule is pending as Deleted', async ({ page }) => {
-    await loginBasic(page, defaultUserAdmin);
-    const id = await apiCreateRule(page, 'to delete');
-    await apiApplyRules(page, [id]);
+  test(
+    'Deleted deployed rule is pending as Deleted',
+    { tag: '@scenario:core-firewall-rule-delete' },
+    async ({ page }) => {
+      await loginBasic(page, defaultUserAdmin);
+      const id = await apiCreateRule(page, 'to delete');
+      await apiApplyRules(page, [id]);
 
-    await page.goto(routes.base + routes.firewall.rules);
-    await openRowMenu(getRow(getTable(page), 'to delete'));
-    await page.locator('.menu').getByText('Delete', { exact: true }).click();
-    await expect(page.getByTestId('rules-tab-pending')).toHaveText('Pending (1)');
+      await page.goto(routes.base + routes.firewall.rules);
+      await openRowMenu(getRow(getTable(page), 'to delete'));
+      await page.locator('.menu').getByText('Delete', { exact: true }).click();
+      await expect(page.getByTestId('rules-tab-pending')).toHaveText('Pending (1)');
 
-    const row = await openPendingRule(page, 'to delete');
-    await expect(await getCell(getTable(page), row, 'Status')).toHaveText('Deleted');
-  });
+      const row = await openPendingRule(page, 'to delete');
+      await expect(await getCell(getTable(page), row, 'Status')).toHaveText('Deleted');
+    },
+  );
 });

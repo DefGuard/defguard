@@ -13,26 +13,30 @@ test.describe('Activity log', () => {
 
   test.beforeEach(() => dockerRestart());
 
-  test('List and search activity log events', async ({ page }) => {
-    await waitForBase(page);
-    await loginBasic(page, defaultUserAdmin);
-    await apiCreateUser(page, testUser);
+  test(
+    'List and search activity log events',
+    { tag: '@scenario:core-activity-log-activity-log-list' },
+    async ({ page }) => {
+      await waitForBase(page);
+      await loginBasic(page, defaultUserAdmin);
+      await apiCreateUser(page, testUser);
 
-    const rows = getRows(getTable(page, 'activity-log-table'));
-    const loginRow = rows.filter({ hasText: 'User login' }).filter({
-      hasText: defaultUserAdmin.username,
-    });
-    const userAddedRow = rows.filter({ hasText: 'User added' });
+      const rows = getRows(getTable(page, 'activity-log-table'));
+      const loginRow = rows.filter({ hasText: 'User login' }).filter({
+        hasText: defaultUserAdmin.username,
+      });
+      const userAddedRow = rows.filter({ hasText: 'User added' });
 
-    await expect(async () => {
-      await page.goto(routes.base + routes.activity);
-      await expect(userAddedRow).toBeVisible({ timeout: 1000 });
-    }).toPass();
-    await expect(loginRow.first()).toBeVisible();
-    await expect(userAddedRow).toContainText(testUser.username);
+      await expect(async () => {
+        await page.goto(routes.base + routes.activity);
+        await expect(userAddedRow).toBeVisible({ timeout: 1000 });
+      }).toPass();
+      await expect(loginRow.first()).toBeVisible();
+      await expect(userAddedRow).toContainText(testUser.username);
 
-    await searchTable(getTable(page, 'activity-log-table'), testUser.username);
-    await expect(rows.filter({ hasText: 'User login' })).toHaveCount(0);
-    await expect(userAddedRow).toBeVisible();
-  });
+      await searchTable(getTable(page, 'activity-log-table'), testUser.username);
+      await expect(rows.filter({ hasText: 'User login' })).toHaveCount(0);
+      await expect(userAddedRow).toBeVisible();
+    },
+  );
 });

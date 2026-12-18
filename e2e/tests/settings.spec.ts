@@ -467,51 +467,63 @@ test.describe('Settings', () => {
     await expect(card).toContainText('Applied');
   });
 
-  test('Gateway notifications require SMTP', async ({ page }) => {
-    await waitForBase(page);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.settings.gatewayNotifications);
+  test(
+    'Gateway notifications require SMTP',
+    { tag: '@scenario:core-settings-settings-change-gateway-notifications' },
+    async ({ page }) => {
+      await waitForBase(page);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.settings.gatewayNotifications);
 
-    await expect(
-      page.getByText('To enable notifications you must first configure SMTP.'),
-    ).toBeVisible();
-    await expect(
-      page.locator('.interactive-block', { hasText: 'Gateway disconnect notifications' }),
-    ).toContainClass('disabled');
-    await expect(
-      page.locator('.interactive-block', { hasText: 'Gateway reconnect notifications' }),
-    ).toContainClass('disabled');
-  });
+      await expect(
+        page.getByText('To enable notifications you must first configure SMTP.'),
+      ).toBeVisible();
+      await expect(
+        page.locator('.interactive-block', {
+          hasText: 'Gateway disconnect notifications',
+        }),
+      ).toContainClass('disabled');
+      await expect(
+        page.locator('.interactive-block', {
+          hasText: 'Gateway reconnect notifications',
+        }),
+      ).toContainClass('disabled');
+    },
+  );
 
-  test('Gateway notifications are saved', async ({ page, browser }) => {
-    await waitForBase(page);
-    await setupSMTP(browser);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.settings.gatewayNotifications);
+  test(
+    'Gateway notifications are saved',
+    { tag: '@scenario:core-settings-settings-change-gateway-notifications' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      await setupSMTP(browser);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.settings.gatewayNotifications);
 
-    const disconnect = page.locator('.interactive-block', {
-      hasText: 'Gateway disconnect notifications',
-    });
-    const reconnect = page.locator('.interactive-block', {
-      hasText: 'Gateway reconnect notifications',
-    });
-    const threshold = page.getByTestId(
-      'field-gateway_disconnect_notifications_inactivity_threshold',
-    );
-    await expect(disconnect.locator('.toggle')).toHaveAttribute('data-value', 'false');
-    await expect(reconnect.locator('.toggle')).toHaveAttribute('data-value', 'false');
+      const disconnect = page.locator('.interactive-block', {
+        hasText: 'Gateway disconnect notifications',
+      });
+      const reconnect = page.locator('.interactive-block', {
+        hasText: 'Gateway reconnect notifications',
+      });
+      const threshold = page.getByTestId(
+        'field-gateway_disconnect_notifications_inactivity_threshold',
+      );
+      await expect(disconnect.locator('.toggle')).toHaveAttribute('data-value', 'false');
+      await expect(reconnect.locator('.toggle')).toHaveAttribute('data-value', 'false');
 
-    await disconnect.locator('.interactive').first().click();
-    await threshold.fill('15');
-    await reconnect.locator('.interactive').click();
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(page.getByText('Settings saved')).toBeVisible();
+      await disconnect.locator('.interactive').first().click();
+      await threshold.fill('15');
+      await reconnect.locator('.interactive').click();
+      await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await expect(page.getByText('Settings saved')).toBeVisible();
 
-    await page.reload();
-    await expect(disconnect.locator('.toggle')).toHaveAttribute('data-value', 'true');
-    await expect(reconnect.locator('.toggle')).toHaveAttribute('data-value', 'true');
-    await expect(threshold).toHaveValue('15');
-  });
+      await page.reload();
+      await expect(disconnect.locator('.toggle')).toHaveAttribute('data-value', 'true');
+      await expect(reconnect.locator('.toggle')).toHaveAttribute('data-value', 'true');
+      await expect(threshold).toHaveValue('15');
+    },
+  );
 
   test('Certificate authority details', async ({ page }) => {
     await waitForBase(page);

@@ -188,13 +188,15 @@ jobs:
         if: always()
         run: docker compose --file './docker-compose.e2e.yaml' down
 
+      # Uploaded on every run, like the main suite's shards.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: playwright-report-migration-wizard
           path: |
             ./e2e/playwright-report
-          retention-days: 7
+            ./e2e/results
+          retention-days: 14
 
   test-auto-adoption-wizard:
     runs-on:
@@ -276,13 +278,15 @@ jobs:
         if: always()
         run: docker compose --file './docker-compose.e2e-auto-adoption.yaml' down
 
+      # Uploaded on every run, like the main suite's shards.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: playwright-report-auto-adoption-wizard
           path: |
             ./e2e/playwright-report
-          retention-days: 7
+            ./e2e/results
+          retention-days: 14
 
   trigger-dev-deploy:
     needs: [test, test-migration-wizard, test-auto-adoption-wizard]

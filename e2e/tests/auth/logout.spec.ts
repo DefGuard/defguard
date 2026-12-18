@@ -18,26 +18,34 @@ test.describe('Logout', () => {
     testUser = { ...testUserTemplate, username: 'test' };
   });
 
-  test('Logout when enabled', async ({ page, browser }) => {
-    await waitForBase(page);
-    await createUser(browser, testUser);
-    await loginBasic(page, testUser);
-    const responsePromise = page.waitForResponse('**/logout');
-    await logout(page);
-    const response = await responsePromise;
-    expect(response.status()).toBe(200);
-    await waitForRoute(page, routes.auth.login);
-    await expect(page).toHaveURL(routes.base + routes.auth.login);
-  });
+  test(
+    'Logout when enabled',
+    { tag: '@scenario:core-auth-user-logout' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      await createUser(browser, testUser);
+      await loginBasic(page, testUser);
+      const responsePromise = page.waitForResponse('**/logout');
+      await logout(page);
+      const response = await responsePromise;
+      expect(response.status()).toBe(200);
+      await waitForRoute(page, routes.auth.login);
+      await expect(page).toHaveURL(routes.base + routes.auth.login);
+    },
+  );
 
-  test('Logout when disabled', async ({ page, browser }) => {
-    await waitForBase(page);
-    await createUser(browser, testUser);
-    await loginBasic(page, testUser);
-    await disableUser(browser, testUser);
-    const responsePromise = page.waitForResponse('**/logout');
-    await logout(page);
-    const response = await responsePromise;
-    expect(response.status()).toBe(401);
-  });
+  test(
+    'Logout when disabled',
+    { tag: '@scenario:core-auth-user-logout' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      await createUser(browser, testUser);
+      await loginBasic(page, testUser);
+      await disableUser(browser, testUser);
+      const responsePromise = page.waitForResponse('**/logout');
+      await logout(page);
+      const response = await responsePromise;
+      expect(response.status()).toBe(401);
+    },
+  );
 });

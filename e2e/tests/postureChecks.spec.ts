@@ -201,154 +201,177 @@ test.describe('Posture checks', () => {
     ]);
   });
 
-  test('List posture checks', async ({ page, browser }) => {
-    await waitForBase(page);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.postureChecks);
-    await expectEmptyState(getTable(page, 'posture-checks-table'), 'no-data');
+  test(
+    'List posture checks',
+    { tag: '@scenario:core-device-postures-posture-checks-lifecycle' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.postureChecks);
+      await expectEmptyState(getTable(page, 'posture-checks-table'), 'no-data');
 
-    await createPostureCheck(browser, { name: 'first check', systems: [{ os: 'iOS' }] });
-    await createPostureCheck(browser, {
-      name: 'second check',
-      systems: [{ os: 'Android' }],
-    });
-    await page.reload();
-    const rows = getRows(getTable(page, 'posture-checks-table'));
-    await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: 'first check' })).toBeVisible();
-    await expect(rows.filter({ hasText: 'second check' })).toBeVisible();
+      await createPostureCheck(browser, {
+        name: 'first check',
+        systems: [{ os: 'iOS' }],
+      });
+      await createPostureCheck(browser, {
+        name: 'second check',
+        systems: [{ os: 'Android' }],
+      });
+      await page.reload();
+      const rows = getRows(getTable(page, 'posture-checks-table'));
+      await expect(rows).toHaveCount(2);
+      await expect(rows.filter({ hasText: 'first check' })).toBeVisible();
+      await expect(rows.filter({ hasText: 'second check' })).toBeVisible();
 
-    await page.goto(routes.base + routes.activity);
-    await expect(
-      getRow(getTable(page, 'activity-log-table'), 'Posture check created'),
-    ).toHaveCount(2);
-  });
+      await page.goto(routes.base + routes.activity);
+      await expect(
+        getRow(getTable(page, 'activity-log-table'), 'Posture check created'),
+      ).toHaveCount(2);
+    },
+  );
 
-  test('Edit posture check', async ({ page, browser }) => {
-    await waitForBase(page);
-    await createPostureCheck(browser, {
-      name: 'edit check',
-      systems: [{ os: 'Linux' }, { os: 'iOS' }],
-    });
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.postureChecks);
+  test(
+    'Edit posture check',
+    { tag: '@scenario:core-device-postures-posture-checks-lifecycle' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      await createPostureCheck(browser, {
+        name: 'edit check',
+        systems: [{ os: 'Linux' }, { os: 'iOS' }],
+      });
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.postureChecks);
 
-    await openRowMenu(page, 'edit check', 'Edit');
-    await page.waitForURL('**/edit');
-    await page.getByRole('textbox', { name: 'Name' }).fill('edited check');
-    await page.getByRole('textbox', { name: 'Description' }).fill('edited description');
-    await selectPostureOption(
-      page,
-      page.locator('.policy-os-card', { hasText: 'Linux' }).locator('.select').first(),
-      'Kernel 6 or higher',
-    );
-    await page
-      .locator('.policy-os-card', { hasText: 'iOS' })
-      .locator('.top .icon-button')
-      .click();
-    await addPostureOs(page, {
-      os: 'macOS',
-      version: 'macOS 14 or higher',
-      conditions: [diskEncryption],
-    });
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(page.getByText('Posture check saved')).toBeVisible();
+      await openRowMenu(page, 'edit check', 'Edit');
+      await page.waitForURL('**/edit');
+      await page.getByRole('textbox', { name: 'Name' }).fill('edited check');
+      await page.getByRole('textbox', { name: 'Description' }).fill('edited description');
+      await selectPostureOption(
+        page,
+        page.locator('.policy-os-card', { hasText: 'Linux' }).locator('.select').first(),
+        'Kernel 6 or higher',
+      );
+      await page
+        .locator('.policy-os-card', { hasText: 'iOS' })
+        .locator('.top .icon-button')
+        .click();
+      await addPostureOs(page, {
+        os: 'macOS',
+        version: 'macOS 14 or higher',
+        conditions: [diskEncryption],
+      });
+      await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await expect(page.getByText('Posture check saved')).toBeVisible();
 
-    await page.reload();
-    const rows = getRows(getTable(page, 'posture-checks-table'));
-    await expect(rows).toHaveCount(1);
-    await expect(
-      await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'Title'),
-    ).toHaveText('edited check');
-    await expect(
-      await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'Linux'),
-    ).toHaveText('Kernel 6');
-    await expect(
-      await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'macOS'),
-    ).toHaveText('14, Disk encryption');
-    await expect(
-      await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'iOS'),
-    ).toHaveText('-');
-    const drawer = await openDrawer(page, 'edited check');
-    await expect(drawer).toContainText('edited description');
-    await expect(drawer.getByText('iOS', { exact: true })).toHaveCount(0);
-    await expect(drawerValues(page, 'Linux', 'Version')).toHaveText([
-      'Kernel 6 and higher',
-    ]);
-    await expect(drawerValues(page, 'macOS', 'Version')).toHaveText([
-      'macOS 14 and higher',
-    ]);
-  });
+      await page.reload();
+      const rows = getRows(getTable(page, 'posture-checks-table'));
+      await expect(rows).toHaveCount(1);
+      await expect(
+        await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'Title'),
+      ).toHaveText('edited check');
+      await expect(
+        await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'Linux'),
+      ).toHaveText('Kernel 6');
+      await expect(
+        await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'macOS'),
+      ).toHaveText('14, Disk encryption');
+      await expect(
+        await getCell(getTable(page, 'posture-checks-table'), rows.first(), 'iOS'),
+      ).toHaveText('-');
+      const drawer = await openDrawer(page, 'edited check');
+      await expect(drawer).toContainText('edited description');
+      await expect(drawer.getByText('iOS', { exact: true })).toHaveCount(0);
+      await expect(drawerValues(page, 'Linux', 'Version')).toHaveText([
+        'Kernel 6 and higher',
+      ]);
+      await expect(drawerValues(page, 'macOS', 'Version')).toHaveText([
+        'macOS 14 and higher',
+      ]);
+    },
+  );
 
-  test('Duplicate posture check', async ({ page, browser }) => {
-    await waitForBase(page);
-    await createPostureCheck(browser, {
-      name: 'original check',
-      systems: [{ os: 'Linux', version: 'Kernel 6 or higher' }],
-    });
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.postureChecks);
+  test(
+    'Duplicate posture check',
+    { tag: '@scenario:core-device-postures-posture-checks-lifecycle' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      await createPostureCheck(browser, {
+        name: 'original check',
+        systems: [{ os: 'Linux', version: 'Kernel 6 or higher' }],
+      });
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.postureChecks);
 
-    await openRowMenu(page, 'original check', 'Duplicate');
-    await expect(page.getByText('Posture check duplicated')).toBeVisible();
-    await page.waitForURL('**/edit');
-    await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue(
-      'Copy of original check',
-    );
+      await openRowMenu(page, 'original check', 'Duplicate');
+      await expect(page.getByText('Posture check duplicated')).toBeVisible();
+      await page.waitForURL('**/edit');
+      await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue(
+        'Copy of original check',
+      );
 
-    await page.goto(routes.base + routes.postureChecks);
-    const rows = getRows(getTable(page, 'posture-checks-table'));
-    await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: 'Copy of original check' })).toContainText(
-      'Kernel 6',
-    );
-  });
+      await page.goto(routes.base + routes.postureChecks);
+      const rows = getRows(getTable(page, 'posture-checks-table'));
+      await expect(rows).toHaveCount(2);
+      await expect(rows.filter({ hasText: 'Copy of original check' })).toContainText(
+        'Kernel 6',
+      );
+    },
+  );
 
-  test('Assign posture check to locations', async ({ page, browser }) => {
-    await waitForBase(page);
-    await createRegularLocation(browser, testNetwork);
-    await createPostureCheck(browser, {
-      name: 'location check',
-      systems: [{ os: 'Linux' }],
-    });
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.postureChecks);
+  test(
+    'Assign posture check to locations',
+    { tag: '@scenario:core-device-postures-posture-checks-lifecycle' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      await createRegularLocation(browser, testNetwork);
+      await createPostureCheck(browser, {
+        name: 'location check',
+        systems: [{ os: 'Linux' }],
+      });
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.postureChecks);
 
-    await openRowMenu(page, 'location check', 'Assign to locations');
-    const selectionModal = page.locator('#selection-modal');
-    await selectionModal
-      .locator('.item', { hasText: testNetwork.name })
-      .locator('.checkbox')
-      .click();
-    await selectionModal.getByRole('button', { name: 'Submit', exact: true }).click();
-    const confirmModal = page.locator('#action-modal');
-    await expect(confirmModal).toContainText(testNetwork.name);
-    await confirmModal.getByTestId('confirm-action-submit').click();
-    await expect(
-      page.getByText('Locations were successfully assigned to the posture check.'),
-    ).toBeVisible();
+      await openRowMenu(page, 'location check', 'Assign to locations');
+      const selectionModal = page.locator('#selection-modal');
+      await selectionModal
+        .locator('.item', { hasText: testNetwork.name })
+        .locator('.checkbox')
+        .click();
+      await selectionModal.getByRole('button', { name: 'Submit', exact: true }).click();
+      const confirmModal = page.locator('#action-modal');
+      await expect(confirmModal).toContainText(testNetwork.name);
+      await confirmModal.getByTestId('confirm-action-submit').click();
+      await expect(
+        page.getByText('Locations were successfully assigned to the posture check.'),
+      ).toBeVisible();
 
-    await page.reload();
-    const drawer = await openDrawer(page, 'location check');
-    await expect(drawer.locator('.locations-chips')).toHaveText(testNetwork.name);
-  });
+      await page.reload();
+      const drawer = await openDrawer(page, 'location check');
+      await expect(drawer.locator('.locations-chips')).toHaveText(testNetwork.name);
+    },
+  );
 
-  test('Delete posture check', async ({ page, browser }) => {
-    await waitForBase(page);
-    await createPostureCheck(browser, {
-      name: 'delete check',
-      systems: [{ os: 'Linux' }],
-    });
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.postureChecks);
+  test(
+    'Delete posture check',
+    { tag: '@scenario:core-device-postures-posture-checks-lifecycle' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      await createPostureCheck(browser, {
+        name: 'delete check',
+        systems: [{ os: 'Linux' }],
+      });
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.postureChecks);
 
-    await openRowMenu(page, 'delete check', 'Delete');
-    const modal = page.locator('#action-modal');
-    await expect(modal).toContainText('Are you sure you want to delete this check?');
-    await modal.getByTestId('confirm-action-submit').click();
-    await expect(page.getByText('Posture check deleted')).toBeVisible();
+      await openRowMenu(page, 'delete check', 'Delete');
+      const modal = page.locator('#action-modal');
+      await expect(modal).toContainText('Are you sure you want to delete this check?');
+      await modal.getByTestId('confirm-action-submit').click();
+      await expect(page.getByText('Posture check deleted')).toBeVisible();
 
-    await page.reload();
-    await expectEmptyState(getTable(page, 'posture-checks-table'), 'no-data');
-  });
+      await page.reload();
+      await expectEmptyState(getTable(page, 'posture-checks-table'), 'no-data');
+    },
+  );
 });

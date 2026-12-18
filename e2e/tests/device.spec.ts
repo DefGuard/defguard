@@ -165,14 +165,18 @@ test.describe('Add user device without locations', () => {
 
   test.beforeEach(() => dockerRestart());
 
-  test('Add new device is disabled without locations', async ({ page, browser }) => {
-    await waitForBase(page);
-    await createUser(browser, testUser);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(
-      routes.base + routes.profile + testUser.username + routes.tab.devices,
-    );
-    await expectEmptyState(getTable(page, 'profile-devices-table'), 'no-data');
-    await expect(page.getByTestId('add-device')).toBeDisabled();
-  });
+  test(
+    'Add new device is disabled without locations',
+    { tag: '@scenario:core-user-profile-add-user-device-no-locations' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      await createUser(browser, testUser);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(
+        routes.base + routes.profile + testUser.username + routes.tab.devices,
+      );
+      await expectEmptyState(getTable(page, 'profile-devices-table'), 'no-data');
+      await expect(page.getByTestId('add-device')).toBeDisabled();
+    },
+  );
 });

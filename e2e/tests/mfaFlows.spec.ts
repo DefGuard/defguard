@@ -223,38 +223,38 @@ test.describe('MFA flows', () => {
     await enforceTOTPFlowOverEdge(request, testUser.username, locationId, secret);
   });
 
-  test('Assign a default flow in the wizard and enforce it over Edge', async ({
-    page,
-    browser,
-    request,
-  }) => {
-    const testUser: User = { ...testUserTemplate, username: 'mfa-wizard-flow-user' };
-    await createUser(browser, testUser);
-    const { secret } = await enableTOTP(browser, testUser);
-    expect(
-      await apiLogin(request, defaultUserAdmin.username, defaultUserAdmin.password),
-    ).toBe(200);
-    await waitForProxy(request);
-    await loginBasic(page, defaultUserAdmin);
+  test(
+    'Assign a default flow in the wizard and enforce it over Edge',
+    { tag: '@scenario:core-wizards-add-location-wizard-mfa-flow' },
+    async ({ page, browser, request }) => {
+      const testUser: User = { ...testUserTemplate, username: 'mfa-wizard-flow-user' };
+      await createUser(browser, testUser);
+      const { secret } = await enableTOTP(browser, testUser);
+      expect(
+        await apiLogin(request, defaultUserAdmin.username, defaultUserAdmin.password),
+      ).toBe(200);
+      await waitForProxy(request);
+      await loginBasic(page, defaultUserAdmin);
 
-    const title = 'e2e-wizard-location-totp-flow';
-    await createMfaFlow(page, title, [['totp']]);
-    const flowId = await getFlowId(request, title);
-    const network: NetworkForm = {
-      name: 'e2e-wizard-flow-location',
-      address: '10.56.0.1/24',
-      endpoint: '192.168.4.16',
-      port: '51832',
-      allowed_ips: ['10.56.0.0/24'],
-      mfa_enabled: true,
-      defaultMfaFlowId: flowId,
-    };
-    await createRegularLocation(browser, network);
-    const locationId = await getLocationId(request, network.name);
+      const title = 'e2e-wizard-location-totp-flow';
+      await createMfaFlow(page, title, [['totp']]);
+      const flowId = await getFlowId(request, title);
+      const network: NetworkForm = {
+        name: 'e2e-wizard-flow-location',
+        address: '10.56.0.1/24',
+        endpoint: '192.168.4.16',
+        port: '51832',
+        allowed_ips: ['10.56.0.0/24'],
+        mfa_enabled: true,
+        defaultMfaFlowId: flowId,
+      };
+      await createRegularLocation(browser, network);
+      const locationId = await getLocationId(request, network.name);
 
-    await expectDefaultFlowAssignment(request, locationId, title);
-    await enforceTOTPFlowOverEdge(request, testUser.username, locationId, secret);
-  });
+      await expectDefaultFlowAssignment(request, locationId, title);
+      await enforceTOTPFlowOverEdge(request, testUser.username, locationId, secret);
+    },
+  );
 
   test('Validate the add flow form', async ({ page }) => {
     const existingTitle = 'e2e-existing-flow';
@@ -465,101 +465,102 @@ test.describe('MFA flows', () => {
   });
 
   test.describe('Free tier boundaries', () => {
-    test('Free rejects multi-step and additional flows', async ({
-      page,
-      browser,
-      request,
-    }) => {
-      await setupSMTP(browser);
-      await setLicense(request, null, null);
-      await loginBasic(page, defaultUserAdmin);
-      await page.goto(routes.base + routes.mfa.addFlow);
-      await page.getByTestId('field-title').fill('e2e-free-ui-multi-step');
-      await page.getByTestId('add-mfa-step').click();
-      await page.getByTestId('add-mfa-step-method-totp').click();
-      await expect(page.getByTestId('add-mfa-step')).toHaveCount(0);
+    test(
+      'Free rejects multi-step and additional flows',
+      { tag: '@scenario:core-mfa-flows-mfa-flow-without-business-license' },
+      async ({ page, browser, request }) => {
+        await setupSMTP(browser);
+        await setLicense(request, null, null);
+        await loginBasic(page, defaultUserAdmin);
+        await page.goto(routes.base + routes.mfa.addFlow);
+        await page.getByTestId('field-title').fill('e2e-free-ui-multi-step');
+        await page.getByTestId('add-mfa-step').click();
+        await page.getByTestId('add-mfa-step-method-totp').click();
+        await expect(page.getByTestId('add-mfa-step')).toHaveCount(0);
 
-      const multiStepResponse = await request.post(coreUrl('/mfa-flow'), {
-        data: {
-          title: 'e2e-free-api-multi-step',
-          steps: [{ methods: ['totp'] }, { methods: ['email'] }],
-        },
-      });
-      await expectLicenseError(multiStepResponse, 'steps', 'business_license_required');
+        const multiStepResponse = await request.post(coreUrl('/mfa-flow'), {
+          data: {
+            title: 'e2e-free-api-multi-step',
+            steps: [{ methods: ['totp'] }, { methods: ['email'] }],
+          },
+        });
+        await expectLicenseError(multiStepResponse, 'steps', 'business_license_required');
 
-      await saveMfaFlow(page);
-      await page.getByTestId('add-mfa-flow').click();
-      await expect(page.locator('#upgrade-business-modal')).toBeVisible();
-      await expect(page).toHaveURL(routes.base + routes.mfa.list);
+        await saveMfaFlow(page);
+        await page.getByTestId('add-mfa-flow').click();
+        await expect(page.locator('#upgrade-business-modal')).toBeVisible();
+        await expect(page).toHaveURL(routes.base + routes.mfa.list);
 
-      const additionalFlowResponse = await request.post(coreUrl('/mfa-flow'), {
-        data: { title: 'e2e-free-api-additional-flow', steps: [{ methods: ['totp'] }] },
-      });
-      await expectLicenseError(
-        additionalFlowResponse,
-        'flow',
-        'additional_flow_business_license_required',
-      );
-    });
+        const additionalFlowResponse = await request.post(coreUrl('/mfa-flow'), {
+          data: { title: 'e2e-free-api-additional-flow', steps: [{ methods: ['totp'] }] },
+        });
+        await expectLicenseError(
+          additionalFlowResponse,
+          'flow',
+          'additional_flow_business_license_required',
+        );
+      },
+    );
 
     test.describe('Multiple-assignment boundary', () => {
       test.skip(!seedLicenseKey, 'Requires a license to prepare multiple flows.');
 
-      test('Free rejects multiple location flow assignments', async ({
-        page,
-        request,
-      }) => {
-        await setLicense(request, seedLicenseKey ?? '', seedLicenseTier);
+      test(
+        'Free rejects multiple location flow assignments',
+        { tag: '@scenario:core-mfa-flows-mfa-flow-assignment-license-limits' },
+        async ({ page, request }) => {
+          await setLicense(request, seedLicenseKey ?? '', seedLicenseTier);
 
-        const defaultFlowId = await createMfaFlowViaApi(
-          request,
-          'e2e-free-assignment-default',
-          [['totp']],
-        );
-        const secondFlowId = await createMfaFlowViaApi(
-          request,
-          'e2e-free-assignment-second',
-          [['totp']],
-        );
-        const locationId = await apiCreateMfaLocation(request, defaultFlowId);
+          const defaultFlowId = await createMfaFlowViaApi(
+            request,
+            'e2e-free-assignment-default',
+            [['totp']],
+          );
+          const secondFlowId = await createMfaFlowViaApi(
+            request,
+            'e2e-free-assignment-second',
+            [['totp']],
+          );
+          const locationId = await apiCreateMfaLocation(request, defaultFlowId);
 
-        await setLicense(request, null, null);
-        await loginBasic(page, defaultUserAdmin);
-        await page.goto(`${routes.base}${routes.locations}/${locationId}/edit`);
-        await expect(page.getByTestId('location-mfa-add-override')).toBeDisabled();
+          await setLicense(request, null, null);
+          await loginBasic(page, defaultUserAdmin);
+          await page.goto(`${routes.base}${routes.locations}/${locationId}/edit`);
+          await expect(page.getByTestId('location-mfa-add-override')).toBeDisabled();
 
-        const updateResponse = await request.put(coreUrl(`/network/${locationId}`), {
-          data: mfaLocationData([
-            { flow_id: defaultFlowId, is_default: true, group_ids: [] },
-            { flow_id: secondFlowId, is_default: false, group_ids: [] },
-          ]),
-        });
-        expect(updateResponse.status()).toBe(200);
-        expect(await getLocationAssignments(request, locationId)).toHaveLength(1);
-
-        const createResponse = await request.post(coreUrl('/network'), {
-          data: {
-            ...mfaLocationData([
+          const updateResponse = await request.put(coreUrl(`/network/${locationId}`), {
+            data: mfaLocationData([
               { flow_id: defaultFlowId, is_default: true, group_ids: [] },
               { flow_id: secondFlowId, is_default: false, group_ids: [] },
             ]),
-            name: 'e2e-free-rejected-assignment-location',
-            address: '10.98.0.1/24',
-            allowed_ips: '10.98.0.0/24',
-            port: 51831,
-          },
-        });
-        await expectLicenseError(
-          createResponse,
-          'mfa_flows',
-          'multiple_mfa_flows_not_allowed',
-        );
-        await expectDefaultFlowAssignment(
-          request,
-          locationId,
-          'e2e-free-assignment-default',
-        );
-      });
+          });
+          expect(updateResponse.status()).toBe(200);
+          expect(await getLocationAssignments(request, locationId)).toHaveLength(1);
+
+          const createResponse = await request.post(coreUrl('/network'), {
+            data: {
+              ...mfaLocationData([
+                { flow_id: defaultFlowId, is_default: true, group_ids: [] },
+                { flow_id: secondFlowId, is_default: false, group_ids: [] },
+              ]),
+              name: 'e2e-free-rejected-assignment-location',
+              address: '10.98.0.1/24',
+              allowed_ips: '10.98.0.0/24',
+              port: 51831,
+            },
+          });
+          await expectLicenseError(
+            createResponse,
+            'mfa_flows',
+            'multiple_mfa_flows_not_allowed',
+          );
+          await expectDefaultFlowAssignment(
+            request,
+            locationId,
+            'e2e-free-assignment-default',
+          );
+        },
+      );
     });
   });
 
@@ -593,46 +594,46 @@ test.describe('MFA flows', () => {
       await expectDefaultFlowAssignment(request, locationId, apiFlowTitle);
     });
 
-    test('Business rejects group-scoped assignments in the UI and API', async ({
-      page,
-      browser,
-      request,
-    }) => {
-      await setLicense(request, businessLicenseKey ?? '', 'Business');
+    test(
+      'Business rejects group-scoped assignments in the UI and API',
+      { tag: '@scenario:core-mfa-flows-mfa-flow-assignment-license-limits' },
+      async ({ page, browser, request }) => {
+        await setLicense(request, businessLicenseKey ?? '', 'Business');
 
-      const defaultFlowId = await createMfaFlowViaApi(
-        request,
-        'e2e-business-assignment-default',
-        [['totp']],
-      );
-      const overrideFlowId = await createMfaFlowViaApi(
-        request,
-        'e2e-business-assignment-override',
-        [['totp']],
-      );
-      const locationId = await apiCreateMfaLocation(request, defaultFlowId);
-      const groupName = 'e2e-business-mfa-group';
-      await createGroup(browser, groupName);
-      const groupId = await getGroupId(request, groupName);
+        const defaultFlowId = await createMfaFlowViaApi(
+          request,
+          'e2e-business-assignment-default',
+          [['totp']],
+        );
+        const overrideFlowId = await createMfaFlowViaApi(
+          request,
+          'e2e-business-assignment-override',
+          [['totp']],
+        );
+        const locationId = await apiCreateMfaLocation(request, defaultFlowId);
+        const groupName = 'e2e-business-mfa-group';
+        await createGroup(browser, groupName);
+        const groupId = await getGroupId(request, groupName);
 
-      await loginBasic(page, defaultUserAdmin);
-      await page.goto(`${routes.base}${routes.locations}/${locationId}/edit`);
-      await expect(page.getByTestId('location-mfa-add-override')).toBeDisabled();
+        await loginBasic(page, defaultUserAdmin);
+        await page.goto(`${routes.base}${routes.locations}/${locationId}/edit`);
+        await expect(page.getByTestId('location-mfa-add-override')).toBeDisabled();
 
-      const response = await request.put(coreUrl(`/network/${locationId}`), {
-        data: mfaLocationData([
-          { flow_id: defaultFlowId, is_default: true, group_ids: [] },
-          { flow_id: overrideFlowId, is_default: false, group_ids: [groupId] },
-        ]),
-      });
-      await expectLicenseError(response, 'mfa_flows', 'group_assignment_not_allowed');
-      expect(await getLocationAssignments(request, locationId)).toHaveLength(1);
-      await expectDefaultFlowAssignment(
-        request,
-        locationId,
-        'e2e-business-assignment-default',
-      );
-    });
+        const response = await request.put(coreUrl(`/network/${locationId}`), {
+          data: mfaLocationData([
+            { flow_id: defaultFlowId, is_default: true, group_ids: [] },
+            { flow_id: overrideFlowId, is_default: false, group_ids: [groupId] },
+          ]),
+        });
+        await expectLicenseError(response, 'mfa_flows', 'group_assignment_not_allowed');
+        expect(await getLocationAssignments(request, locationId)).toHaveLength(1);
+        await expectDefaultFlowAssignment(
+          request,
+          locationId,
+          'e2e-business-assignment-default',
+        );
+      },
+    );
   });
 
   test.describe('Licensed flow capabilities', () => {

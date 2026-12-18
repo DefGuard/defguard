@@ -25,43 +25,49 @@ test.describe('Edge UI controls', () => {
     dockerRestart();
   });
 
-  test('Password reset is hidden when disabled in settings', async ({
-    page,
-    browser,
-  }) => {
-    await waitForBase(page);
-    // Configure SMTP so password reset would be shown if the setting were on;
-    // this proves the setting - not missing SMTP - is what hides it.
-    await setupSMTP(browser);
-    await setEdgeUiControls(browser, { displayPasswordReset: false });
-    await waitForEdgeSettings(page, { displayPasswordReset: false });
+  test(
+    'Password reset is hidden when disabled in settings',
+    { tag: '@scenario:core-settings-settings-enrollment-edge-ui-controls' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      // Configure SMTP so password reset would be shown if the setting were on;
+      // this proves the setting - not missing SMTP - is what hides it.
+      await setupSMTP(browser);
+      await setEdgeUiControls(browser, { displayPasswordReset: false });
+      await waitForEdgeSettings(page, { displayPasswordReset: false });
 
-    await page.goto(testsConfig.ENROLLMENT_URL);
-    await expect(page.getByTestId('start-password-reset')).toBeHidden();
-    await expect(page.locator('#home-choice')).toHaveClass(/single/);
-  });
+      await page.goto(testsConfig.ENROLLMENT_URL);
+      await expect(page.getByTestId('start-password-reset')).toBeHidden();
+      await expect(page.locator('#home-choice')).toHaveClass(/single/);
+    },
+  );
 
-  test('Download step is skipped when disabled in settings', async ({
-    page,
-    browser,
-  }) => {
-    const user: User = { ...testUserTemplate, username: 'test' };
-    await setEdgeUiControls(browser, { displayDownloadStep: false });
-    await waitForEdgeSettings(page, { displayDownloadStep: false });
-    const { token } = await createUserEnrollment(browser, user);
+  test(
+    'Download step is skipped when disabled in settings',
+    { tag: '@scenario:core-settings-settings-enrollment-edge-ui-controls' },
+    async ({ page, browser }) => {
+      const user: User = { ...testUserTemplate, username: 'test' };
+      await setEdgeUiControls(browser, { displayDownloadStep: false });
+      await waitForEdgeSettings(page, { displayDownloadStep: false });
+      const { token } = await createUserEnrollment(browser, user);
 
-    // Starting enrollment with the download step disabled goes straight to
-    // client setup instead of the download page.
-    await page.goto(`${testsConfig.ENROLLMENT_URL}/?token=${token}`);
-    await expect(page).toHaveURL(/\/client-setup$/);
-  });
+      // Starting enrollment with the download step disabled goes straight to
+      // client setup instead of the download page.
+      await page.goto(`${testsConfig.ENROLLMENT_URL}/?token=${token}`);
+      await expect(page).toHaveURL(/\/client-setup$/);
+    },
+  );
 
-  test('Download step is shown by default', async ({ page, browser }) => {
-    const user: User = { ...testUserTemplate, username: 'test' };
-    await waitForEdgeSettings(page, { displayDownloadStep: true });
-    const { token } = await createUserEnrollment(browser, user);
+  test(
+    'Download step is shown by default',
+    { tag: '@scenario:core-settings-settings-enrollment-edge-ui-controls' },
+    async ({ page, browser }) => {
+      const user: User = { ...testUserTemplate, username: 'test' };
+      await waitForEdgeSettings(page, { displayDownloadStep: true });
+      const { token } = await createUserEnrollment(browser, user);
 
-    await page.goto(`${testsConfig.ENROLLMENT_URL}/?token=${token}`);
-    await expect(page).toHaveURL(/\/download$/);
-  });
+      await page.goto(`${testsConfig.ENROLLMENT_URL}/?token=${token}`);
+      await expect(page).toHaveURL(/\/download$/);
+    },
+  );
 });

@@ -13,58 +13,60 @@ test.describe('Enrollment settings', () => {
 
   test.beforeEach(() => dockerRestart());
 
-  test('Welcome message is saved and returned at enrollment start', async ({
-    page,
-    browser,
-    request,
-  }) => {
-    await waitForBase(page);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.enrollment);
-    await page.locator('.tab').filter({ hasText: 'Message templates' }).click();
+  test(
+    'Welcome message is saved and returned at enrollment start',
+    { tag: '@scenario:core-settings-settings-enrollment-welcome-message' },
+    async ({ page, browser, request }) => {
+      await waitForBase(page);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.enrollment);
+      await page.locator('.tab').filter({ hasText: 'Message templates' }).click();
 
-    const messageBlock = page
-      .locator('.interactive-block')
-      .filter({ hasText: 'Display welcome message' });
-    await messageBlock.locator('textarea').fill('Welcome {{ first_name }} on board!');
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(page.getByText('Settings saved')).toBeVisible();
+      const messageBlock = page
+        .locator('.interactive-block')
+        .filter({ hasText: 'Display welcome message' });
+      await messageBlock.locator('textarea').fill('Welcome {{ first_name }} on board!');
+      await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await expect(page.getByText('Settings saved')).toBeVisible();
 
-    await page.reload();
-    await page.locator('.tab').filter({ hasText: 'Message templates' }).click();
-    await expect(messageBlock.locator('textarea')).toHaveValue(
-      'Welcome {{ first_name }} on board!',
-    );
+      await page.reload();
+      await page.locator('.tab').filter({ hasText: 'Message templates' }).click();
+      await expect(messageBlock.locator('textarea')).toHaveValue(
+        'Welcome {{ first_name }} on board!',
+      );
 
-    const { token } = await createUserEnrollment(browser, testUser);
-    const start = await apiEnrollmentStart(request, token);
-    expect(start.final_page_content).toContain(`Welcome ${testUser.firstName} on board!`);
-  });
+      const { token } = await createUserEnrollment(browser, testUser);
+      const start = await apiEnrollmentStart(request, token);
+      expect(start.final_page_content).toContain(
+        `Welcome ${testUser.firstName} on board!`,
+      );
+    },
+  );
 
-  test('Hidden welcome message is not returned at enrollment start', async ({
-    page,
-    browser,
-    request,
-  }) => {
-    await waitForBase(page);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.enrollment);
-    await page.locator('.tab').filter({ hasText: 'Message templates' }).click();
+  test(
+    'Hidden welcome message is not returned at enrollment start',
+    { tag: '@scenario:core-settings-settings-enrollment-welcome-message' },
+    async ({ page, browser, request }) => {
+      await waitForBase(page);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.enrollment);
+      await page.locator('.tab').filter({ hasText: 'Message templates' }).click();
 
-    await page
-      .locator('.interactive-block')
-      .filter({ hasText: 'Display welcome message' })
-      .locator('.interactive')
-      .first()
-      .click();
-    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
-    await expect(page.getByText('Settings saved')).toBeVisible();
+      await page
+        .locator('.interactive-block')
+        .filter({ hasText: 'Display welcome message' })
+        .locator('.interactive')
+        .first()
+        .click();
+      await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await expect(page.getByText('Settings saved')).toBeVisible();
 
-    const { token } = await createUserEnrollment(browser, testUser);
-    const start = await apiEnrollmentStart(request, token);
-    expect(start.user.login).toBe(testUser.username);
-    expect(start.final_page_content ?? '').toBe('');
-  });
+      const { token } = await createUserEnrollment(browser, testUser);
+      const start = await apiEnrollmentStart(request, token);
+      expect(start.user.login).toBe(testUser.username);
+      expect(start.final_page_content ?? '').toBe('');
+    },
+  );
 
   test('Welcome email settings are saved', async ({ page }) => {
     const subject = 'Hello from e2e';

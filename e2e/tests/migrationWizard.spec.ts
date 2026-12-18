@@ -9,10 +9,12 @@ test.describe('Migration Wizard', () => {
     dockerRestart();
   });
 
-  test('completes the happy path (no locations) and lands on vpn-overview', async ({
-    page,
-  }) => {
-    await runMigrationWizard(page);
-    await expect(page).toHaveURL(/\/vpn-overview/);
-  });
+  test(
+    'completes the happy path (no locations) and lands on vpn-overview',
+    { tag: '@scenario:core-wizards-migration-wizard-no-locations' },
+    async ({ page }) => {
+      await runMigrationWizard(page);
+      await expect(page).toHaveURL(/\/vpn-overview/);
+    },
+  );
 });

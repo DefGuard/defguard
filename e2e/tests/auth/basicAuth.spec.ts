@@ -17,22 +17,30 @@ test.describe('Basic authentication', () => {
     testUser = { ...testUserTemplate, username: 'test' };
   });
 
-  test('Basic auth with default admin', async ({ page }) => {
-    await waitForBase(page);
-    const responsePromise = page.waitForResponse('**/auth');
-    await loginBasic(page, defaultUserAdmin);
-    const response = await responsePromise;
-    expect(response.ok()).toBeTruthy();
-  });
+  test(
+    'Basic auth with default admin',
+    { tag: '@scenario:core-auth-user-login' },
+    async ({ page }) => {
+      await waitForBase(page);
+      const responsePromise = page.waitForResponse('**/auth');
+      await loginBasic(page, defaultUserAdmin);
+      const response = await responsePromise;
+      expect(response.ok()).toBeTruthy();
+    },
+  );
 
-  test('Create user and login as him', async ({ page, browser }) => {
-    await waitForBase(page);
-    await createUser(browser, testUser);
-    const responsePromise = page.waitForResponse('**/auth');
-    await loginBasic(page, testUser);
-    const response = await responsePromise;
-    expect(response.ok()).toBeTruthy();
-  });
+  test(
+    'Create user and login as him',
+    { tag: '@scenario:core-auth-user-login' },
+    async ({ page, browser }) => {
+      await waitForBase(page);
+      await createUser(browser, testUser);
+      const responsePromise = page.waitForResponse('**/auth');
+      await loginBasic(page, testUser);
+      const response = await responsePromise;
+      expect(response.ok()).toBeTruthy();
+    },
+  );
 
   test('Login as disabled user', async ({ page, browser }) => {
     await waitForBase(page);

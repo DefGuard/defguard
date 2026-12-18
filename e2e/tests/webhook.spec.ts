@@ -14,17 +14,21 @@ test.describe('Test webhooks', () => {
   const webhook_description = 'example webhook';
   const webhook_secret = 'secret';
 
-  test('Create webhook and verify content', async ({ page, browser }) => {
-    await createWebhook(browser, webhook_url, webhook_description, webhook_secret);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.webhooks, {
-      waitUntil: 'load',
-    });
-    const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
-    await expect(webhookRow).toContainText(webhook_url);
-    await expect(webhookRow).toContainText(webhook_description);
-    await expect(webhookRow).toContainText('Active');
-  });
+  test(
+    'Create webhook and verify content',
+    { tag: '@scenario:core-webhooks-webhook-added' },
+    async ({ page, browser }) => {
+      await createWebhook(browser, webhook_url, webhook_description, webhook_secret);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.webhooks, {
+        waitUntil: 'load',
+      });
+      const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
+      await expect(webhookRow).toContainText(webhook_url);
+      await expect(webhookRow).toContainText(webhook_description);
+      await expect(webhookRow).toContainText('Active');
+    },
+  );
 
   const new_webhook_url = 'https://changed.defguard/webhook';
   const new_webhook_description = 'changed webhook';
