@@ -95,6 +95,7 @@ use crate::{
     },
 };
 
+mod android;
 mod app_attest;
 
 const REPLACEMENT_MFA_PRESHARED_KEY: &str = "replacement-mfa-psk";
@@ -3117,9 +3118,10 @@ async fn save_posture_policy_with_identity_requirements(
     pool: &PgPool,
     location_id: Id,
     os_type: OsType,
-    desktop_attestation: bool,
-    desktop_verification: bool,
+    attestation: bool,
+    verification: bool,
 ) {
+    let mobile = matches!(os_type, OsType::Ios | OsType::Android);
     let policy = DevicePosture {
         id: defguard_common::db::NoId,
         name: "client-mfa-test-posture".to_owned(),
@@ -3127,10 +3129,10 @@ async fn save_posture_policy_with_identity_requirements(
         min_desktop_client_version: None,
         min_mobile_client_version: None,
         allow_prerelease_client: true,
-        desktop_attestation,
-        desktop_verification,
-        mobile_attestation: false,
-        mobile_verification: false,
+        desktop_attestation: !mobile && attestation,
+        desktop_verification: !mobile && verification,
+        mobile_attestation: mobile && attestation,
+        mobile_verification: mobile && verification,
     }
     .save(pool)
     .await
@@ -3172,6 +3174,14 @@ struct PostureProofFixture {
 }
 
 async fn setup_posture_proof(options: PgConnectOptions, verification: bool) -> PostureProofFixture {
+    setup_posture_proof_with_data(options, verification, passing_linux_posture_data()).await
+}
+
+async fn setup_posture_proof_with_data(
+    options: PgConnectOptions,
+    verification: bool,
+    posture: DevicePostureData,
+) -> PostureProofFixture {
     set_enterprise_license();
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool).await.unwrap();
@@ -3179,7 +3189,7 @@ async fn setup_posture_proof(options: PgConnectOptions, verification: bool) -> P
     save_posture_policy_with_identity_requirements(
         &pool,
         location.id,
-        OsType::Linux,
+        OsType::parse(&posture.os_type).expect("test posture must name a supported OS"),
         true,
         verification,
     )
@@ -3193,7 +3203,7 @@ async fn setup_posture_proof(options: PgConnectOptions, verification: bool) -> P
     let request = DevicePostureCheckRequest {
         location_id: location.id,
         pubkey: device.wireguard_pubkey.clone(),
-        device_posture_data: Some(passing_linux_posture_data()),
+        device_posture_data: Some(posture),
         token: Some(token),
         possession_challenge_solution: None,
     };
