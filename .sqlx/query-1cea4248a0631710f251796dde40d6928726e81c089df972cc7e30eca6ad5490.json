@@ -12,7 +12,8 @@
             "kind": {
               "Enum": [
                 "tpm",
-                "apple_app_attest"
+                "apple_app_attest",
+                "android_keystore"
               ]
             }
           }
