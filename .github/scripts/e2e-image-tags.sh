@@ -22,5 +22,7 @@ use_tag_or_fallback() {
   fi
 }
 
+# TEMPORARY (gather-test-results branch): no core image is built for this branch, use dev.
+use_tag_or_fallback CORE_IMAGE_TAG defguard
 use_tag_or_fallback EDGE_IMAGE_TAG defguard-proxy
 use_tag_or_fallback GATEWAY_IMAGE_TAG gateway

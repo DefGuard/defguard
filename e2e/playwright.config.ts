@@ -15,7 +15,12 @@ let reporter:
   | 'junit'
   | 'null'
   | ReporterDescription[]
-  | undefined = [['html', { open: 'never' }]];
+  | undefined = [
+  ['html', { open: 'never' }],
+  // Machine-readable results (status, @scenario: tags, errors) for the
+  // test results collected in DefGuard/testing.
+  ['json', { outputFile: 'results/results.json' }],
+];
 
 if (process.env.SHOW_REPORT) {
   reporter = [['html', { open: 'always' }]];

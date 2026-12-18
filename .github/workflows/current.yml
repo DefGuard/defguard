@@ -20,6 +20,8 @@ concurrency:
 
 jobs:
   build-current:
+    # TEMPORARY (gather-test-results branch): no image build, e2e uses the dev image.
+    if: false
     uses: ./.github/workflows/build-docker.yml
     with:
       tags: |
@@ -28,7 +30,7 @@ jobs:
       trivy-exit-code: "0"
 
   trigger-e2e:
-    needs: build-current
+    # TEMPORARY (gather-test-results branch): runs without the image build.
     uses: ./.github/workflows/e2e.yml
     secrets: inherit
 
@@ -56,7 +58,8 @@ jobs:
 
   alert-e2e-failure:
     needs: trigger-e2e
-    if: failure()
+    # TEMPORARY (gather-test-results branch): no failure alert issues from test runs.
+    if: false
     permissions:
       contents: read
       actions: read

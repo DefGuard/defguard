@@ -29,71 +29,83 @@ test.describe('Test webhooks', () => {
   const new_webhook_url = 'https://changed.defguard/webhook';
   const new_webhook_description = 'changed webhook';
 
-  test('Create, modify webhook and verify content', async ({ page, browser }) => {
-    await createWebhook(browser, webhook_url, webhook_description, 'secret');
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.webhooks, {
-      waitUntil: 'load',
-    });
-    const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
-    await expect(webhookRow).toContainText(webhook_url);
-    await expect(webhookRow).toContainText(webhook_description);
-    await expect(webhookRow).toContainText('Active');
-    await openRowMenu(webhookRow);
-    await page.getByTestId('edit').click();
+  test(
+    'Create, modify webhook and verify content',
+    { tag: '@scenario:core-webhooks-webhook-modified' },
+    async ({ page, browser }) => {
+      await createWebhook(browser, webhook_url, webhook_description, 'secret');
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.webhooks, {
+        waitUntil: 'load',
+      });
+      const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
+      await expect(webhookRow).toContainText(webhook_url);
+      await expect(webhookRow).toContainText(webhook_description);
+      await expect(webhookRow).toContainText('Active');
+      await openRowMenu(webhookRow);
+      await page.getByTestId('edit').click();
 
-    await page.getByTestId('field-url').fill(new_webhook_url);
-    await page.getByTestId('field-description').fill(new_webhook_description);
-    const responsePromise = page.waitForResponse('**/webhook/**');
-    await page.getByTestId('submit').click();
-    await responsePromise;
-    await page.goto(routes.base + routes.webhooks, {
-      waitUntil: 'load',
-    });
+      await page.getByTestId('field-url').fill(new_webhook_url);
+      await page.getByTestId('field-description').fill(new_webhook_description);
+      const responsePromise = page.waitForResponse('**/webhook/**');
+      await page.getByTestId('submit').click();
+      await responsePromise;
+      await page.goto(routes.base + routes.webhooks, {
+        waitUntil: 'load',
+      });
 
-    const new_webhookRow = getRow(getTable(page, 'webhooks-table'), new_webhook_url);
-    await expect(new_webhookRow).toContainText(new_webhook_url);
-    await expect(new_webhookRow).toContainText(new_webhook_description);
-    await expect(new_webhookRow).toContainText('Active');
-  });
+      const new_webhookRow = getRow(getTable(page, 'webhooks-table'), new_webhook_url);
+      await expect(new_webhookRow).toContainText(new_webhook_url);
+      await expect(new_webhookRow).toContainText(new_webhook_description);
+      await expect(new_webhookRow).toContainText('Active');
+    },
+  );
 
-  test('Create webhook, change state and verify content', async ({ page, browser }) => {
-    await createWebhook(browser, webhook_url, webhook_description, webhook_secret);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.webhooks, {
-      waitUntil: 'load',
-    });
-    const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
-    await expect(webhookRow).toContainText(webhook_url);
-    await expect(webhookRow).toContainText(webhook_description);
-    await expect(webhookRow).toContainText('Active');
+  test(
+    'Create webhook, change state and verify content',
+    { tag: '@scenario:core-webhooks-webhook-state-changed' },
+    async ({ page, browser }) => {
+      await createWebhook(browser, webhook_url, webhook_description, webhook_secret);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.webhooks, {
+        waitUntil: 'load',
+      });
+      const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
+      await expect(webhookRow).toContainText(webhook_url);
+      await expect(webhookRow).toContainText(webhook_description);
+      await expect(webhookRow).toContainText('Active');
 
-    await openRowMenu(webhookRow);
-    await page.getByTestId('change-state').click();
-    await expect(webhookRow).toContainText(webhook_url);
-    await expect(webhookRow).toContainText(webhook_description);
-    await expect(webhookRow).toContainText('Disabled');
+      await openRowMenu(webhookRow);
+      await page.getByTestId('change-state').click();
+      await expect(webhookRow).toContainText(webhook_url);
+      await expect(webhookRow).toContainText(webhook_description);
+      await expect(webhookRow).toContainText('Disabled');
 
-    await openRowMenu(webhookRow);
-    await page.getByTestId('change-state').click();
-    await expect(webhookRow).toContainText(webhook_url);
-    await expect(webhookRow).toContainText(webhook_description);
-    await expect(webhookRow).toContainText('Active');
-  });
-  test('Create webhook and delete it', async ({ page, browser }) => {
-    await createWebhook(browser, webhook_url, webhook_description, webhook_secret);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.webhooks, {
-      waitUntil: 'load',
-    });
-    const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
-    await expect(webhookRow).toContainText(webhook_url);
-    await expect(webhookRow).toContainText(webhook_description);
-    await expect(webhookRow).toContainText('Active');
-    await openRowMenu(webhookRow);
-    await page.getByTestId('delete').click();
-    await page.locator('button[data-variant="critical"]').click();
+      await openRowMenu(webhookRow);
+      await page.getByTestId('change-state').click();
+      await expect(webhookRow).toContainText(webhook_url);
+      await expect(webhookRow).toContainText(webhook_description);
+      await expect(webhookRow).toContainText('Active');
+    },
+  );
+  test(
+    'Create webhook and delete it',
+    { tag: '@scenario:core-webhooks-webhook-removed' },
+    async ({ page, browser }) => {
+      await createWebhook(browser, webhook_url, webhook_description, webhook_secret);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.webhooks, {
+        waitUntil: 'load',
+      });
+      const webhookRow = getRow(getTable(page, 'webhooks-table'), webhook_url);
+      await expect(webhookRow).toContainText(webhook_url);
+      await expect(webhookRow).toContainText(webhook_description);
+      await expect(webhookRow).toContainText('Active');
+      await openRowMenu(webhookRow);
+      await page.getByTestId('delete').click();
+      await page.locator('button[data-variant="critical"]').click();
 
-    await expect(webhookRow).not.toBeVisible();
-  });
+      await expect(webhookRow).not.toBeVisible();
+    },
+  );
 });

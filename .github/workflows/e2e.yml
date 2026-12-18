@@ -97,13 +97,16 @@ jobs:
         if: always()
         run: docker compose --file './docker-compose.e2e.yaml' down
 
+      # Uploaded on every run (not only on failure): the JSON results feed the
+      # test results collected in DefGuard/testing.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        if: failure()
+        if: ${{ !cancelled() }}
         with:
           name: playwright-report-shard-${{ matrix.shard }}
           path: |
             ./e2e/playwright-report
-          retention-days: 7
+            ./e2e/results
+          retention-days: 14
 
   test-migration-wizard:
     runs-on:
