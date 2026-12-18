@@ -527,21 +527,10 @@ mod test {
     use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
     use super::*;
-    use crate::enterprise::license::{License, LicenseTier, SupportType, set_cached_license};
-
-    /// Install a license for `tier` with no limits or expiry in the global cache.
-    fn set_test_license(tier: LicenseTier) {
-        set_cached_license(Some(License::new(
-            "test-customer-id".to_owned(),
-            false,
-            None,
-            None,
-            None,
-            tier,
-            SupportType::Basic,
-            Vec::new(),
-        )));
-    }
+    use crate::enterprise::license::{
+        LicenseTier,
+        test_support::{clear_test_license, set_test_license},
+    };
 
     /// Create an MFA-enabled location with one configured device and session PSK.
     async fn setup_mfa_location(conn: &mut PgConnection) -> WireguardNetwork<Id> {
@@ -647,7 +636,7 @@ mod test {
         assert_eq!(peers.len(), 1);
         assert_eq!(peers[0].pubkey, "pubkey1");
 
-        set_cached_license(None);
+        clear_test_license();
         assert_eq!(
             reconcile_peers(&pool, location.id).await,
             [] as [WireguardPeer; 0]

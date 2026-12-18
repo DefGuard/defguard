@@ -33,7 +33,9 @@ use crate::{
     db::models::enrollment::Token,
     enterprise::{
         ldap::utils::login_through_ldap_with_connection,
-        license::{License, LicenseTier, SupportType, set_cached_license},
+        license::{
+            License, LicenseTier, SupportType, set_cached_license, test_support::set_test_license,
+        },
         limits::get_counts,
     },
     events::LdapSyncEventType,
@@ -157,20 +159,6 @@ async fn make_test_device(
     .await
     .unwrap();
     device
-}
-
-fn set_test_license_business() {
-    let license = License {
-        customer_id: "0c4dcb5400544d47ad8617fcdf2704cb".into(),
-        limits: None,
-        subscription: false,
-        tier: LicenseTier::Enterprise,
-        valid_until: None,
-        version_date_limit: None,
-        support_type: SupportType::Basic,
-        features: Vec::new(),
-    };
-    set_cached_license(Some(license));
 }
 
 /// Snapshot of the Defguard-side state relevant to LDAP sync, used to assert idempotency.
@@ -1902,7 +1890,7 @@ async fn test_sync_resolves_membership_for_comma_in_rdn(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     ldap_conn.config.ldap_username_attr = "uid".to_owned();
@@ -1954,7 +1942,7 @@ async fn test_ldap_dry_run_previews_changes_without_writing(
 ) {
     let pool = setup_pool(options).await;
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
@@ -2014,7 +2002,7 @@ async fn test_ldap_dry_run_does_not_double_list_user_with_missing_path(
 ) {
     let pool = setup_pool(options).await;
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
@@ -2057,7 +2045,7 @@ async fn test_ldap_dry_run_skips_disabled_users_existing_in_defguard(
 ) {
     let pool = setup_pool(options).await;
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
@@ -2098,7 +2086,7 @@ async fn test_sync_does_not_repeat_group_events_for_out_of_scope_users(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, mut ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
@@ -2150,7 +2138,7 @@ async fn test_ldap_membership_changes_refresh_firewall_once(
     let (wg_tx, mut wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let location = make_test_acl_location(&pool).await;
     let mut user = make_test_user(
@@ -2223,7 +2211,7 @@ async fn test_ldap_user_deletion_cleans_up_devices(_: PgPoolOptions, options: Pg
     let (wg_tx, mut wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut user = make_test_user(
         "deleted_user",
@@ -2272,7 +2260,7 @@ async fn test_ldap_dry_run_scopes_users_by_submitted_settings(
 ) {
     let pool = setup_pool(options).await;
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     // Mirrors a dry run request whose form values restrict the sync to one group.
@@ -2316,7 +2304,7 @@ async fn test_sync_users_with_empty_paths_and_nested_ous(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
@@ -2604,7 +2592,7 @@ async fn test_sync_simple_nested_ou_changes(_: PgPoolOptions, options: PgConnect
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
@@ -2689,7 +2677,7 @@ async fn test_sync_incremental_with_nested_ou_conflicts(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
@@ -3020,7 +3008,7 @@ async fn test_sync_group_membership_with_intersecting_users(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, mut ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
@@ -3931,7 +3919,7 @@ async fn test_ldap_sync_allowed_with_empty_sync_groups(
 ) {
     let pool = setup_pool(options).await;
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut user = make_test_user("testuser", None, None);
     user.is_active = true;
@@ -4056,7 +4044,7 @@ async fn test_ldap_sync_allowed_with_multiple_sync_groups(
 async fn test_ldap_sync_allowed_enrolled_via_openid(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut user = make_test_user("testuser", None, None);
     user.is_active = true;
@@ -4114,7 +4102,7 @@ async fn test_ldap_sync_allowed_ldap_remote_enrollment_not_invited(
 ) {
     let pool = setup_pool(options).await;
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut settings = Settings::get_current_settings();
     configure_smtp_and_ldap(&mut settings);
@@ -4164,7 +4152,7 @@ async fn test_sync_matches_imported_user_with_escaped_dn(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, mut ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = LDAPConnection::create().await.unwrap();
     ldap_conn.config.ldap_username_attr = "uid".to_owned();
@@ -4262,7 +4250,7 @@ async fn test_sync_matches_migrated_user_with_escaped_dn(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, mut ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut cases = [
         (
@@ -4344,7 +4332,7 @@ async fn test_sync_keeps_uninvited_pending_ldap_user_in_scope(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut settings = Settings::get_current_settings();
     configure_smtp_and_ldap(&mut settings);
@@ -4410,7 +4398,7 @@ async fn test_defguard_authoritative_full_sync_keeps_uninvited_pending_user_in_l
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut settings = Settings::get_current_settings();
     configure_smtp_and_ldap(&mut settings);
@@ -4463,7 +4451,7 @@ async fn test_ldap_authoritative_full_sync_deletes_uninvited_pending_user_remove
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut settings = Settings::get_current_settings();
     configure_smtp_and_ldap(&mut settings);
@@ -5030,7 +5018,7 @@ async fn test_sync_ad_account_status_disable_and_reenable(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, mut ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut settings = Settings::get_current_settings();
     settings.ldap_uses_ad = true;
@@ -5115,7 +5103,7 @@ async fn test_enable_in_defguard_pushes_status_to_ad(_: PgPoolOptions, options: 
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     // LDAP authority: this is the path where the data sync would otherwise pull the stale AD
     // status back and revert the just-enabled Defguard user.
@@ -5180,7 +5168,7 @@ async fn test_sync_failure_marks_desynced_and_recovers(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     // Defguard authority so the new user is pushed to LDAP, giving us a write operation to fail.
     let mut settings = Settings::get_current_settings();
@@ -5240,7 +5228,7 @@ async fn test_disabled_user_created_as_disabled_ad_account(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut settings = Settings::get_current_settings();
     settings.ldap_uses_ad = true;
@@ -5383,7 +5371,7 @@ async fn test_sync_with_server_chosen_attribute_case(_: PgPoolOptions, options: 
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
@@ -5540,7 +5528,7 @@ async fn test_sync_keeps_group_member_when_member_dn_case_differs(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
