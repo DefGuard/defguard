@@ -322,6 +322,38 @@ async fn test_devices_overview_filters_and_sorting(_: PgPoolOptions, options: Pg
     assert_eq!(body["data"][1]["id"], d);
 }
 
+#[sqlx::test]
+async fn test_devices_overview_search_matches_wildcards_literally(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let (mut client, client_state) = make_test_client(pool).await;
+    set_enterprise_license();
+    let pool = &client_state.pool;
+    client.login_user("admin", "pass123").await;
+
+    let user_id = client_state.test_user.id;
+    let underscore = make_device(pool, "a_laptop", user_id).await.id;
+    let percent = make_device(pool, "b%laptop", user_id).await.id;
+    let backslash = make_device(pool, "c\\laptop", user_id).await.id;
+    let plain = make_device(pool, "d-laptop", user_id).await.id;
+
+    let cases: &[(&str, Vec<Id>)] = &[
+        ("search=laptop", vec![underscore, percent, backslash, plain]),
+        ("search=_", vec![underscore]),
+        ("search=%25", vec![percent]),
+        ("search=%5C", vec![backslash]),
+        ("search=d_laptop", vec![]),
+        ("search=d%25p", vec![]),
+    ];
+    for (query, expected) in cases {
+        let mut ids = overview_ids(&client, &format!("{query}&sort_by=name&sort_order=asc")).await;
+        ids.sort_unstable();
+        assert_eq!(&ids, expected, "query: {query}");
+    }
+}
+
 async fn make_device(pool: &PgPool, name: &str, user_id: Id) -> Device<Id> {
     Device::new(
         name.to_owned(),

@@ -14,7 +14,7 @@ use defguard_common::{
         },
     },
 };
-use rand::{Rng, rngs::ThreadRng, seq::SliceRandom};
+use rand::{RngExt, rngs::ThreadRng, seq::SliceRandom};
 use sqlx::{PgConnection, PgPool, QueryBuilder, query};
 use time::{Duration, PrimitiveDateTime};
 use tracing::{debug, info};
@@ -88,9 +88,9 @@ async fn generate_stats_for_location(
     config: &VpnSessionGeneratorConfig,
     location: WireguardNetwork<Id>,
 ) -> Result<()> {
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
 
-    let location_seed = rng.gen_range(0.0..1_000.0);
+    let location_seed = rng.random_range(0.0..1_000.0);
 
     info!(
         "Generating VPN stats for location {} ({})",
@@ -103,7 +103,7 @@ async fn generate_stats_for_location(
     // prepare requested number of users
     let mut users = prepare_users(pool, &mut rng, config.num_users).await?;
     users.shuffle(&mut rng);
-    let user_count = rng.gen_range((config.num_users / 2).max(1)..=config.num_users.max(1));
+    let user_count = rng.random_range((config.num_users / 2).max(1)..=config.num_users.max(1));
     users.truncate(user_count);
 
     // generate sessions for each user
@@ -117,7 +117,7 @@ async fn generate_stats_for_location(
         let mut transaction = pool.begin().await?;
 
         // prepare requested number of devices
-        let device_count = rng.gen_range(1..=config.devices_per_user.max(1)) as usize;
+        let device_count = rng.random_range(1..=config.devices_per_user.max(1)) as usize;
         let devices = prepare_user_devices(pool, &mut rng, &user, device_count).await?;
 
         let mut used_ips = location.all_used_ip_addresses(&mut transaction).await?;
@@ -151,10 +151,10 @@ async fn generate_stats_for_location(
 
             // start with the active session
             let mut session_end = now_utc();
-            let session_count = rng.gen_range(1..=config.sessions_per_device.max(1));
+            let session_count = rng.random_range(1..=config.sessions_per_device.max(1));
 
             for i in 0..session_count {
-                let session_duration = Duration::minutes(rng.gen_range(10..120));
+                let session_duration = Duration::minutes(rng.random_range(10..120));
                 let session_start = session_end - session_duration;
 
                 let mut session = VpnClientSession::new(
@@ -190,7 +190,7 @@ async fn generate_stats_for_location(
                 debug!("Finished generating mock stats for session {session:?}");
 
                 // update end timestamp for next session
-                session_end -= Duration::minutes(rng.gen_range(30..120));
+                session_end -= Duration::minutes(rng.random_range(30..120));
             }
         }
         transaction.commit().await?;
@@ -212,14 +212,13 @@ async fn truncate_with_restart(pool: &PgPool) -> Result<()> {
 async fn prepare_gateway(pool: &PgPool, location_id: Id) -> Result<Gateway<Id>> {
     // check if a gateway exists already
     let existing_gateways = Gateway::find_by_location_id(pool, location_id).await?;
-    match existing_gateways.into_iter().next() {
-        Some(gateway) => Ok(gateway),
-        None => {
-            let gateway = Gateway::new(location_id, "test", "localhost", 50055, "Generator")
-                .save(pool)
-                .await?;
-            Ok(gateway)
-        }
+    if let Some(gateway) = existing_gateways.into_iter().next() {
+        Ok(gateway)
+    } else {
+        let gateway = Gateway::new(location_id, "test", "localhost", 50055, "Generator")
+            .save(pool)
+            .await?;
+        Ok(gateway)
     }
 }
 #[allow(clippy::too_many_arguments)]
@@ -242,8 +241,8 @@ async fn generate_mock_session_stats(
     // assume the IP remains static within a single session
     let endpoint = random_socket_addr(rng).to_string();
 
-    let upload_scale = rng.gen_range(20_000.0..400_000.0);
-    let download_scale = rng.gen_range(20_000.0..400_000.0);
+    let upload_scale = rng.random_range(20_000.0..400_000.0);
+    let download_scale = rng.random_range(20_000.0..400_000.0);
 
     // Vector to accumulate stats before batch insertion
     let mut stats_batch: Vec<VpnSessionStats> = Vec::new();
@@ -255,10 +254,11 @@ async fn generate_mock_session_stats(
         };
 
         // generate traffic
-        let upload_diff = (upload_scale * activity(0.0) * rng.gen_range(0.2..1.8)).max(1.0) as i64;
+        let upload_diff =
+            (upload_scale * activity(0.0) * rng.random_range(0.2..1.8)).max(1.0) as i64;
         total_upload += upload_diff;
         let download_diff =
-            (download_scale * activity(2.0) * rng.gen_range(0.2..1.8)).max(1.0) as i64;
+            (download_scale * activity(2.0) * rng.random_range(0.2..1.8)).max(1.0) as i64;
         total_download += download_diff;
 
         let stats = VpnSessionStats::new(
@@ -332,7 +332,7 @@ async fn insert_stats_batch(
 }
 
 fn random_socket_addr(rng: &mut ThreadRng) -> SocketAddr {
-    let ip = Ipv4Addr::new(rng.r#gen(), rng.r#gen(), rng.r#gen(), rng.r#gen());
-    let port = rng.r#gen();
+    let ip = Ipv4Addr::new(rng.random(), rng.random(), rng.random(), rng.random());
+    let port = rng.random();
     SocketAddr::new(IpAddr::V4(ip), port)
 }

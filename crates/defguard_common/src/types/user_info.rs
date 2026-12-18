@@ -146,7 +146,7 @@ impl UserInfo {
     /// Copy status to [`User`]. This function should be used by administrators.
     ///
     /// Return `true` if status was changed, `false` otherwise.
-    /// If status was changed to inactive, all user sessions will be invalidated.
+    /// If status changes to inactive, revoke sessions and OAuth2 credentials.
     pub async fn handle_status_change(
         &self,
         transaction: &mut PgConnection,
@@ -155,11 +155,12 @@ impl UserInfo {
         if self.is_active == user.is_active {
             Ok(false)
         } else {
-            if !self.is_active {
-                user.logout_all_sessions(&mut *transaction).await?;
+            if self.is_active {
+                user.is_active = true;
+                user.save(transaction).await?;
+            } else {
+                user.deactivate(transaction).await?;
             }
-            user.is_active = self.is_active;
-            user.save(&mut *transaction).await?;
             Ok(true)
         }
     }

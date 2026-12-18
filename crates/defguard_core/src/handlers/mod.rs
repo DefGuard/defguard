@@ -19,7 +19,7 @@ use defguard_common::{
 use defguard_static_ip::error::StaticIpError;
 use ipnetwork::IpNetworkError;
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, QueryBuilder};
 use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
 use crate::{
@@ -717,6 +717,31 @@ pub fn validate_name(name: &str) -> bool {
         .all(|c| c.is_alphanumeric() || allowed_symbols.contains(&c))
 }
 
+/// Escapes PostgreSQL `LIKE`/`ILIKE` wildcard characters (`\`, `%`, `_`) so they are matched
+/// literally when used with `ESCAPE '\'`.
+#[must_use]
+pub(crate) fn escape_like_pattern(input: &str) -> String {
+    let mut escaped = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\\' | '%' | '_' => {
+                escaped.push('\\');
+                escaped.push(ch);
+            }
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
+}
+
+/// Appends an `ILIKE` condition operand matching `term` literally as a substring.
+/// The caller is responsible for pushing the searched expression followed by `ILIKE `.
+pub(crate) fn push_ilike_pattern(query_builder: &mut QueryBuilder<Postgres>, term: &str) {
+    query_builder
+        .push_bind(format!("%{}%", escape_like_pattern(term)))
+        .push(r" ESCAPE '\' ");
+}
+
 impl<S> FromRequestParts<S> for ApiRequestContext
 where
     S: Send + Sync,
@@ -745,5 +770,20 @@ where
             ip_addr,
             user_agent.to_string(),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::escape_like_pattern;
+
+    #[test]
+    fn test_escape_like_pattern_escapes_wildcards_and_backslash() {
+        assert_eq!(escape_like_pattern("_"), r"\_");
+        assert_eq!(escape_like_pattern("%"), r"\%");
+        assert_eq!(escape_like_pattern(r"\"), r"\\");
+        assert_eq!(escape_like_pattern(r"a_b%c\d"), r"a\_b\%c\\d");
+        assert_eq!(escape_like_pattern("plain-text 123"), "plain-text 123");
+        assert_eq!(escape_like_pattern(""), "");
     }
 }

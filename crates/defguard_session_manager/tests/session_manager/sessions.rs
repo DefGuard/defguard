@@ -10,6 +10,7 @@ use defguard_common::{
         setup_pool,
     },
     gateway_event::GatewayCommand,
+    testing::fixtures::{attach_device_to_location, create_device, create_user},
 };
 use defguard_session_manager::events::SessionManagerEventType;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -17,10 +18,10 @@ use tokio::time::{Duration, timeout};
 
 use crate::common::{
     SessionManagerHarness, assert_no_gateway_events, assert_no_session_manager_events,
-    attach_device_to_location, build_stats_update, count_session_stats,
-    count_stats_for_device_location, create_device, create_device_with_pubkey, create_gateway,
-    create_location, create_session, create_session_stats, create_user,
-    enable_linux_posture_for_location, set_session_created_at, stale_session_timestamp,
+    build_stats_update, count_session_stats, count_stats_for_device_location,
+    create_device_with_pubkey, create_gateway, create_location, create_session,
+    create_session_stats, enable_linux_posture_for_location, set_session_created_at,
+    stale_session_timestamp,
 };
 
 const RECEIVE_TIMEOUT: Duration = Duration::from_secs(1);
@@ -337,6 +338,7 @@ async fn test_never_connected_posture_new_session_disconnects_after_threshold(
         VpnClientSessionState::Disconnected
     );
     assert!(disconnected_session.disconnected_at.is_some());
+    assert!(disconnected_session.preshared_key.is_none());
     assert!(
         VpnClientSession::try_get_active_session(&pool, location.id, device.id)
             .await

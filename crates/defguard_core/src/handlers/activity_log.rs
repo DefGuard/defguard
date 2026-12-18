@@ -17,7 +17,7 @@ use crate::{
     appstate::AppState,
     auth::SessionInfo,
     db::models::activity_log::ActivityLogModule,
-    handlers::{ApiResponse, ApiResult},
+    handlers::{ApiResponse, ApiResult, push_ilike_pattern},
 };
 
 #[derive(Debug, Deserialize, Default)]
@@ -303,9 +303,8 @@ fn apply_filters(query_builder: &mut QueryBuilder<Postgres>, filters: &FilterPar
     // - description
     if let Some(search_term) = &filters.search {
         query_builder
-            .push(" AND CONCAT(username, ' ', location, ' ', module, ' ', event, ' ', device, ' ', description, ' ') ILIKE ")
-            .push_bind(format!("%{search_term}%"))
-            .push(" ");
+            .push(" AND CONCAT(username, ' ', location, ' ', module, ' ', event, ' ', device, ' ', description, ' ') ILIKE ");
+        push_ilike_pattern(query_builder, search_term);
     }
 }
 

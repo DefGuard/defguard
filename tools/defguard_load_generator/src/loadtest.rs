@@ -4,7 +4,7 @@ use std::{
 };
 
 use anyhow::bail;
-use rand::Rng;
+use rand::RngExt;
 use reqwest::{Client, StatusCode};
 use secrecy::ExposeSecret;
 use sqlx::{
@@ -65,7 +65,7 @@ impl LoadTestMetrics {
         if self.latencies.len() < MAX_LATENCY_SAMPLES {
             self.latencies.push(duration);
         } else {
-            let index = rand::thread_rng().gen_range(0..self.latencies_seen);
+            let index = rand::rng().random_range(0..self.latencies_seen);
             if index < MAX_LATENCY_SAMPLES as u64 {
                 self.latencies[index as usize] = duration;
             }
@@ -165,14 +165,14 @@ async fn execute_polling_request(
     {
         Ok(response) => {
             let status = response.status();
-            if !status.is_success() {
-                Err(RequestError::Http(status))
-            } else {
+            if status.is_success() {
                 match response.bytes().await {
                     Ok(_) => Ok(status),
                     Err(error) if error.is_timeout() => Err(RequestError::Timeout),
                     Err(error) => Err(RequestError::Transport(error)),
                 }
+            } else {
+                Err(RequestError::Http(status))
             }
         }
         Err(error) if error.is_timeout() => Err(RequestError::Timeout),

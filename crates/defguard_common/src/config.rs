@@ -426,7 +426,7 @@ impl DefGuardConfig {
     }
 
     fn serialize_time_zone<S: Serializer>(
-        time_zone: &&'static Tz,
+        time_zone: &'static Tz,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(time_zone.name())

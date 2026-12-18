@@ -1,7 +1,7 @@
 use base64::{Engine, prelude::BASE64_STANDARD};
 use defguard_common::hex::to_lower_hex;
 use md4::{Digest as _, Md4};
-use rand::{RngCore, rngs::OsRng};
+use rand::{Rng, rand_core::UnwrapErr, rngs::SysRng};
 use sha1::{
     Digest as _, Sha1,
     digest::generic_array::{GenericArray, sequence::Concat},
@@ -12,7 +12,7 @@ use sha1::{
 pub fn salted_sha1_hash(password: &str) -> String {
     // random bytes
     let mut salt = [0u8; 4];
-    OsRng.fill_bytes(&mut salt);
+    UnwrapErr(SysRng).fill_bytes(&mut salt);
 
     let mut pass = Vec::from(password);
     pass.extend_from_slice(&salt);

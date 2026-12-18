@@ -221,7 +221,8 @@ impl From<SettingsValidationError> for WebError {
             | SettingsValidationError::LdapRequiredForRemoteEnrollment
             | SettingsValidationError::CannotEnableLdap
             | SettingsValidationError::InvalidDefguardUrl(_)
-            | SettingsValidationError::ForbiddenLdapEnrollmentTokenAttr(_) => {
+            | SettingsValidationError::ForbiddenLdapEnrollmentTokenAttr(_)
+            | SettingsValidationError::PurgeSettingOutOfRange { .. } => {
                 Self::BadRequest(err.to_string())
             }
         }

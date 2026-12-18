@@ -108,13 +108,12 @@ fn verify_with_cas<'a>(
                     .map(|certificate| {
                         certificate
                             .to_der()
-                            .map(sha256::digest)
-                            .unwrap_or_else(|_| "unavailable".into())
+                            .map_or_else(|_| "unavailable".into(), sha256::digest)
                     })
                     .collect::<Vec<_>>();
                 tracing::debug!(
-                    ek_sha256 = fingerprints.first().map(String::as_str).unwrap_or("unavailable"),
-                    trust_anchor_sha256 = fingerprints.last().map(String::as_str).unwrap_or("unavailable"),
+                    ek_sha256 = fingerprints.first().map_or("unavailable", String::as_str),
+                    trust_anchor_sha256 = fingerprints.last().map_or("unavailable", String::as_str),
                     chain_sha256 = ?fingerprints,
                     "Verified EK certificate chain"
                 );

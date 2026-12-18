@@ -101,6 +101,17 @@ export const formSchema = z
     enable_stats_purge: z.boolean(),
     stats_purge_frequency_hours: z.number(m.form_error_required()).int().min(1),
     stats_purge_threshold_days: z.number(m.form_error_required()).int().min(1),
+    enable_connection_event_purge: z.boolean(),
+    connection_event_purge_frequency_hours: z
+      .number(m.form_error_required())
+      .int()
+      .min(1)
+      .max(8760, m.form_error_max({ value: 8760 })),
+    connection_event_purge_threshold_days: z
+      .number(m.form_error_required())
+      .int()
+      .min(1)
+      .max(36500, m.form_error_max({ value: 36500 })),
     password_reset_token_timeout_hours: z.number(m.form_error_required()).int().min(1),
     password_reset_session_timeout_minutes: z
       .number(m.form_error_required())
@@ -186,6 +197,11 @@ const Content = ({ settings }: { settings: Settings }) => {
       enable_stats_purge: settings.enable_stats_purge ?? true,
       stats_purge_frequency_hours: settings.stats_purge_frequency_hours ?? 24,
       stats_purge_threshold_days: settings.stats_purge_threshold_days ?? 30,
+      enable_connection_event_purge: settings.enable_connection_event_purge ?? true,
+      connection_event_purge_frequency_hours:
+        settings.connection_event_purge_frequency_hours ?? 24,
+      connection_event_purge_threshold_days:
+        settings.connection_event_purge_threshold_days ?? 30,
       password_reset_token_timeout_hours:
         settings.password_reset_token_timeout_hours ?? 24,
       password_reset_session_timeout_minutes:
@@ -199,6 +215,9 @@ const Content = ({ settings }: { settings: Settings }) => {
       settings.enable_stats_purge,
       settings.stats_purge_frequency_hours,
       settings.stats_purge_threshold_days,
+      settings.enable_connection_event_purge,
+      settings.connection_event_purge_frequency_hours,
+      settings.connection_event_purge_threshold_days,
       settings.password_reset_token_timeout_hours,
       settings.password_reset_session_timeout_minutes,
     ],
@@ -232,6 +251,26 @@ const Content = ({ settings }: { settings: Settings }) => {
         'days',
       ),
     [defaultValues.stats_purge_threshold_days],
+  );
+
+  const connectionEventPurgeFrequencySelectOptions = useMemo(
+    () =>
+      withNumericFallbackOption(
+        statsPurgeFrequencyOptions,
+        defaultValues.connection_event_purge_frequency_hours,
+        'hours',
+      ),
+    [defaultValues.connection_event_purge_frequency_hours],
+  );
+
+  const connectionEventPurgeThresholdSelectOptions = useMemo(
+    () =>
+      withNumericFallbackOption(
+        statsPurgeThresholdOptions,
+        defaultValues.connection_event_purge_threshold_days,
+        'days',
+      ),
+    [defaultValues.connection_event_purge_threshold_days],
   );
 
   const passwordResetTokenTimeoutOptions = useMemo(
@@ -365,6 +404,44 @@ const Content = ({ settings }: { settings: Settings }) => {
               </field.FormInteractiveBlock>
             )}
           </form.AppField>
+        </MarkedSection>
+        <Divider spacing={ThemeSpacing.Xl2} />
+        <MarkedSection icon="traffic-monitoring">
+          <MarkedSectionHeader
+            title={m.settings_instance_section_connection_monitoring()}
+            description={m.settings_instance_section_connection_monitoring_description()}
+          />
+          <form.AppField name="enable_connection_event_purge">
+            {(field) => (
+              <field.FormToggle label={m.settings_connection_logs_toggle_title()} />
+            )}
+          </form.AppField>
+          <form.Subscribe selector={(s) => s.values.enable_connection_event_purge}>
+            {(enabled) => (
+              <Fold open={enabled}>
+                <SizedBox height={ThemeSpacing.Xl} />
+                <form.AppField name="connection_event_purge_frequency_hours">
+                  {(field) => (
+                    <field.FormSelect
+                      required
+                      label={m.settings_connection_logs_label_purge_frequency()}
+                      options={connectionEventPurgeFrequencySelectOptions}
+                    />
+                  )}
+                </form.AppField>
+                <SizedBox height={ThemeSpacing.Xl} />
+                <form.AppField name="connection_event_purge_threshold_days">
+                  {(field) => (
+                    <field.FormSelect
+                      required
+                      label={m.settings_connection_logs_label_purge_threshold()}
+                      options={connectionEventPurgeThresholdSelectOptions}
+                    />
+                  )}
+                </form.AppField>
+              </Fold>
+            )}
+          </form.Subscribe>
         </MarkedSection>
         <Divider spacing={ThemeSpacing.Xl2} />
         <MarkedSection icon="lock-open">

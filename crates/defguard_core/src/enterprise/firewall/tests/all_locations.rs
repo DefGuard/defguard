@@ -1,20 +1,18 @@
 use defguard_common::db::{models::WireguardNetwork, setup_pool};
-use rand::thread_rng;
+use rand::rng;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use crate::enterprise::{
     db::models::acl::{AclRule, AclRuleNetwork, RuleState},
-    firewall::{
-        tests::{create_test_users_and_devices, set_test_license_business},
-        try_get_location_firewall_config,
-    },
+    firewall::{tests::create_test_users_and_devices, try_get_location_firewall_config},
+    license::{LicenseTier, test_support::set_test_license},
 };
 
 #[sqlx::test]
 async fn test_acl_rules_all_locations_ipv4(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
-    set_test_license_business();
+    let mut rng = rng();
+    set_test_license(LicenseTier::Business);
 
     // Create test location
     let mut location_1 = WireguardNetwork::default()
@@ -111,9 +109,9 @@ async fn test_acl_rules_all_locations_ipv4(_: PgPoolOptions, options: PgConnectO
 
 #[sqlx::test]
 async fn test_acl_rules_all_locations_ipv6(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location_1 = WireguardNetwork::default()
@@ -210,9 +208,9 @@ async fn test_acl_rules_all_locations_ipv6(_: PgPoolOptions, options: PgConnectO
 
 #[sqlx::test]
 async fn test_acl_rules_all_locations_ipv4_and_ipv6(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location_1 = WireguardNetwork::default()

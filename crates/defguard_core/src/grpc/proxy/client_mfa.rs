@@ -18,9 +18,8 @@ use defguard_common::{
             vpn_client_mfa_session::{VpnClientMfaSession, VpnMfaFlowKind, hash_token},
             vpn_client_session::{VpnClientMfaMethod, VpnClientSession, VpnClientSessionState},
         },
-        wireguard_key::WireguardKey,
+        wireguard_key::generate_preshared_key,
     },
-    secret::SecretStringWrapper,
     types::user_info::UserInfo,
 };
 use defguard_proto::{
@@ -884,7 +883,7 @@ impl ClientMfaServer {
                         debug!(
                             "No active license - skipping posture check for location {location}"
                         );
-                        PostureResult::Pass(Default::default())
+                        PostureResult::Pass(IdentityRequirements::default())
                     }
                     Err(PostureCheckError::DbError(e)) => {
                         error!("DB error during posture validation: {e}");
@@ -1616,7 +1615,7 @@ impl ClientMfaServer {
             Ok(result) => result,
             Err(PostureCheckError::NoActiveEnterpriseLicense) => {
                 debug!("No active license - skipping posture check for location {location}");
-                PostureResult::Pass(Default::default())
+                PostureResult::Pass(IdentityRequirements::default())
             }
             Err(PostureCheckError::DbError(e)) => {
                 error!("DB error during posture validation: {e}");
@@ -1807,8 +1806,7 @@ impl ClientMfaServer {
             device,
             user,
         } = caller;
-        let key = WireguardKey::generate();
-        let preshared_key = SecretStringWrapper::from(key.public());
+        let preshared_key = generate_preshared_key();
 
         let mut transaction = self.pool.begin().await.map_err(|err| {
             error!("Failed to begin transaction for posture session: {err}");
@@ -1863,7 +1861,7 @@ impl ClientMfaServer {
             Status::internal("unexpected error")
         })?;
 
-        Ok(key.public())
+        Ok(preshared_key.expose_secret().to_owned())
     }
 
     /// Revokes sessions after a definitive posture rejection and publishes resulting events.
@@ -1932,8 +1930,7 @@ impl ClientMfaServer {
             let is_connected = session.state == VpnClientSessionState::Connected;
             let is_mfa_session = session.is_mfa_session;
             let disconnect_timestamp = now_utc();
-            session.disconnected_at = Some(disconnect_timestamp);
-            session.state = VpnClientSessionState::Disconnected;
+            session.mark_disconnected(disconnect_timestamp);
             session.save(&mut *conn).await.map_err(|err| {
                 error!("Failed to revoke rejected posture session {session:?}: {err}");
                 Status::internal("unexpected error")

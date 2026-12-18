@@ -8,9 +8,8 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use ipnetwork::IpNetwork;
 use model_derive::Model;
 use rand::{
-    Rng,
-    distributions::{Alphanumeric, DistString, Standard},
-    prelude::Distribution,
+    Rng, RngExt,
+    distr::{Alphanumeric, Distribution, SampleString, StandardUniform},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, PgExecutor, PgPool, Type, query, query_as, query_scalar};
@@ -160,35 +159,35 @@ impl fmt::Display for Device<Id> {
     }
 }
 
-impl Distribution<Device> for Standard {
+impl Distribution<Device> for StandardUniform {
     fn sample<R: Rng + ?Sized>(&self, rng: &mut R) -> Device {
         Device {
             id: NoId,
             name: Alphanumeric.sample_string(rng, 8),
             wireguard_pubkey: Alphanumeric.sample_string(rng, 32),
-            user_id: rng.r#gen(),
+            user_id: rng.random(),
             created: PrimitiveDateTime::new(
                 Date::from_calendar_date(
-                    rng.gen_range(2000..2026),
-                    Month::try_from(rng.gen_range(1..13)).unwrap(),
-                    rng.gen_range(1..29),
+                    rng.random_range(2000..2026),
+                    Month::try_from(rng.random_range(1..13)).unwrap(),
+                    rng.random_range(1..29),
                 )
                 .unwrap(),
                 Time::from_hms(
-                    rng.gen_range(1..24),
-                    rng.gen_range(1..60),
-                    rng.gen_range(1..60),
+                    rng.random_range(1..24),
+                    rng.random_range(1..60),
+                    rng.random_range(1..60),
                 )
                 .unwrap(),
             ),
-            device_type: match rng.gen_range(0..2) {
+            device_type: match rng.random_range(0..2) {
                 0 => DeviceType::Network,
                 _ => DeviceType::User,
             },
             description: rng
-                .r#gen::<bool>()
+                .random::<bool>()
                 .then_some(Alphanumeric.sample_string(rng, 20)),
-            configured: rng.r#gen(),
+            configured: rng.random(),
             attestation_status: DeviceAttestationStatus::NotAttested,
             attested_at: None,
             state: DeviceState::Enabled,

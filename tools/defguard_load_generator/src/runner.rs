@@ -175,7 +175,7 @@ where
                 );
             }
             _ = &mut first_ctrl_c => break,
-            _ = &mut shutdown_timer => break,
+            () = &mut shutdown_timer => break,
         }
     }
 

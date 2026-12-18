@@ -1,11 +1,14 @@
 use std::time::Duration;
 
-use defguard_common::{datetime::now_utc, db::models::ConnectionEvent};
+pub use connection_events::run_periodic_connection_event_purge;
+use defguard_common::datetime::now_utc;
 use humantime::format_duration;
 use sqlx::{PgExecutor, PgPool, query, query_scalar};
 use time::PrimitiveDateTime;
 use tokio::time::sleep;
 use tracing::{debug, error, info, instrument};
+
+mod connection_events;
 
 // How long to sleep between loop iterations
 const PURGE_LOOP_SLEEP: Duration = Duration::from_mins(5);
@@ -70,14 +73,13 @@ where
 /// This is done to prevent unnecessary table growth.
 /// At least one session is retained for each device and location combination,
 /// even when older than set threshold to generate last connection info for VPN overview.
-/// Connection events reported by Gateways share the same threshold and are removed as well.
 async fn purge_old_sessions(
     pool: &PgPool,
     stats_purge_threshold: Duration,
 ) -> Result<(), sqlx::Error> {
     let start = now_utc();
     info!(
-        "Purging VPN sessions and connection events older than {}",
+        "Purging VPN sessions older than {}",
         format_duration(stats_purge_threshold)
     );
 
@@ -97,9 +99,6 @@ async fn purge_old_sessions(
 
     let sessions_count = result.rows_affected();
     info!("Removed {sessions_count} old VPN sessions");
-
-    let events_count = ConnectionEvent::delete_older_than(pool, threshold).await?;
-    info!("Removed {events_count} old connection events");
 
     let end = now_utc();
 

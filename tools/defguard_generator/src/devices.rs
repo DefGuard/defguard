@@ -5,7 +5,7 @@ use defguard_common::db::{
     Id,
     models::{Device, DeviceType, User},
 };
-use rand::{Rng, rngs::ThreadRng};
+use rand::{RngExt, rngs::ThreadRng};
 use sqlx::PgPool;
 use tracing::info;
 
@@ -36,7 +36,7 @@ pub struct DevicesGeneratorConfig {
 /// Tops up the database to the requested counts, so repeated runs with the same arguments
 /// don't add more rows.
 pub async fn generate_devices(pool: PgPool, config: DevicesGeneratorConfig) -> Result<()> {
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
 
     let locations = prepare_locations(&pool, config.locations).await?;
     let users = prepare_users(&pool, &mut rng, config.num_users).await?;
@@ -82,8 +82,8 @@ async fn prepare_network_devices(pool: &PgPool, rng: &mut ThreadRng, count: usiz
     info!("Creating {missing} network devices");
 
     for _ in 0..missing {
-        let mut device: Device = rng.r#gen();
-        let base_name = NETWORK_DEVICE_NAMES[rng.gen_range(0..NETWORK_DEVICE_NAMES.len())];
+        let mut device: Device = rng.random();
+        let base_name = NETWORK_DEVICE_NAMES[rng.random_range(0..NETWORK_DEVICE_NAMES.len())];
         device.name = unique_device_name(base_name, &mut taken_names);
         device.user_id = creator_id;
         device.device_type = DeviceType::Network;

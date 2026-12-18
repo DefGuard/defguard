@@ -336,11 +336,62 @@ fn test_cookie_secure_propagates_invalid_url_error() {
     ));
 }
 
+/// `Settings::default()` sets the connection event purge fields to 0, which validation rejects.
+/// The stats purge fields stay 0, because older versions stored 0 there and they are not checked.
+fn valid_settings() -> Settings {
+    Settings {
+        defguard_url: "https://defguard.example.com".into(),
+        connection_event_purge_frequency_hours: 24,
+        connection_event_purge_threshold_days: 30,
+        ..Default::default()
+    }
+}
+
+type PurgeField = (&'static str, fn(&mut Settings) -> &mut i32, i32);
+
+#[test]
+fn test_validate_purge_settings_range() {
+    let fields: [PurgeField; 2] = [
+        (
+            "connection_event_purge_frequency_hours",
+            |settings| &mut settings.connection_event_purge_frequency_hours,
+            8760,
+        ),
+        (
+            "connection_event_purge_threshold_days",
+            |settings| &mut settings.connection_event_purge_threshold_days,
+            36_500,
+        ),
+    ];
+    for (name, field, max) in fields {
+        for value in [i32::MIN, -1, 0, max + 1, i32::MAX] {
+            let mut settings = valid_settings();
+            *field(&mut settings) = value;
+            assert!(
+                matches!(
+                    settings.validate(),
+                    Err(SettingsValidationError::PurgeSettingOutOfRange { field, .. })
+                        if field == name
+                ),
+                "{name} = {value} must be rejected"
+            );
+        }
+        for value in [1, max] {
+            let mut settings = valid_settings();
+            *field(&mut settings) = value;
+            assert!(
+                settings.validate().is_ok(),
+                "{name} = {value} must be accepted"
+            );
+        }
+    }
+}
+
 #[test]
 fn test_validate_accepts_valid_hostname() {
     let mut settings = Settings {
         defguard_url: "https://defguard.example.com".into(),
-        ..Default::default()
+        ..valid_settings()
     };
 
     assert!(settings.validate().is_ok());
@@ -464,9 +515,8 @@ fn test_validate_requires_ldap_for_remote_enrollment() {
 #[test]
 fn test_validate_accepts_smtp_dependent_when_smtp_is_configured() {
     let mut settings = Settings {
-        defguard_url: "https://defguard.example.com".into(),
         gateway_disconnect_notifications_enabled: true,
-        ..Default::default()
+        ..valid_settings()
     };
     settings.smtp.server = Some("smtp.example.com".into());
     settings.smtp.port = Some(587);
@@ -483,10 +533,9 @@ fn test_validate_accepts_smtp_dependent_when_smtp_is_configured() {
 #[test]
 fn test_validate_accepts_send_invite_when_remote_enrollment_disabled() {
     let mut settings = Settings {
-        defguard_url: "https://defguard.example.com".into(),
         ldap_remote_enrollment_enabled: false,
         ldap_remote_enrollment_send_invite: true,
-        ..Default::default()
+        ..valid_settings()
     };
 
     assert!(
@@ -839,9 +888,8 @@ fn test_validate_accepts_other_ldap_enrollment_token_attrs() {
         Some("uidNumber"),
     ] {
         let mut settings = Settings {
-            defguard_url: "https://defguard.example.com".into(),
             ldap_enrollment_token_attr: attr.map(ToOwned::to_owned),
-            ..Default::default()
+            ..valid_settings()
         };
 
         assert!(

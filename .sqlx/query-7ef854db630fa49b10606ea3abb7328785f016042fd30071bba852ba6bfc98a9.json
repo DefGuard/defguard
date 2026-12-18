@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM authorization_code WHERE code = $1 RETURNING id, user_id, client_id, code, redirect_uri, scope, auth_time, nonce, code_challenge",
+  "query": "DELETE FROM authorization_code WHERE code = $1 AND client_id = $2 AND auth_time > $3 RETURNING id, user_id, client_id, code, redirect_uri, scope, auth_time, nonce, code_challenge",
   "describe": {
     "columns": [
       {
@@ -105,7 +105,9 @@
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Text",
+        "Text",
+        "Int8"
       ]
     },
     "nullable": [
@@ -120,5 +122,5 @@
       true
     ]
   },
-  "hash": "27f3c5ea4443993df10ea337195635ad0e24e4855aa42cdceab2712f8c8dbef4"
+  "hash": "7ef854db630fa49b10606ea3abb7328785f016042fd30071bba852ba6bfc98a9"
 }

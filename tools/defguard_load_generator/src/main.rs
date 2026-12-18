@@ -26,7 +26,7 @@ async fn main() -> anyhow::Result<()> {
         config::Command::SeedStats(args) => stats_seed::run(args).await?,
         config::Command::Test(config::TestArgs { command }) => match command {
             config::TestCommand::ConfigPolling(args) => {
-                loadtest::ConfigPollingLoadTest::new(args).run().await?
+                loadtest::ConfigPollingLoadTest::new(args).run().await?;
             }
             config::TestCommand::ClientMfa(args) => mfa::run(args).await?,
         },

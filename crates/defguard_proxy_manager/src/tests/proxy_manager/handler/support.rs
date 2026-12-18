@@ -22,19 +22,16 @@ use defguard_common::{
         },
     },
     secret::SecretStringWrapper,
-    testing::smtp::configure_working_smtp,
+    testing::{fixtures::create_user, smtp::configure_working_smtp},
 };
 use defguard_core::{
     db::models::enrollment::{ENROLLMENT_TOKEN_TYPE, PASSWORD_RESET_TOKEN_TYPE, Token},
     device_access::join_device_to_all_networks,
-    enterprise::{
-        db::models::{
-            acl::{AclRule, AclRuleNetwork, RuleState},
-            openid_provider::{
-                DirectorySyncTarget, DirectorySyncUserBehavior, OpenIdProvider, OpenIdProviderKind,
-            },
+    enterprise::db::models::{
+        acl::{AclRule, AclRuleNetwork, RuleState},
+        openid_provider::{
+            DirectorySyncTarget, DirectorySyncUserBehavior, OpenIdProvider, OpenIdProviderKind,
         },
-        license::{License, LicenseTier, SupportType, set_cached_license},
     },
     events::{BidiStreamEvent, BidiStreamEventType, DesktopClientMfaEvent},
 };
@@ -129,43 +126,6 @@ pub(crate) fn assert_error_response_full(response: &CoreResponse) -> (Code, &str
     }
 }
 
-/// Install a Business-tier license into the global cache for the duration of a
-/// test.
-pub(crate) fn set_test_license_business() {
-    let license = License {
-        customer_id: "test-customer-id".into(),
-        subscription: false,
-        valid_until: None,
-        limits: None,
-        version_date_limit: None,
-        tier: LicenseTier::Business,
-        support_type: SupportType::Basic,
-        features: Vec::new(),
-    };
-    set_cached_license(Some(license));
-}
-
-/// Install an Enterprise-tier license into the global cache for the duration
-/// of a test.
-pub(crate) fn set_test_license_enterprise() {
-    set_cached_license(Some(License {
-        customer_id: "test-customer-id".into(),
-        subscription: false,
-        valid_until: None,
-        limits: None,
-        version_date_limit: None,
-        tier: LicenseTier::Enterprise,
-        support_type: SupportType::Basic,
-        features: Vec::new(),
-    }));
-}
-
-/// Remove the global license (so tests that require no license can clear one
-/// that was previously set).
-pub(crate) fn clear_test_license() {
-    set_cached_license(None);
-}
-
 /// Return a minimal `DeviceInfo` suitable for test requests.
 ///
 /// `parse_client_ip_agent` in the enrollment server requires a non-`None`
@@ -187,24 +147,6 @@ pub(crate) fn make_client_device_info(version: &str, platform: &ClientPlatformIn
         platform: Some(BASE64_STANDARD.encode(platform.encode_to_vec())),
         ..make_device_info()
     }
-}
-
-/// Insert a test user, returning the saved `User<Id>`.
-pub(crate) async fn create_user(pool: &PgPool) -> User<Id> {
-    static USER_CTR: AtomicU16 = AtomicU16::new(0);
-    let user_number = USER_CTR.fetch_add(1, Ordering::Relaxed);
-    let username = format!("test-user-{user_number}");
-    User::new(
-        username.clone(),
-        None,
-        "Test".to_owned(),
-        "User".to_owned(),
-        format!("{username}@test.example"),
-        None,
-    )
-    .save(pool)
-    .await
-    .expect("failed to save test user")
 }
 
 /// Insert a minimal WireGuard network, returning the saved `WireguardNetwork<Id>`.

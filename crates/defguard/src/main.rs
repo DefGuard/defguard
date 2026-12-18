@@ -49,7 +49,7 @@ use defguard_setup::{
     setup_server::run_setup_web_server,
 };
 use defguard_version::tracing::version_fmt_layer;
-use defguard_vpn_stats_purge::run_periodic_stats_purge;
+use defguard_vpn_stats_purge::{run_periodic_connection_event_purge, run_periodic_stats_purge};
 use secrecy::ExposeSecret;
 #[cfg(unix)]
 use tokio::signal::unix::{SignalKind, signal};
@@ -70,8 +70,7 @@ const MANAGER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[tokio::main]
 async fn main() -> Result<(), anyhow::Error> {
-    #[allow(deprecated)]
-    rustls::crypto::ring::default_provider()
+    rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .ok();
 
@@ -393,6 +392,8 @@ async fn main() -> Result<(), anyhow::Error> {
             settings.stats_purge_threshold()
         ), if settings.enable_stats_purge =>
             bail!("Periodic stats purge task returned early: {res:?}"),
+        () = run_periodic_connection_event_purge(pool.clone()) =>
+            bail!("Periodic connection event purge task returned early"),
         res = run_periodic_license_check(&pool, proxy_control_tx.clone()) =>
             bail!("Periodic license check task returned early: {res:?}"),
         res = run_utility_thread(&pool, gateway_tx.clone(), proxy_control_tx, web_reload_tx.clone(), ldap_tx, dirsync_tx) =>

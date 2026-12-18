@@ -143,6 +143,7 @@ use crate::{
                 test_dirsync_connection,
             },
         },
+        has_enterprise_access,
         snat::handlers::{
             create_snat_binding, delete_snat_binding, list_snat_bindings, modify_snat_binding,
         },
@@ -1347,7 +1348,12 @@ pub async fn gateway_config(
         })?;
 
     // generate config
-    let mut config = Configuration::new(&location, peers, maybe_firewall_config);
+    let mut config = Configuration::new(
+        &location,
+        peers,
+        maybe_firewall_config,
+        location.connection_monitoring && has_enterprise_access(None),
+    );
 
     // overwrite private key just in case
     config.private_key = "REDACTED".into();

@@ -198,6 +198,12 @@ impl VpnClientSession {
 }
 
 impl VpnClientSession<Id> {
+    pub fn mark_disconnected(&mut self, timestamp: PrimitiveDateTime) {
+        self.state = VpnClientSessionState::Disconnected;
+        self.disconnected_at = Some(timestamp);
+        self.preshared_key = None;
+    }
+
     /// Tries to fetch the latest active session for a given location and device
     ///
     /// A session is considered active if it's state is `New` or `Connected`
@@ -319,23 +325,20 @@ impl VpnClientSession<Id> {
 
 #[cfg(test)]
 mod tests {
-    use sqlx::{
-        PgPool,
-        postgres::{PgConnectOptions, PgPoolOptions},
-    };
+    use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
     use super::{VpnClientMfaMethod, VpnClientSession};
     use crate::{
         db::{
-            Id, NoId,
+            NoId,
             models::{
-                Device, DeviceType, User,
                 biometric_auth::BiometricAuth,
                 webauthn::{AuthenticatorKind, RegistrationSource, WebAuthn},
             },
             setup_pool,
         },
         secret::SecretStringWrapper,
+        testing::fixtures::{create_device, create_user},
     };
 
     #[test]
@@ -349,34 +352,6 @@ mod tests {
 
         let session = VpnClientSession::new(1, 2, 3, None, false);
         assert!(format!("{session:?}").contains("preshared_key: None"));
-    }
-
-    async fn create_user(pool: &PgPool) -> User<Id> {
-        User::new(
-            "mfa-configured-test",
-            None,
-            "Test",
-            "User",
-            "mfa-configured@test.example",
-            None,
-        )
-        .save(pool)
-        .await
-        .expect("failed to create user")
-    }
-
-    async fn create_device(pool: &PgPool, user_id: Id) -> Device<Id> {
-        Device::new(
-            "mfa-configured-device".to_owned(),
-            "mfa-configured-pubkey".to_owned(),
-            user_id,
-            DeviceType::User,
-            None,
-            true,
-        )
-        .save(pool)
-        .await
-        .expect("failed to create device")
     }
 
     #[sqlx::test]

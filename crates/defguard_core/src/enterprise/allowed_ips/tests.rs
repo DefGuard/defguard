@@ -21,22 +21,8 @@ use crate::enterprise::{
         AclAlias, AclRule, AclRuleAlias, AclRuleDestinationRange, AclRuleGroup, AclRuleNetwork,
         AclRuleUser, AliasKind, AliasState, RuleState,
     },
-    license::{License, LicenseTier, SupportType, set_cached_license},
+    license::{LicenseTier, test_support::set_test_license},
 };
-
-fn set_test_license_business() {
-    let license = License {
-        customer_id: "0c4dcb5400544d47ad8617fcdf2704cb".into(),
-        limits: None,
-        subscription: false,
-        support_type: SupportType::Basic,
-        tier: LicenseTier::Enterprise,
-        valid_until: None,
-        version_date_limit: None,
-        features: Vec::new(),
-    };
-    set_cached_license(Some(license));
-}
 
 /// Creates a location with `acl_enabled = true` and the given CIDR address.
 async fn create_acl_location(pool: &PgPool, address: &str) -> WireguardNetwork<Id> {
@@ -144,7 +130,7 @@ async fn link_alias_to_rule(pool: &PgPool, rule_id: Id, alias_id: Id) {
 
 #[sqlx::test]
 async fn test_explicit_user_allow(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -198,7 +184,7 @@ async fn test_explicit_user_allow(_: PgPoolOptions, options: PgConnectOptions) {
 
 #[sqlx::test]
 async fn test_group_membership_allow(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -260,7 +246,7 @@ async fn test_group_membership_allow(_: PgPoolOptions, options: PgConnectOptions
 
 #[sqlx::test]
 async fn test_allow_all_users(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -302,7 +288,7 @@ async fn test_allow_all_users(_: PgPoolOptions, options: PgConnectOptions) {
 
 #[sqlx::test]
 async fn test_deny_overrides_allow(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -334,7 +320,7 @@ async fn test_deny_overrides_allow(_: PgPoolOptions, options: PgConnectOptions) 
 
 #[sqlx::test]
 async fn test_deny_all_users(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -370,7 +356,7 @@ async fn test_deny_all_users(_: PgPoolOptions, options: PgConnectOptions) {
 
 #[sqlx::test]
 async fn test_any_address_skipped(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     // Dual-stack location.
@@ -430,7 +416,7 @@ async fn test_any_address_skipped(_: PgPoolOptions, options: PgConnectOptions) {
 
 #[sqlx::test]
 async fn test_any_address_skipped_ipv4_only(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     // IPv4-only location with a single any_address rule.
@@ -466,7 +452,7 @@ async fn test_any_address_skipped_ipv4_only(_: PgPoolOptions, options: PgConnect
 
 #[sqlx::test]
 async fn test_multiple_rules_destinations_merged(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -511,7 +497,7 @@ async fn test_multiple_rules_destinations_merged(_: PgPoolOptions, options: PgCo
 
 #[sqlx::test]
 async fn test_non_matching_rule_excluded(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -553,7 +539,7 @@ async fn test_non_matching_rule_excluded(_: PgPoolOptions, options: PgConnectOpt
 
 #[sqlx::test]
 async fn test_expired_rule_excluded(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -586,7 +572,7 @@ async fn test_expired_rule_excluded(_: PgPoolOptions, options: PgConnectOptions)
 
 #[sqlx::test]
 async fn test_unapplied_rule_excluded(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -619,7 +605,7 @@ async fn test_unapplied_rule_excluded(_: PgPoolOptions, options: PgConnectOption
 
 #[sqlx::test]
 async fn test_alias_addresses_included(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -661,7 +647,7 @@ async fn test_alias_addresses_included(_: PgPoolOptions, options: PgConnectOptio
 
 #[sqlx::test]
 async fn test_predefined_destination_included(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -706,7 +692,7 @@ async fn test_predefined_destination_included(_: PgPoolOptions, options: PgConne
 
 #[sqlx::test]
 async fn test_address_range_decomposed_to_cidrs(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -752,7 +738,7 @@ async fn test_address_range_decomposed_to_cidrs(_: PgPoolOptions, options: PgCon
 
 #[sqlx::test]
 async fn test_acl_not_enabled_returns_error(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     // Location with acl_enabled = false (the default).
@@ -776,7 +762,7 @@ async fn test_acl_not_enabled_returns_error(_: PgPoolOptions, options: PgConnect
 
 #[sqlx::test]
 async fn test_any_address_alias_skipped(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -814,7 +800,7 @@ async fn test_any_address_alias_skipped(_: PgPoolOptions, options: PgConnectOpti
 
 #[sqlx::test]
 async fn test_any_address_destination_skipped(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -863,7 +849,7 @@ async fn test_any_address_destination_skipped(_: PgPoolOptions, options: PgConne
 
 #[sqlx::test]
 async fn test_effective_allowed_ips_toggle_on(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -897,7 +883,7 @@ async fn test_effective_allowed_ips_toggle_on(_: PgPoolOptions, options: PgConne
 
 #[sqlx::test]
 async fn test_effective_allowed_ips_toggle_off(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;
@@ -925,7 +911,7 @@ async fn test_effective_allowed_ips_toggle_off(_: PgPoolOptions, options: PgConn
 
 #[sqlx::test]
 async fn test_effective_allowed_ips_no_matching_rules(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
 
     let location = create_acl_location(&pool, "10.0.0.1/24").await;

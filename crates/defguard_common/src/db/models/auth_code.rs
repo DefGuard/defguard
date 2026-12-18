@@ -1,11 +1,13 @@
 use model_derive::Model;
 use sqlx::{PgExecutor, query_as};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 
 use crate::{
     db::{Id, NoId},
     random::gen_alphanumeric,
 };
+
+const AUTHORIZATION_CODE_TTL: Duration = Duration::minutes(5);
 
 #[derive(Model)]
 #[table(authorization_code)]
@@ -64,18 +66,24 @@ impl From<AuthCode<Id>> for AuthCode<NoId> {
 }
 
 impl AuthCode<Id> {
-    /// Find by code.
-    /// If found, delete `AuthCode` from the database right away, so it can't be reused.
-    pub async fn find_code<'e, E>(executor: E, code: &str) -> sqlx::Result<Option<AuthCode<NoId>>>
+    /// Consume an unexpired code issued to the authenticated client.
+    pub async fn consume_for_client<'e, E>(
+        executor: E,
+        code: &str,
+        client_id: &str,
+    ) -> sqlx::Result<Option<AuthCode<NoId>>>
     where
         E: PgExecutor<'e>,
     {
+        let cutoff = (OffsetDateTime::now_utc() - AUTHORIZATION_CODE_TTL).unix_timestamp();
         query_as!(
             Self,
-            "DELETE FROM authorization_code WHERE code = $1 \
+            "DELETE FROM authorization_code WHERE code = $1 AND client_id = $2 AND auth_time > $3 \
             RETURNING id, user_id, client_id, code, redirect_uri, scope, auth_time, nonce, \
             code_challenge",
-            code
+            code,
+            client_id,
+            cutoff
         )
         .fetch_optional(executor)
         .await

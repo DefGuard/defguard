@@ -705,6 +705,14 @@ impl HandlerTestContext {
             .expect("expected gateway in database")
     }
 
+    pub(crate) async fn set_connection_monitoring(&mut self, enabled: bool) {
+        self.network.connection_monitoring = enabled;
+        self.network
+            .save(&self.pool)
+            .await
+            .expect("failed to update test network");
+    }
+
     pub(crate) async fn create_other_network(&self) -> WireguardNetwork<Id> {
         create_network(&self.pool).await
     }

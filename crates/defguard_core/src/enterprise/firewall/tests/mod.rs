@@ -5,7 +5,8 @@ use defguard_common::{
     db::{
         Id, NoId,
         models::{
-            Device, DeviceType, WireguardNetwork, device::WireguardNetworkDevice, group::Group,
+            Device, DeviceState, DeviceType, DeviceVerificationStatus, WireguardNetwork,
+            device::WireguardNetworkDevice, device_identity::DeviceAttestationStatus, group::Group,
             user::User,
         },
         setup_pool,
@@ -17,7 +18,7 @@ use defguard_common::{
 };
 use defguard_proto::enterprise::firewall::Protocol as ProtoProtocol;
 use ipnetwork::IpNetwork;
-use rand::{Rng, rngs::ThreadRng, thread_rng};
+use rand::{Rng, RngExt, rng, rngs::ThreadRng};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -30,7 +31,7 @@ use crate::enterprise::{
         AclRuleInfo, AclRuleNetwork, AclRuleUser, AliasKind, PortRange, RuleState,
     },
     firewall::try_get_location_firewall_config,
-    license::{License, LicenseTier, SupportType, set_cached_license},
+    license::{LicenseTier, test_support::set_test_license},
 };
 
 mod all_locations;
@@ -53,28 +54,14 @@ impl Default for AclRuleDestinationRange<Id> {
     }
 }
 
-fn set_test_license_business() {
-    let license = License {
-        customer_id: "0c4dcb5400544d47ad8617fcdf2704cb".into(),
-        limits: None,
-        subscription: false,
-        support_type: SupportType::Basic,
-        tier: LicenseTier::Business,
-        valid_until: None,
-        version_date_limit: None,
-        features: Vec::new(),
-    };
-    set_cached_license(Some(license));
-}
-
 fn random_user_with_id<R: Rng>(rng: &mut R, id: Id) -> User<Id> {
-    let mut user: User<Id> = rng.r#gen();
+    let mut user: User<Id> = rng.random();
     user.id = id;
     user
 }
 
 fn random_network_device_with_id<R: Rng>(rng: &mut R, id: Id) -> Device<Id> {
-    let device: Device = rng.r#gen();
+    let device: Device = rng.random();
     let mut device = device.with_id(id);
     device.device_type = DeviceType::Network;
     device
@@ -93,12 +80,12 @@ async fn create_test_user_with_devices<R: Rng>(
     pool: &PgPool,
     test_locations: &[&WireguardNetwork<Id>],
 ) -> User<Id> {
-    let user: User<NoId> = rng.r#gen();
+    let user: User<NoId> = rng.random();
     let user = user.save(pool).await.unwrap();
 
     for device_number in 1u8..=2 {
         let device = Device {
-            attestation_status: Default::default(),
+            attestation_status: DeviceAttestationStatus::default(),
             attested_at: None,
             id: NoId,
             name: format!("device-{}-{device_number}", user.id),
@@ -108,8 +95,8 @@ async fn create_test_user_with_devices<R: Rng>(
             wireguard_pubkey: String::default(),
             created: UNIX_EPOCH,
             configured: true,
-            state: Default::default(),
-            verification: Default::default(),
+            state: DeviceState::default(),
+            verification: DeviceVerificationStatus::default(),
         };
         let device = device.save(pool).await.unwrap();
 
@@ -169,9 +156,9 @@ async fn create_test_users_and_devices(
     test_locations: Vec<&WireguardNetwork<Id>>,
 ) {
     // create two users
-    let user_1: User<NoId> = rng.r#gen();
+    let user_1: User<NoId> = rng.random();
     let user_1 = user_1.save(pool).await.unwrap();
-    let user_2: User<NoId> = rng.r#gen();
+    let user_2: User<NoId> = rng.random();
     let user_2 = user_2.save(pool).await.unwrap();
 
     // create two devices for each user and create network configurations for all test locations
@@ -179,7 +166,7 @@ async fn create_test_users_and_devices(
         // Create 2 devices per user
         for device_num in 1..3 {
             let device = Device {
-                attestation_status: Default::default(),
+                attestation_status: DeviceAttestationStatus::default(),
                 attested_at: None,
                 id: NoId,
                 name: format!("device-{}-{device_num}", user.id),
@@ -189,8 +176,8 @@ async fn create_test_users_and_devices(
                 wireguard_pubkey: String::default(),
                 created: UNIX_EPOCH,
                 configured: true,
-                state: Default::default(),
-                verification: Default::default(),
+                state: DeviceState::default(),
+                verification: DeviceVerificationStatus::default(),
             };
             let device = device.save(pool).await.unwrap();
 
@@ -332,10 +319,10 @@ async fn create_acl_rule(
 
 #[sqlx::test]
 async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default();
@@ -343,22 +330,22 @@ async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectO
     let mut location = location.save(&pool).await.unwrap();
 
     // Setup test users and their devices
-    let user_1: User<NoId> = rng.r#gen();
+    let user_1: User<NoId> = rng.random();
     let user_1 = user_1.save(&pool).await.unwrap();
-    let user_2: User<NoId> = rng.r#gen();
+    let user_2: User<NoId> = rng.random();
     let user_2 = user_2.save(&pool).await.unwrap();
-    let user_3: User<NoId> = rng.r#gen();
+    let user_3: User<NoId> = rng.random();
     let user_3 = user_3.save(&pool).await.unwrap();
-    let user_4: User<NoId> = rng.r#gen();
+    let user_4: User<NoId> = rng.random();
     let user_4 = user_4.save(&pool).await.unwrap();
-    let user_5: User<NoId> = rng.r#gen();
+    let user_5: User<NoId> = rng.random();
     let user_5 = user_5.save(&pool).await.unwrap();
 
     for user in [&user_1, &user_2, &user_3, &user_4, &user_5] {
         // Create 2 devices per user
         for device_num in 1..3 {
             let device = Device {
-                attestation_status: Default::default(),
+                attestation_status: DeviceAttestationStatus::default(),
                 attested_at: None,
                 id: NoId,
                 name: format!("device-{}-{device_num}", user.id),
@@ -368,8 +355,8 @@ async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectO
                 wireguard_pubkey: String::default(),
                 created: UNIX_EPOCH,
                 configured: true,
-                state: Default::default(),
-                verification: Default::default(),
+                state: DeviceState::default(),
+                verification: DeviceVerificationStatus::default(),
             };
             let device = device.save(&pool).await.unwrap();
 
@@ -423,7 +410,7 @@ async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectO
 
     // Create some network devices
     let network_device_1 = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: "network-device-1".into(),
@@ -433,13 +420,13 @@ async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectO
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let network_device_1 = network_device_1.save(&pool).await.unwrap();
 
     let network_device_2 = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: "network-device-2".into(),
@@ -449,13 +436,13 @@ async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectO
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let network_device_2 = network_device_2.save(&pool).await.unwrap();
 
     let network_device_3 = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: "network-device-3".into(),
@@ -465,8 +452,8 @@ async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectO
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let network_device_3 = network_device_3.save(&pool).await.unwrap();
 
@@ -706,9 +693,9 @@ async fn test_generate_firewall_rules_ipv4(_: PgPoolOptions, options: PgConnectO
 
 #[sqlx::test]
 async fn test_generate_firewall_rules_ipv6(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -718,22 +705,22 @@ async fn test_generate_firewall_rules_ipv6(_: PgPoolOptions, options: PgConnectO
     let mut location = location.save(&pool).await.unwrap();
 
     // Setup test users and their devices
-    let user_1: User<NoId> = rng.r#gen();
+    let user_1: User<NoId> = rng.random();
     let user_1 = user_1.save(&pool).await.unwrap();
-    let user_2: User<NoId> = rng.r#gen();
+    let user_2: User<NoId> = rng.random();
     let user_2 = user_2.save(&pool).await.unwrap();
-    let user_3: User<NoId> = rng.r#gen();
+    let user_3: User<NoId> = rng.random();
     let user_3 = user_3.save(&pool).await.unwrap();
-    let user_4: User<NoId> = rng.r#gen();
+    let user_4: User<NoId> = rng.random();
     let user_4 = user_4.save(&pool).await.unwrap();
-    let user_5: User<NoId> = rng.r#gen();
+    let user_5: User<NoId> = rng.random();
     let user_5 = user_5.save(&pool).await.unwrap();
 
     for user in [&user_1, &user_2, &user_3, &user_4, &user_5] {
         // Create 2 devices per user
         for device_num in 1..3 {
             let device = Device {
-                attestation_status: Default::default(),
+                attestation_status: DeviceAttestationStatus::default(),
                 attested_at: None,
                 id: NoId,
                 name: format!("device-{}-{device_num}", user.id),
@@ -743,8 +730,8 @@ async fn test_generate_firewall_rules_ipv6(_: PgPoolOptions, options: PgConnectO
                 wireguard_pubkey: String::default(),
                 created: UNIX_EPOCH,
                 configured: true,
-                state: Default::default(),
-                verification: Default::default(),
+                state: DeviceState::default(),
+                verification: DeviceVerificationStatus::default(),
             };
             let device = device.save(&pool).await.unwrap();
 
@@ -802,7 +789,7 @@ async fn test_generate_firewall_rules_ipv6(_: PgPoolOptions, options: PgConnectO
 
     // Create some network devices
     let network_device_1 = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: "network-device-1".into(),
@@ -812,13 +799,13 @@ async fn test_generate_firewall_rules_ipv6(_: PgPoolOptions, options: PgConnectO
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let network_device_1 = network_device_1.save(&pool).await.unwrap();
 
     let network_device_2 = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: "network-device-2".into(),
@@ -828,13 +815,13 @@ async fn test_generate_firewall_rules_ipv6(_: PgPoolOptions, options: PgConnectO
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let network_device_2 = network_device_2.save(&pool).await.unwrap();
 
     let network_device_3 = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: "network-device-3".into(),
@@ -844,8 +831,8 @@ async fn test_generate_firewall_rules_ipv6(_: PgPoolOptions, options: PgConnectO
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let network_device_3 = network_device_3.save(&pool).await.unwrap();
 
@@ -1092,10 +1079,10 @@ async fn test_generate_firewall_rules_ipv6(_: PgPoolOptions, options: PgConnectO
 
 #[sqlx::test]
 async fn test_generate_firewall_rules_ipv4_and_ipv6(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -1108,22 +1095,22 @@ async fn test_generate_firewall_rules_ipv4_and_ipv6(_: PgPoolOptions, options: P
     let mut location = location.save(&pool).await.unwrap();
 
     // Setup test users and their devices
-    let user_1: User<NoId> = rng.r#gen();
+    let user_1: User<NoId> = rng.random();
     let user_1 = user_1.save(&pool).await.unwrap();
-    let user_2: User<NoId> = rng.r#gen();
+    let user_2: User<NoId> = rng.random();
     let user_2 = user_2.save(&pool).await.unwrap();
-    let user_3: User<NoId> = rng.r#gen();
+    let user_3: User<NoId> = rng.random();
     let user_3 = user_3.save(&pool).await.unwrap();
-    let user_4: User<NoId> = rng.r#gen();
+    let user_4: User<NoId> = rng.random();
     let user_4 = user_4.save(&pool).await.unwrap();
-    let user_5: User<NoId> = rng.r#gen();
+    let user_5: User<NoId> = rng.random();
     let user_5 = user_5.save(&pool).await.unwrap();
 
     for user in [&user_1, &user_2, &user_3, &user_4, &user_5] {
         // Create 2 devices per user
         for device_num in 1..3 {
             let device = Device {
-                attestation_status: Default::default(),
+                attestation_status: DeviceAttestationStatus::default(),
                 attested_at: None,
                 id: NoId,
                 name: format!("device-{}-{device_num}", user.id),
@@ -1133,8 +1120,8 @@ async fn test_generate_firewall_rules_ipv4_and_ipv6(_: PgPoolOptions, options: P
                 wireguard_pubkey: String::default(),
                 created: UNIX_EPOCH,
                 configured: true,
-                state: Default::default(),
-                verification: Default::default(),
+                state: DeviceState::default(),
+                verification: DeviceVerificationStatus::default(),
             };
             let device = device.save(&pool).await.unwrap();
 
@@ -1195,7 +1182,7 @@ async fn test_generate_firewall_rules_ipv4_and_ipv6(_: PgPoolOptions, options: P
 
     // Create some network devices
     let network_device_1 = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: "network-device-1".into(),
@@ -1205,13 +1192,13 @@ async fn test_generate_firewall_rules_ipv4_and_ipv6(_: PgPoolOptions, options: P
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let network_device_1 = network_device_1.save(&pool).await.unwrap();
 
     let network_device_2 = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: "network-device-2".into(),
@@ -1221,13 +1208,13 @@ async fn test_generate_firewall_rules_ipv4_and_ipv6(_: PgPoolOptions, options: P
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let network_device_2 = network_device_2.save(&pool).await.unwrap();
 
     let network_device_3 = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: "network-device-3".into(),
@@ -1237,8 +1224,8 @@ async fn test_generate_firewall_rules_ipv4_and_ipv6(_: PgPoolOptions, options: P
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let network_device_3 = network_device_3.save(&pool).await.unwrap();
 
@@ -1598,10 +1585,10 @@ async fn test_generate_firewall_rules_ipv4_and_ipv6(_: PgPoolOptions, options: P
 
 #[sqlx::test]
 async fn test_alias_kinds(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -1747,10 +1734,10 @@ async fn test_alias_kinds(_: PgPoolOptions, options: PgConnectOptions) {
 
 #[sqlx::test]
 async fn test_destination_alias_only_acl(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -1904,7 +1891,7 @@ async fn test_destination_alias_only_acl(_: PgPoolOptions, options: PgConnectOpt
 
 #[sqlx::test]
 async fn test_no_allowed_users_ipv4(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     // Create test location
@@ -1965,9 +1952,9 @@ async fn test_allow_all_groups_expands_all_group_members_into_firewall_sources(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -2091,9 +2078,9 @@ async fn test_allow_all_groups_deduplicates_shared_group_members_before_source_r
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -2232,9 +2219,9 @@ async fn test_deny_all_groups_excludes_members_of_every_group_from_firewall_sour
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -2353,9 +2340,9 @@ async fn test_deny_all_groups_deduplicates_shared_group_members_before_source_fi
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     let mut location = WireguardNetwork::default()
         .set_address(["10.0.0.1/16".parse().unwrap()])
@@ -2502,10 +2489,10 @@ async fn test_deny_all_groups_deduplicates_shared_group_members_before_source_fi
 
 #[sqlx::test]
 async fn test_empty_manual_destination_only_acl(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
-    let mut rng = thread_rng();
+    let mut rng = rng();
 
     // Create test locations with IPv4 and IPv6 addresses
     let mut location_ipv4 = WireguardNetwork::default()
@@ -2528,16 +2515,16 @@ async fn test_empty_manual_destination_only_acl(_: PgPoolOptions, options: PgCon
     let location_ipv4_and_ipv6 = location_ipv4_and_ipv6.save(&pool).await.unwrap();
 
     // Setup some test users and their devices
-    let user_1: User<NoId> = rng.r#gen();
+    let user_1: User<NoId> = rng.random();
     let user_1 = user_1.save(&pool).await.unwrap();
-    let user_2: User<NoId> = rng.r#gen();
+    let user_2: User<NoId> = rng.random();
     let user_2 = user_2.save(&pool).await.unwrap();
 
     for user in [&user_1, &user_2] {
         // Create 2 devices per user
         for device_num in 1..3 {
             let device = Device {
-                attestation_status: Default::default(),
+                attestation_status: DeviceAttestationStatus::default(),
                 attested_at: None,
                 id: NoId,
                 name: format!("device-{}-{device_num}", user.id),
@@ -2547,8 +2534,8 @@ async fn test_empty_manual_destination_only_acl(_: PgPoolOptions, options: PgCon
                 wireguard_pubkey: String::default(),
                 created: UNIX_EPOCH,
                 configured: true,
-                state: Default::default(),
-                verification: Default::default(),
+                state: DeviceState::default(),
+                verification: DeviceVerificationStatus::default(),
             };
             let device = device.save(&pool).await.unwrap();
 

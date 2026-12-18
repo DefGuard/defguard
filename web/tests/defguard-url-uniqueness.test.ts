@@ -27,6 +27,9 @@ describe('Settings instance URL validation', () => {
     enable_stats_purge: true,
     stats_purge_frequency_hours: 24,
     stats_purge_threshold_days: 30,
+    enable_connection_event_purge: true,
+    connection_event_purge_frequency_hours: 24,
+    connection_event_purge_threshold_days: 30,
     password_reset_token_timeout_hours: 24,
     password_reset_session_timeout_minutes: 10,
   };

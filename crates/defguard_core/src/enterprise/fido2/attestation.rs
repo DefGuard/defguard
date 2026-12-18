@@ -319,11 +319,7 @@ mod tests {
             .expect("insert test CA");
         let cas = builder.build();
         let ca_key = cas.cas().keys().next().expect("one CA");
-        let ca_key_hex: String = ca_key
-            .as_ref()
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let ca_key_hex = defguard_common::hex::to_lower_hex(ca_key);
         assert_eq!(certificate_sha256(&der), ca_key_hex);
     }
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, address, port, pubkey, prvkey, endpoint, dns, mtu, fwmark, client_mtu, allowed_ips, allow_all_groups, connected_at, keepalive_interval, peer_disconnect_threshold, acl_enabled, acl_default_allow, allowed_ips_from_acl, mfa_enabled \"mfa_enabled!: bool\", service_location_mode \"service_location_mode: ServiceLocationMode\" FROM wireguard_network WHERE name = $1",
+  "query": "SELECT id, name, address, port, pubkey, prvkey, endpoint, dns, mtu, fwmark, client_mtu, allowed_ips, allow_all_groups, connected_at, keepalive_interval, peer_disconnect_threshold, acl_enabled, acl_default_allow, allowed_ips_from_acl, mfa_enabled \"mfa_enabled!: bool\", service_location_mode \"service_location_mode: ServiceLocationMode\", connection_monitoring FROM wireguard_network WHERE name = $1",
   "describe": {
     "columns": [
       {
@@ -244,6 +244,17 @@
             "name": "service_location_mode"
           }
         }
+      },
+      {
+        "ordinal": 21,
+        "name": "connection_monitoring",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "wireguard_network",
+            "name": "connection_monitoring"
+          }
+        }
       }
     ],
     "parameters": {
@@ -272,8 +283,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "0adf1a0f27448f367075dfe63d8eda6437817ba970cd1664f3d13b7f35dc62ba"
+  "hash": "a520d03a1abd806ea231677ca8a64d9085543c0e508b9beb094b4b6906e72385"
 }

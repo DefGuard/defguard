@@ -103,6 +103,9 @@ pub struct WireguardNetworkData {
     /// Client MTU overrides; each group may appear once. `None` keeps saved overrides.
     #[serde(default)]
     pub group_client_mtus: Option<Vec<GroupClientMtu>>,
+    /// Store connection events reported by this location's Gateways.
+    #[serde(default)]
+    pub connection_monitoring: bool,
 }
 
 const MIN_PEER_DISCONNECT_THRESHOLD_WITH_MFA: i32 = 120;
@@ -219,6 +222,15 @@ impl WireguardNetworkData {
     pub(crate) fn validate_client_mtu(&self) -> Result<(), WebError> {
         self.client_mtu
             .map_or(Ok(()), |mtu| validate_min_mtu("client_mtu", mtu))
+    }
+
+    pub(crate) fn validate_connection_monitoring_license(&self) -> Result<(), WebError> {
+        if self.connection_monitoring && !has_enterprise_access(None) {
+            return Err(WebError::Forbidden(
+                "Connection monitoring requires an Enterprise license.",
+            ));
+        }
+        Ok(())
     }
 
     /// Each group may have only one override.
@@ -397,6 +409,7 @@ pub(crate) async fn create_network(
     data.validate_client_mtu()?;
     data.validate_allowed_groups()?;
     data.validate_group_client_mtus()?;
+    data.validate_connection_monitoring_license()?;
 
     let allowed_ips = data.parse_allowed_ips();
     let mut network = WireguardNetwork::new(
@@ -418,6 +431,7 @@ pub(crate) async fn create_network(
     network.client_mtu = data.client_mtu;
     network.keepalive_interval = data.keepalive_interval;
     network.peer_disconnect_threshold = data.peer_disconnect_threshold;
+    network.connection_monitoring = data.connection_monitoring;
 
     let mut transaction = appstate.pool.begin().await?;
     let network = network.save(&mut *transaction).await?;
@@ -575,6 +589,9 @@ pub(crate) async fn modify_network(
     data.validate_group_client_mtus()?;
 
     let network = find_network(network_id, &appstate.pool).await?;
+    if !network.connection_monitoring {
+        data.validate_connection_monitoring_license()?;
+    }
     // store network before mods
     let before = network.clone();
     let mut network = network.try_set_address(&data.address)?;
@@ -598,6 +615,7 @@ pub(crate) async fn modify_network(
     network.allowed_ips_from_acl = data.allowed_ips_from_acl;
     network.service_location_mode = data.service_location_mode;
     network.mfa_enabled = data.mfa_enabled;
+    network.connection_monitoring = data.connection_monitoring;
 
     network.save(&mut *transaction).await?;
     network

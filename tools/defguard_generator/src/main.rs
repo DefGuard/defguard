@@ -138,7 +138,7 @@ async fn main() -> Result<()> {
             generate_devices(pool, config).await?;
         }
         Commands::AclRules { num_rules } => generate_acl_rules(pool, num_rules).await?,
-    };
+    }
 
     Ok(())
 }

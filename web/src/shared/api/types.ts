@@ -869,6 +869,8 @@ export interface NetworkLocation {
   has_devices: boolean;
   posture_checks?: number[];
   group_client_mtus: GroupClientMtu[];
+  /** Store connection events reported by this location's Gateways. */
+  connection_monitoring: boolean;
 }
 
 // Client MTU for members of the listed groups.
@@ -1327,6 +1329,9 @@ export interface SettingsTimeoutsAndMaintenance {
   enable_stats_purge: boolean;
   stats_purge_frequency_hours: number;
   stats_purge_threshold_days: number;
+  enable_connection_event_purge: boolean;
+  connection_event_purge_frequency_hours: number;
+  connection_event_purge_threshold_days: number;
   enrollment_token_timeout_hours: number;
   password_reset_token_timeout_hours: number;
   enrollment_session_timeout_minutes: number;

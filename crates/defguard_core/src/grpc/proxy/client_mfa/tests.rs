@@ -1,9 +1,6 @@
 use std::{
     net::{IpAddr, Ipv4Addr},
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
+    sync::Arc,
     time::{Duration, SystemTime},
 };
 
@@ -13,9 +10,9 @@ use defguard_common::{
     db::{
         Id,
         models::{
-            Device, DeviceType, User, WireguardNetwork,
+            Device, DeviceType, WireguardNetwork,
             biometric_auth::BiometricAuth,
-            device::{DeviceState, WireguardNetworkDevice},
+            device::DeviceState,
             device_identity::DeviceAttestationStatus,
             mfa_flow::{LocationMfaFlowAssignment, MfaFlow},
             polling_token::PollingToken,
@@ -31,6 +28,7 @@ use defguard_common::{
         setup_pool,
     },
     secret::SecretStringWrapper,
+    testing::fixtures::{attach_device_to_location, create_device, create_user},
 };
 use defguard_proto::{
     client_types::{
@@ -62,7 +60,6 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
-use time::OffsetDateTime;
 use tokio::{
     sync::{mpsc, oneshot},
     time::{sleep, timeout},
@@ -81,14 +78,10 @@ use crate::{
             device_posture::{DevicePosture, DevicePostureLocation, DevicePostureOsRule, OsType},
         },
         handlers::openid_login::build_state,
-        license::{License, LicenseTier, SupportType, set_cached_license},
-        limits::{Counts, set_counts},
+        license::{LicenseTier, test_support::set_limited_test_license},
     },
     events::{BidiStreamEvent, BidiStreamEventType, DesktopClientMfaEvent},
-    grpc::{
-        GatewayCommand, proto::enterprise::license::LicenseLimits,
-        proxy::client_mfa::RemoteAuthWaiters,
-    },
+    grpc::{GatewayCommand, proxy::client_mfa::RemoteAuthWaiters},
     mfa_engine::{
         authorize::{EventChannels, create_new_session},
         multi_step::StepCredential,
@@ -115,7 +108,7 @@ async fn test_posture_check_success_emits_vpn_session_authorized_event(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -190,7 +183,7 @@ async fn test_replacing_posture_session_emits_vpn_session_deauthorized_event(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -284,13 +277,14 @@ async fn test_replacing_posture_session_emits_vpn_session_deauthorized_event(
         .expect("failed to reload old posture session")
         .expect("expected old posture session");
     assert_eq!(old_session.state, VpnClientSessionState::Disconnected);
+    assert!(old_session.preshared_key.is_none());
 }
 
 /// A caller with no token must be refused. Without this, knowing a device's public key is
 /// enough to mint a preshared key for it.
 #[sqlx::test]
 async fn test_posture_check_requires_a_token(_: PgPoolOptions, options: PgConnectOptions) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -334,7 +328,7 @@ async fn test_posture_check_requires_a_token(_: PgPoolOptions, options: PgConnec
 /// An unknown token must be refused, so tokens cannot be guessed or replayed after rotation.
 #[sqlx::test]
 async fn test_posture_check_rejects_unknown_token(_: PgPoolOptions, options: PgConnectOptions) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -371,7 +365,7 @@ async fn test_posture_check_rejects_token_belonging_to_another_device(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -488,7 +482,7 @@ async fn test_posture_check_without_postures_approves_with_empty_preshared_key(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -546,7 +540,7 @@ async fn test_posture_check_without_postures_rejects_device_not_assigned_to_loca
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -587,7 +581,7 @@ async fn test_posture_check_without_postures_still_rejects_inactive_user(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -638,7 +632,7 @@ async fn create_blocked_device(pool: &PgPool, user_id: Id) -> Device<Id> {
 
 #[sqlx::test]
 async fn test_posture_check_rejects_blocked_device(_: PgPoolOptions, options: PgConnectOptions) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -672,7 +666,7 @@ async fn test_posture_check_rejects_blocked_device(_: PgPoolOptions, options: Pg
 
 #[sqlx::test]
 async fn test_mfa_start_rejects_blocked_device(_: PgPoolOptions, options: PgConnectOptions) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -714,7 +708,7 @@ async fn test_posture_check_pass_emits_posture_check_passed_event(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -782,7 +776,7 @@ async fn test_posture_check_failure_revokes_active_session(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -895,6 +889,7 @@ async fn test_posture_check_failure_revokes_active_session(
         .expect("expected active posture session");
     assert_eq!(active_session.state, VpnClientSessionState::Disconnected);
     assert!(active_session.disconnected_at.is_some());
+    assert!(active_session.preshared_key.is_none());
     assert!(
         VpnClientSession::get_all_active_device_sessions_in_location(&pool, location.id, device.id)
             .await
@@ -932,7 +927,7 @@ async fn test_mfa_start_posture_failure_revokes_active_session(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1075,7 +1070,7 @@ async fn test_session_revocation_survives_unavailable_side_effect_consumers(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1269,42 +1264,6 @@ fn make_server(
     )
 }
 
-static COUNTER: AtomicUsize = AtomicUsize::new(0);
-
-fn next_suffix() -> usize {
-    COUNTER.fetch_add(1, Ordering::Relaxed)
-}
-
-async fn create_user(pool: &PgPool) -> User<Id> {
-    let suffix = next_suffix();
-    User::new(
-        format!("client-mfa-test-{suffix}"),
-        Some("pass123"),
-        "Tester".to_owned(),
-        "ClientMfa".to_owned(),
-        format!("client-mfa-{suffix}@example.com"),
-        None,
-    )
-    .save(pool)
-    .await
-    .expect("failed to create user")
-}
-
-async fn create_device(pool: &PgPool, user_id: Id) -> Device<Id> {
-    let suffix = next_suffix();
-    Device::new(
-        format!("client-mfa-device-{suffix}"),
-        format!("client-mfa-pubkey-{suffix}"),
-        user_id,
-        DeviceType::User,
-        None,
-        true,
-    )
-    .save(pool)
-    .await
-    .expect("failed to create device")
-}
-
 /// Issues a polling token for a device, as enrollment does. Posture checks require one to
 /// authenticate the caller.
 async fn create_polling_token(pool: &PgPool, device_id: Id) -> String {
@@ -1428,17 +1387,6 @@ async fn create_non_mfa_location(pool: &PgPool) -> WireguardNetwork<Id> {
     .expect("failed to create location")
 }
 
-async fn attach_device_to_location(pool: &PgPool, location_id: Id, device_id: Id) {
-    WireguardNetworkDevice::new(
-        location_id,
-        device_id,
-        vec![IpAddr::V4(Ipv4Addr::new(10, 10, 0, 10))],
-    )
-    .insert(pool)
-    .await
-    .expect("failed to attach device to location");
-}
-
 async fn create_and_assign_mfa_flow(pool: &PgPool, location_id: Id) {
     let mut tx = pool.begin().await.expect("failed to begin transaction");
     let (flow, _steps) = MfaFlow::create(
@@ -1476,7 +1424,7 @@ async fn setup_mfa_flow_server(
     String,
     mpsc::UnboundedReceiver<BidiStreamEvent>,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1510,7 +1458,7 @@ async fn setup_mobile_mfa_flow_server(
     mpsc::UnboundedReceiver<BidiStreamEvent>,
     mpsc::UnboundedReceiver<GatewayCommand>,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1550,7 +1498,7 @@ async fn setup_totp_mfa_server(
     mpsc::UnboundedReceiver<BidiStreamEvent>,
     mpsc::UnboundedReceiver<GatewayCommand>,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1839,7 +1787,7 @@ async fn test_legacy_mfa_finish_totp_authorizes_session(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1944,7 +1892,7 @@ async fn test_legacy_mfa_finish_failure_cap_deletes_session(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -2721,7 +2669,7 @@ async fn test_legacy_mfa_start_supersedes_existing_session(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -2801,7 +2749,7 @@ async fn test_legacy_mfa_start_rejects_bad_device_info_without_persisting(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -2856,7 +2804,7 @@ async fn test_legacy_mfa_start_rejects_bad_device_info_without_persisting(
 
 #[sqlx::test]
 async fn test_finish_survives_server_restart(_: PgPoolOptions, options: PgConnectOptions) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -2921,7 +2869,7 @@ async fn test_auth_mfa_session_with_oidc_rejects_non_oidc_method(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -2991,7 +2939,7 @@ async fn test_auth_mfa_session_with_oidc_rejects_invalid_state_without_mutating_
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -3075,26 +3023,6 @@ async fn test_auth_mfa_session_with_oidc_rejects_invalid_state_without_mutating_
     assert!(!after_ephemeral.openid_auth_completed);
 }
 
-fn set_enterprise_license() {
-    let license = License::new(
-        "test".to_owned(),
-        true,
-        Some(OffsetDateTime::now_utc() + time::Duration::days(1)),
-        Some(LicenseLimits {
-            users: 100,
-            devices: 100,
-            locations: 100,
-            network_devices: Some(100),
-        }),
-        None,
-        LicenseTier::Enterprise,
-        SupportType::Basic,
-        Vec::new(),
-    );
-    set_cached_license(Some(license));
-    set_counts(Counts::new(1, 1, 1, 1));
-}
-
 fn passing_linux_posture_data() -> DevicePostureData {
     DevicePostureData {
         defguard_client_version: "1.6.0".to_owned(),
@@ -3170,7 +3098,7 @@ struct PostureProofFixture {
 }
 
 async fn setup_posture_proof(options: PgConnectOptions, verification: bool) -> PostureProofFixture {
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool).await.unwrap();
     let location = create_non_mfa_location(&pool).await;

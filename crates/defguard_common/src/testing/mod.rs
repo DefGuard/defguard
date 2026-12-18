@@ -1,7 +1,8 @@
 //! Test-only helpers shared across the workspace.
 //!
-//! Everything under this module is gated behind the `test-support` feature and
-//! is intended to be pulled in via `[dev-dependencies]` by other crates'
-//! integration tests.
+//! Other crates enable it with the `test-support` feature.
 
+pub mod fixtures;
+// Needs tokio features from `test-support`.
+#[cfg(feature = "test-support")]
 pub mod smtp;

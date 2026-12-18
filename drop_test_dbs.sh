@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Removes all test databases
-# Test databases are named with UUID strings
+# Test databases have random names; the template is shared by all tests
 
 set -eo pipefail
 
@@ -18,7 +18,7 @@ if [ -z "${DATABASE_URL}" ]; then
     exit 1
 fi
 
-PATTERN='_sqlx_test_*'
+PATTERN='^(_sqlx_test_|_defguard_test_tpl_)'
 
 echo "Dropping test databases"
 
