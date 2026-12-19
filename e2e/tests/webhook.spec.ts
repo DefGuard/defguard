@@ -36,7 +36,7 @@ test.describe('Test webhooks', () => {
   test(
     'Create, modify webhook and verify content',
     { tag: '@scenario:core-webhooks-webhook-modified' },
-    async ({ page, browser }) => {
+    async ({ page, browser }, testInfo) => {
       await createWebhook(browser, webhook_url, webhook_description, 'secret');
       await loginBasic(page, defaultUserAdmin);
       await page.goto(routes.base + routes.webhooks, {
@@ -62,6 +62,12 @@ test.describe('Test webhooks', () => {
       await expect(new_webhookRow).toContainText(new_webhook_url);
       await expect(new_webhookRow).toContainText(new_webhook_description);
       await expect(new_webhookRow).toContainText('Active');
+      // TEMPORARY (gather-test-results): fails on the first attempt only, so CI
+      // retries it and it ends flaky. Remove after testing e2e results gathering.
+      expect(
+        testInfo.retry,
+        'TEMPORARY: deliberately flaky, to test e2e results gathering',
+      ).toBeGreaterThan(0);
     },
   );
 
@@ -69,6 +75,8 @@ test.describe('Test webhooks', () => {
     'Create webhook, change state and verify content',
     { tag: '@scenario:core-webhooks-webhook-state-changed' },
     async ({ page, browser }) => {
+      // TEMPORARY (gather-test-results): remove after testing e2e results gathering.
+      test.skip(true, 'TEMPORARY: deliberately skipped, to test e2e results gathering');
       await createWebhook(browser, webhook_url, webhook_description, webhook_secret);
       await loginBasic(page, defaultUserAdmin);
       await page.goto(routes.base + routes.webhooks, {
@@ -105,6 +113,12 @@ test.describe('Test webhooks', () => {
       await expect(webhookRow).toContainText(webhook_url);
       await expect(webhookRow).toContainText(webhook_description);
       await expect(webhookRow).toContainText('Active');
+      // TEMPORARY (gather-test-results): a deliberately wrong expectation, so the test
+      // fails. Remove after testing e2e results gathering.
+      await expect(
+        webhookRow,
+        'TEMPORARY: deliberate failure, to test e2e results gathering',
+      ).toContainText('Deleted', { timeout: 2000 });
       await openRowMenu(webhookRow);
       await page.getByTestId('delete').click();
       await page.locator('button[data-variant="critical"]').click();
