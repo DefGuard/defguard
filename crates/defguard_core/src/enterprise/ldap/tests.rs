@@ -3178,7 +3178,7 @@ async fn test_sync_skips_new_ldap_user_with_duplicate_email(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, mut ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
@@ -3232,7 +3232,7 @@ async fn test_sync_skips_ldap_email_change_to_taken_email(
     let (wg_tx, _wg_rx) = wg_test_channel();
     let (ldap_tx, _ldap_rx) = ldap_test_channel();
     let _ = initialize_current_settings(&pool).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Enterprise);
 
     let mut ldap_conn = super::LDAPConnection::create().await.unwrap();
     let config = ldap_conn.config.clone();
