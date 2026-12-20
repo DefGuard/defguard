@@ -14,6 +14,13 @@ export const searchTable = async (table: Locator, query: string): Promise<void> 
 
 export const getRows = (table: Locator): Locator => table.locator('.virtual-row');
 
+// The table renders only the rows on screen. Search for the row first, so it is found
+// however long the list is.
+export const searchRow = async (table: Locator, query: string): Promise<Locator> => {
+  await searchTable(table, query);
+  return getRows(table).filter({ hasText: query });
+};
+
 export const getRow = (table: Locator, text: string): Locator =>
   getRows(table).filter({ hasText: text });
 

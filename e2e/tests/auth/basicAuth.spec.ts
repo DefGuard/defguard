@@ -2,10 +2,13 @@ import { expect, test } from '@playwright/test';
 
 import { defaultUserAdmin, routes, testUserTemplate } from '../../config';
 import { User } from '../../types';
+import { expectActivityEvent, expectActivityRow } from '../../utils/activity';
+import { apiLogin } from '../../utils/api/users';
 import { createUser } from '../../utils/controllers/createUser';
 import { loginBasic } from '../../utils/controllers/login';
 import { disableUser } from '../../utils/controllers/toggleUserState';
 import { dockerRestart } from '../../utils/docker';
+import { step } from '../../utils/step';
 import { waitForBase } from '../../utils/waitForBase';
 import { waitForRoute } from '../../utils/waitForRoute';
 
@@ -30,15 +33,25 @@ test.describe('Basic authentication', () => {
   );
 
   test(
-    'Create user and login as him',
+    'User: log in as a newly added user',
     { tag: '@scenario:core-auth-user-login' },
-    async ({ page, browser }) => {
+    async ({ page, browser, request }) => {
       await waitForBase(page);
       await createUser(browser, testUser);
       const responsePromise = page.waitForResponse('**/auth');
       await loginBasic(page, testUser);
       const response = await responsePromise;
       expect(response.ok()).toBeTruthy();
+
+      await step('User login event of this user, in core and on the Activity log page');
+      expect(
+        await apiLogin(request, defaultUserAdmin.username, defaultUserAdmin.password),
+      ).toBe(200);
+      const event = { event: 'user_login', username: testUser.username };
+      await expectActivityEvent(request, event);
+      await page.context().clearCookies();
+      await loginBasic(page, defaultUserAdmin);
+      await expectActivityRow(page, event);
     },
   );
 

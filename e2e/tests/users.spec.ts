@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect, Locator, Page, test } from '@playwright/test';
 
 import { defaultUserAdmin, routes, testsConfig, testUserTemplate } from '../config';
+import { expectActivityEvent, expectActivityRow } from '../utils/activity';
 import {
   apiEnrollmentActivateUser,
   apiEnrollmentCreateDevice,
@@ -8,11 +9,22 @@ import {
 } from '../utils/api/enrollment';
 import { apiClearMailbox, apiWaitForMail } from '../utils/api/mailpit';
 import { apiCreateUser, apiLogin } from '../utils/api/users';
+import { createUser } from '../utils/controllers/createUser';
 import { createUserEnrollment } from '../utils/controllers/enrollment';
+import { createGroup } from '../utils/controllers/groups';
 import { loginBasic } from '../utils/controllers/login';
 import { setupSMTP } from '../utils/controllers/settings';
 import { dockerRestart } from '../utils/docker';
-import { getRow, getTable, openRowMenu, toggleRowSelection } from '../utils/table';
+import { step } from '../utils/step';
+import {
+  expectEmptyState,
+  getCell,
+  getRow,
+  getTable,
+  openRowMenu,
+  searchRow,
+  toggleRowSelection,
+} from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 
 test.describe('Test users bulk actions', () => {
@@ -312,3 +324,247 @@ test.describe('Test users bulk actions', () => {
     expect(enrollment.user.login).toBe(testUser.username);
   });
 });
+
+test.describe('Users', () => {
+  test.beforeEach(() => dockerRestart());
+
+  // Scenario: scenarios/core/users/edit-user-groups.md
+  test(
+    'User: edit groups',
+    { tag: '@scenario:core-users-edit-user-groups' },
+    async ({ page, browser, request }) => {
+      const user = { ...testUserTemplate, username: 'test' };
+      const groups = ['admin', 'alpha-team', 'beta-team', 'gamma-ops'];
+      for (const group of groups.slice(1)) {
+        await createGroup(browser, group);
+      }
+      await createUser(browser, user);
+
+      await step("Steps 1-4: the user's row menu → Edit groups");
+      await waitForBase(page);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.identity.users);
+      const table = getTable(page, 'users-table');
+      // a short list: the row is on screen without searching
+      let row = getRow(table, user.mail);
+      await openRowMenu(row);
+      await page.getByTestId('edit-groups').click();
+
+      await step('The dialog lists every group, unselected');
+      const modal = page.locator('.modal').filter({ hasText: 'Edit user groups' });
+      await expect(modal).toBeVisible();
+      const items = modal.locator('.items-box .item');
+      await expect(items).toHaveText(groups);
+      for (const group of groups) {
+        await expect(groupCheckbox(modal, group)).toHaveAttribute('data-active', 'false');
+      }
+      // nothing selected yet: "Show selected only" is off and disabled
+      const selectedOnly = modal.locator('.toggle', { hasText: 'Show selected only' });
+      await expect(selectedOnly).toHaveAttribute('aria-disabled', 'true');
+
+      await step('Step 5: the search narrows the list');
+      const search = modal.getByPlaceholder('Filter/Search');
+      await search.fill('team');
+      await expect(items).toHaveText(['alpha-team', 'beta-team']);
+      await search.fill('');
+      await expect(items).toHaveText(groups);
+
+      await step('Step 6: each checkbox toggles on its own');
+      await groupCheckbox(modal, 'alpha-team').click();
+      await groupCheckbox(modal, 'gamma-ops').click();
+      await expect(groupCheckbox(modal, 'alpha-team')).toHaveAttribute(
+        'data-active',
+        'true',
+      );
+      await expect(groupCheckbox(modal, 'gamma-ops')).toHaveAttribute(
+        'data-active',
+        'true',
+      );
+      await expect(groupCheckbox(modal, 'beta-team')).toHaveAttribute(
+        'data-active',
+        'false',
+      );
+      await groupCheckbox(modal, 'gamma-ops').click();
+      await expect(groupCheckbox(modal, 'gamma-ops')).toHaveAttribute(
+        'data-active',
+        'false',
+      );
+      await expect(groupCheckbox(modal, 'alpha-team')).toHaveAttribute(
+        'data-active',
+        'true',
+      );
+
+      await step('Step 8: "Show selected only" lists only the selected groups');
+      await expect(selectedOnly).toHaveAttribute('aria-disabled', 'false');
+      await selectedOnly.click();
+      await expect(items).toHaveText(['alpha-team']);
+      await selectedOnly.click();
+      await expect(items).toHaveText(groups);
+
+      await step('Step 7: "Select all" selects every group; then leave "admin" out');
+      await modal.locator('.actions .checkbox', { hasText: 'Select all' }).click();
+      for (const group of groups) {
+        await expect(groupCheckbox(modal, group)).toHaveAttribute('data-active', 'true');
+      }
+      await groupCheckbox(modal, 'admin').click();
+      await expect(groupCheckbox(modal, 'admin')).toHaveAttribute('data-active', 'false');
+
+      await step(
+        'Step 9: Submit → the dialog closes and the Groups column shows the groups',
+      );
+      await modal.getByRole('button', { name: 'Submit' }).click();
+      await expect(modal).toBeHidden();
+      const groupsCell = await getCell(table, row, 'Groups');
+      for (const group of ['alpha-team', 'beta-team', 'gamma-ops']) {
+        await expect(groupsCell).toContainText(group);
+      }
+      await expect(groupsCell).not.toContainText('admin');
+      // saved: still there after a full page reload, and the dialog shows the same
+      // selection
+      await page.reload();
+      row = await searchRow(table, user.mail);
+      const groupsCellAfterReload = await getCell(table, row, 'Groups');
+      for (const group of ['alpha-team', 'beta-team', 'gamma-ops']) {
+        await expect(groupsCellAfterReload).toContainText(group);
+      }
+      await openRowMenu(row);
+      await page.getByTestId('edit-groups').click();
+      await expect(groupCheckbox(modal, 'admin')).toHaveAttribute('data-active', 'false');
+      for (const group of ['alpha-team', 'beta-team', 'gamma-ops']) {
+        await expect(groupCheckbox(modal, group)).toHaveAttribute('data-active', 'true');
+      }
+
+      await step('User groups modified event');
+      expect(
+        await apiLogin(request, defaultUserAdmin.username, defaultUserAdmin.password),
+      ).toBe(200);
+      const event = {
+        event: 'user_groups_modified',
+        username: defaultUserAdmin.username,
+        description: new RegExp(
+          `^User groups modified! User:${user.username} Before: \\[\\] ` +
+            'After \\["alpha-team", "beta-team", "gamma-ops"\\]$',
+        ),
+      };
+      await expectActivityEvent(request, event);
+      await expectActivityRow(page, event);
+    },
+  );
+
+  // Scenario: scenarios/core/users/user-added.md
+  test(
+    'User: add manually',
+    { tag: '@scenario:core-users-user-added' },
+    async ({ page, browser, request }) => {
+      const user = {
+        ...testUserTemplate,
+        username: 'newuser',
+        mail: 'newuser@example.com',
+      };
+      await createGroup(browser, 'alpha-team');
+
+      await step('Steps 1-3');
+      await waitForBase(page);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.identity.users);
+      const table = getTable(page, 'users-table');
+      const form = await openAddUserForm(page);
+
+      await step('Step 4: login preferences and account information');
+      await fillAddUserForm(form, user);
+      // Step 5: assign the user to a group
+      await form.locator('.checkbox', { hasText: 'Assign user to group(s)' }).click();
+      // Step 6: Add user, then the group step
+      await form.getByTestId('add-user-submit').click();
+      await expect(form).toContainText('Assign user to group(s)');
+      await form.locator('.item', { hasText: 'alpha-team' }).locator('.checkbox').click();
+      await form.getByRole('button', { name: 'Submit', exact: true }).click();
+      await expect(form).toBeHidden();
+
+      await step(
+        'The new user is in the list at once (a short list: on screen without ' +
+          'searching), the search finds them, and they are still there after a full ' +
+          'page reload',
+      );
+      await expectUserRow(table, getRow(table, user.mail), user, 'alpha-team');
+      await expectUserRow(
+        table,
+        await searchRow(table, user.username),
+        user,
+        'alpha-team',
+      );
+      await page.reload();
+      await expectUserRow(table, await searchRow(table, user.mail), user, 'alpha-team');
+
+      await step('Step 7: the same username, and the same email, are rejected');
+      const again = await openAddUserForm(page);
+      await fillAddUserForm(again, { ...user, mail: 'other@example.com' });
+      await again.getByTestId('add-user-submit').click();
+      await expect(again).toContainText('Username is already in use');
+      await again.getByTestId('field-username').fill('otheruser');
+      await again.getByTestId('field-email').fill(user.mail);
+      await again.getByTestId('add-user-submit').click();
+      await expect(again).toContainText('Email is already in use');
+      await expect(again).toBeVisible();
+      await page.keyboard.press('Escape');
+      // neither attempt added a user: one user with that email, none called otheruser
+      await page.reload();
+      await expect(await searchRow(table, user.mail)).toHaveCount(1);
+      await searchRow(table, 'otheruser');
+      await expectEmptyState(table, 'search');
+
+      await step('User added event');
+      expect(
+        await apiLogin(request, defaultUserAdmin.username, defaultUserAdmin.password),
+      ).toBe(200);
+      const event = {
+        event: 'user_added',
+        username: defaultUserAdmin.username,
+        description: `Added user ${user.username} with email ${user.mail} and self-enrollment disabled`,
+      };
+      await expectActivityEvent(request, event);
+      await expectActivityRow(page, event);
+
+      await step('Step 8: the new user can log in with the given password');
+      await page.context().clearCookies();
+      await loginBasic(page, user);
+      await expect(page).toHaveURL(
+        routes.base + routes.profile + user.username + routes.tab.details,
+      );
+    },
+  );
+});
+
+// Exactly one row for the user, with their details and group
+const expectUserRow = async (
+  table: Locator,
+  row: Locator,
+  user: typeof testUserTemplate,
+  group: string,
+) => {
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(`${user.firstName} ${user.lastName}`);
+  await expect(await getCell(table, row, 'Login')).toHaveText(user.username);
+  await expect(await getCell(table, row, 'Email')).toHaveText(user.mail);
+  await expect(await getCell(table, row, 'Groups')).toContainText(group);
+};
+
+const groupCheckbox = (modal: Locator, group: string) =>
+  modal.locator('.items-box .item', { hasText: group }).locator('.track');
+
+const openAddUserForm = async (page: Page) => {
+  await page.getByTestId('add-user').click();
+  await page.getByTestId('add-user-manually').click();
+  const form = page.locator('#add-user-modal');
+  await form.getByTestId('field-username').waitFor();
+  return form;
+};
+
+const fillAddUserForm = async (form: Locator, user: typeof testUserTemplate) => {
+  await form.getByTestId('field-username').fill(user.username);
+  await form.getByTestId('field-email').fill(user.mail);
+  await form.getByTestId('field-password').fill(user.password);
+  await form.getByTestId('field-first_name').fill(user.firstName);
+  await form.getByTestId('field-last_name').fill(user.lastName);
+  await form.getByTestId('field-phone').fill(user.phone);
+};

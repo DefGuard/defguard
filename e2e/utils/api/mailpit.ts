@@ -23,7 +23,7 @@ export const apiClearMailbox = async (request: APIRequestContext): Promise<void>
   expect(response.ok()).toBe(true);
 };
 
-const apiSearchMail = async (
+export const apiSearchMail = async (
   request: APIRequestContext,
   to: string,
   subject?: string,

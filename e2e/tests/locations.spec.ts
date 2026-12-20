@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, Page, test } from '@playwright/test';
 
 import { defaultUserAdmin, routes } from '../config';
 import { NetworkForm } from '../types';
@@ -6,6 +6,7 @@ import { createGroup } from '../utils/controllers/groups';
 import { loginBasic } from '../utils/controllers/login';
 import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
 import { dockerRestart } from '../utils/docker';
+import { step } from '../utils/step';
 import {
   expectEmptyState,
   getRow,
@@ -118,126 +119,140 @@ test.describe('Locations', () => {
     await expect(rows).toHaveCount(2);
   });
 
-  test('Edit location name without confirmation', async ({ page, browser }) => {
-    const newName = 'renamed location';
-    await waitForBase(page);
-    await createRegularLocation(browser, alphaLocation);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.locations);
+  test(
+    'Location: edit name without confirmation',
+    { tag: '@scenario:core-locations-location-edit' },
+    async ({ page, browser }) => {
+      const newName = 'renamed location';
+      await waitForBase(page);
+      await createRegularLocation(browser, alphaLocation);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.locations);
 
-    await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
-    await page.locator('.menu').getByText('Edit', { exact: true }).click();
-    await page.waitForURL('**/edit');
-    await page.getByTestId('field-name').fill(newName);
-    const saveResponse = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'PUT' && /\/network\/\d+$/.test(response.url()),
-    );
-    await page.getByTestId('save-location').click();
-    expect((await saveResponse).ok()).toBeTruthy();
-    await expect(page.locator('#action-modal')).not.toBeVisible();
+      await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
+      await page.locator('.menu').getByText('Edit', { exact: true }).click();
+      await page.waitForURL('**/edit');
+      await page.getByTestId('field-name').fill(newName);
+      const saveResponse = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' && /\/network\/\d+$/.test(response.url()),
+      );
+      await page.getByTestId('save-location').click();
+      expect((await saveResponse).ok()).toBeTruthy();
+      await expect(page.locator('#action-modal')).not.toBeVisible();
 
-    await page.goto(routes.base + routes.locations);
-    const rows = getRows(getTable(page, 'locations-table'));
-    await expect(rows).toHaveCount(1);
-    await expect(rows.first()).toContainText(newName);
-  });
+      await page.goto(routes.base + routes.locations);
+      const rows = getRows(getTable(page, 'locations-table'));
+      await expect(rows).toHaveCount(1);
+      await expect(rows.first()).toContainText(newName);
+    },
+  );
 
-  test('Edit location port asks to save location changes', async ({ page, browser }) => {
-    const newPort = '5099';
-    await waitForBase(page);
-    await createRegularLocation(browser, alphaLocation);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.locations);
+  test(
+    'Location: edit port asks to save changes',
+    { tag: '@scenario:core-locations-location-edit' },
+    async ({ page, browser }) => {
+      const newPort = '5099';
+      await waitForBase(page);
+      await createRegularLocation(browser, alphaLocation);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.locations);
 
-    await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
-    await page.locator('.menu').getByText('Edit', { exact: true }).click();
-    await page.waitForURL('**/edit');
-    const editUrl = page.url();
-    await page.getByTestId('field-port').fill(newPort);
-    await page.getByTestId('save-location').click();
+      await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
+      await page.locator('.menu').getByText('Edit', { exact: true }).click();
+      await page.waitForURL('**/edit');
+      const editUrl = page.url();
+      await page.getByTestId('field-port').fill(newPort);
+      await page.getByTestId('save-location').click();
 
-    const modal = page.locator('#action-modal');
-    await expect(modal).toContainText('Save location changes');
-    await expect(modal).toContainText('VPN WireGuard® Port');
-    await modal.getByTestId('confirm-action-cancel').click();
-    await modal.waitFor({ state: 'hidden' });
-    await page.reload();
-    await expect(page.getByTestId('field-port')).toHaveValue(alphaLocation.port);
+      const modal = page.locator('#action-modal');
+      await expect(modal).toContainText('Save location changes');
+      await expect(modal).toContainText('VPN WireGuard® Port');
+      await modal.getByTestId('confirm-action-cancel').click();
+      await modal.waitFor({ state: 'hidden' });
+      await page.reload();
+      await expect(page.getByTestId('field-port')).toHaveValue(alphaLocation.port);
 
-    await page.getByTestId('field-port').fill(newPort);
-    await page.getByTestId('save-location').click();
-    const saveResponse = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'PUT' && /\/network\/\d+$/.test(response.url()),
-    );
-    await modal.getByRole('button', { name: 'Save changes anyway' }).click();
-    expect((await saveResponse).ok()).toBeTruthy();
+      await page.getByTestId('field-port').fill(newPort);
+      await page.getByTestId('save-location').click();
+      const saveResponse = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' && /\/network\/\d+$/.test(response.url()),
+      );
+      await modal.getByRole('button', { name: 'Save changes anyway' }).click();
+      expect((await saveResponse).ok()).toBeTruthy();
 
-    await page.goto(editUrl);
-    await expect(page.getByTestId('field-port')).toHaveValue(newPort);
-  });
+      await page.goto(editUrl);
+      await expect(page.getByTestId('field-port')).toHaveValue(newPort);
+    },
+  );
 
-  test('Edit location network settings and access', async ({ page, browser }) => {
-    const group = 'vpn-users';
-    await waitForBase(page);
-    await createGroup(browser, group);
-    await createRegularLocation(browser, alphaLocation);
-    await loginBasic(page, defaultUserAdmin);
-    await page.goto(routes.base + routes.locations);
+  test(
+    'Location: edit network settings and access',
+    { tag: '@scenario:core-locations-location-edit' },
+    async ({ page, browser }) => {
+      const group = 'vpn-users';
+      await waitForBase(page);
+      await createGroup(browser, group);
+      await createRegularLocation(browser, alphaLocation);
+      await loginBasic(page, defaultUserAdmin);
+      await page.goto(routes.base + routes.locations);
 
-    await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
-    await page.locator('.menu').getByText('Edit', { exact: true }).click();
-    await page.waitForURL('**/edit');
-    const editUrl = page.url();
-    await page.getByTestId('field-dns').fill('1.1.1.1');
-    await page.getByTestId('field-keepalive_interval').fill('30');
-    await page.getByTestId('field-peer_disconnect_threshold').fill('200');
-    await page.getByTestId('field-mtu').fill('1380');
-    await page.locator('.toggle', { hasText: 'All groups have access' }).click();
-    await page.getByRole('button', { name: 'Edit groups' }).click();
-    const selectionModal = page.locator('#selection-modal');
-    await selectionModal
-      .locator('.item', { hasText: group })
-      .locator('.checkbox')
-      .click();
-    await selectionModal.getByRole('button', { name: 'Submit', exact: true }).click();
-    await page.getByTestId('save-location').click();
+      await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
+      await page.locator('.menu').getByText('Edit', { exact: true }).click();
+      await page.waitForURL('**/edit');
+      const editUrl = page.url();
+      await page.getByTestId('field-dns').fill('1.1.1.1');
+      await page.getByTestId('field-keepalive_interval').fill('30');
+      await page.getByTestId('field-peer_disconnect_threshold').fill('200');
+      await page.getByTestId('field-mtu').fill('1380');
+      await page.locator('.toggle', { hasText: 'All groups have access' }).click();
+      await page.getByRole('button', { name: 'Edit groups' }).click();
+      const selectionModal = page.locator('#selection-modal');
+      await selectionModal
+        .locator('.item', { hasText: group })
+        .locator('.checkbox')
+        .click();
+      await selectionModal.getByRole('button', { name: 'Submit', exact: true }).click();
+      await page.getByTestId('save-location').click();
 
-    const modal = page.locator('#action-modal');
-    await expect(modal).toContainText('Save location changes');
-    for (const field of ['Gateway MTU', 'All groups have access', 'Location Access']) {
-      await expect(modal).toContainText(field);
-    }
-    for (const field of ['DNS', 'Keep alive', 'Client disconnect threshold']) {
-      await expect(modal).not.toContainText(field);
-    }
-    const saveResponse = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'PUT' && /\/network\/\d+$/.test(response.url()),
-    );
-    await modal.getByRole('button', { name: 'Save changes anyway' }).click();
-    expect((await saveResponse).ok()).toBeTruthy();
+      const modal = page.locator('#action-modal');
+      await expect(modal).toContainText('Save location changes');
+      for (const field of ['Gateway MTU', 'All groups have access', 'Location Access']) {
+        await expect(modal).toContainText(field);
+      }
+      for (const field of ['DNS', 'Keep alive', 'Client disconnect threshold']) {
+        await expect(modal).not.toContainText(field);
+      }
+      const saveResponse = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' && /\/network\/\d+$/.test(response.url()),
+      );
+      await modal.getByRole('button', { name: 'Save changes anyway' }).click();
+      expect((await saveResponse).ok()).toBeTruthy();
 
-    await page.goto(editUrl);
-    await expect(page.getByTestId('field-dns')).toHaveValue('1.1.1.1');
-    await expect(page.getByTestId('field-keepalive_interval')).toHaveValue('30');
-    await expect(page.getByTestId('field-peer_disconnect_threshold')).toHaveValue('200');
-    await expect(page.getByTestId('field-mtu')).toHaveValue('1380');
+      await page.goto(editUrl);
+      await expect(page.getByTestId('field-dns')).toHaveValue('1.1.1.1');
+      await expect(page.getByTestId('field-keepalive_interval')).toHaveValue('30');
+      await expect(page.getByTestId('field-peer_disconnect_threshold')).toHaveValue(
+        '200',
+      );
+      await expect(page.getByTestId('field-mtu')).toHaveValue('1380');
 
-    await page.goto(routes.base + routes.locations);
-    const row = getRow(getTable(page, 'locations-table'), alphaLocation.name);
-    await expect(row).toContainText('1380');
-    await expect(row).toContainText(group);
-    await expect(row).not.toContainText('All allowed');
-  });
+      await page.goto(routes.base + routes.locations);
+      const row = getRow(getTable(page, 'locations-table'), alphaLocation.name);
+      await expect(row).toContainText('1380');
+      await expect(row).toContainText(group);
+      await expect(row).not.toContainText('All allowed');
+    },
+  );
 
   test.describe('Location firewall', () => {
     test.skip(!process.env.DEFGUARD_LICENSE_KEY, 'Requires DEFGUARD_LICENSE_KEY.');
 
     test(
-      'Firewall option is saved and shown in tables and rule form',
-      { tag: '@scenario:core-firewall-rule-location-firewall-policy' },
+      'Location: edit firewall option',
+      { tag: '@scenario:core-locations-location-edit' },
       async ({ page, browser }) => {
         await waitForBase(page);
         await createRegularLocation(browser, alphaLocation);
@@ -281,42 +296,55 @@ test.describe('Locations', () => {
       },
     );
 
+    // Scenario: scenarios/core/firewall/rule-location-firewall-policy.md
     test(
-      'Rule form shows the location firewall option',
+      "Firewall rule: location picker shows each location's firewall policy",
       { tag: '@scenario:core-firewall-rule-location-firewall-policy' },
       async ({ page, browser }) => {
+        await step('Prerequisites: three locations, one per firewall option');
+        const policies = {
+          'open-location': 'allow',
+          'closed-location': 'deny',
+          'unmanaged-location': 'disabled',
+        } as const;
+        let n = 0;
+        for (const name of Object.keys(policies)) {
+          n++;
+          await createRegularLocation(browser, {
+            name,
+            address: `10.${n}0.${n}0.1/24`,
+            endpoint: `127.0.0.${n}`,
+            port: `${5054 + n}`,
+          });
+        }
         await waitForBase(page);
-        await createRegularLocation(browser, alphaLocation);
         await loginBasic(page, defaultUserAdmin);
-        await page.goto(routes.base + routes.locations);
-        await openRowMenu(getRow(getTable(page, 'locations-table'), alphaLocation.name));
-        await page.locator('.menu').getByText('Edit', { exact: true }).click();
-        await page.waitForURL('**/edit');
-        await page.getByTestId('field-firewall-deny').click();
-        const saveResponse = page.waitForResponse(
-          (response) =>
-            response.request().method() === 'PUT' &&
-            /\/network\/\d+$/.test(response.url()),
-        );
-        await page.getByTestId('save-location').click();
-        expect((await saveResponse).ok()).toBeTruthy();
+        for (const [name, option] of Object.entries(policies)) {
+          await setLocationFirewall(page, name, option);
+        }
 
-        await page.goto(routes.base + routes.firewall.rules);
-        await page.getByRole('button', { name: 'Create new rule' }).click();
-        await page.locator('.toggle', { hasText: 'Include all locations' }).click();
-        await page.getByRole('button', { name: 'Edit locations' }).click();
+        await step(
+          "Steps 1-5: the tooltip next to each location in the rule's location picker",
+        );
+        await openRuleLocationPicker(page);
+        await expectPolicyTooltip(page, 'closed-location', denyTooltip);
+        await expectPolicyTooltip(page, 'open-location', allowTooltip);
+        await expectPolicyTooltip(page, 'unmanaged-location', unmanagedTooltip);
+
+        await step('Step 6: close the modal and the form without saving');
         await page
-          .locator('#selection-modal .location-selection-item', {
-            hasText: alphaLocation.name,
-          })
-          .locator('.icon')
-          .hover();
-        await expect(
-          page.getByText(
-            'Location access denied by default - network traffic not explicitly ' +
-              'defined by the rules will be blocked.',
-          ),
-        ).toBeVisible();
+          .locator('#selection-modal')
+          .getByRole('button', { name: 'Cancel', exact: true })
+          .click();
+        await expect(page.locator('#selection-modal')).toBeHidden();
+        await page.goto(routes.base + routes.firewall.rules);
+
+        await step(
+          'Steps 7-8: open-location now blocks by default, and its tooltip follows',
+        );
+        await setLocationFirewall(page, 'open-location', 'deny');
+        await openRuleLocationPicker(page);
+        await expectPolicyTooltip(page, 'open-location', denyTooltip);
       },
     );
   });
@@ -411,3 +439,49 @@ test.describe('Locations', () => {
     await expect(getRows(getTable(page, 'locations-table'))).toHaveCount(0);
   });
 });
+
+const denyTooltip =
+  'Location access denied by default - network traffic not explicitly ' +
+  'defined by the rules will be blocked.';
+const allowTooltip =
+  'Location access allowed by default - network traffic not explicitly ' +
+  'defined by the rules will be passed.';
+const unmanagedTooltip = 'Location access unmanaged (ACL disabled)';
+
+// Edit the location, select a Firewall option and save
+const setLocationFirewall = async (
+  page: Page,
+  name: string,
+  option: 'allow' | 'deny' | 'disabled',
+) => {
+  await page.goto(routes.base + routes.locations);
+  await openRowMenu(getRow(getTable(page, 'locations-table'), name));
+  await page.locator('.menu').getByText('Edit', { exact: true }).click();
+  await page.waitForURL('**/edit');
+  const field = page.getByTestId(`field-firewall-${option}`);
+  if ((await field.getAttribute('data-active')) === 'true') return;
+  await field.click();
+  const saveResponse = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PUT' && /\/network\/\d+$/.test(response.url()),
+  );
+  await page.getByTestId('save-location').click();
+  expect((await saveResponse).ok()).toBeTruthy();
+};
+
+// Firewall → Rules → Create new rule → Include all locations off → Edit locations
+const openRuleLocationPicker = async (page: Page) => {
+  await page.goto(routes.base + routes.firewall.rules);
+  await page.getByRole('button', { name: 'Create new rule' }).click();
+  await page.locator('.toggle', { hasText: 'Include all locations' }).click();
+  await page.getByRole('button', { name: 'Edit locations' }).click();
+  await expect(page.locator('#selection-modal')).toBeVisible();
+};
+
+const expectPolicyTooltip = async (page: Page, name: string, text: string) => {
+  await page
+    .locator('#selection-modal .location-selection-item', { hasText: name })
+    .locator('.icon')
+    .hover();
+  await expect(page.getByText(text, { exact: true })).toBeVisible();
+};

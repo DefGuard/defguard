@@ -241,76 +241,64 @@ test.describe('Table preferences', () => {
     },
   );
 
-  test(
-    'Stored preferences merge onto changed columns',
-    { tag: '@scenario:core-tables-table-column-visibility-and-order' },
-    async ({ page }) => {
-      const errors: Error[] = [];
-      page.on('pageerror', (error) => errors.push(error));
-      await seedTablePreferences(page, {
-        [usersTableId]: {
-          revision: 1,
-          order: ['email', 'name', 'removed_column', 'is_active', 'username'],
-          visibility: { removed_column: false },
-        },
-      });
-      await loginAndSeedUsers(page);
-      const table = await openUsers(page);
+  test('Table preferences: merge stored layout onto changed columns', async ({
+    page,
+  }) => {
+    const errors: Error[] = [];
+    page.on('pageerror', (error) => errors.push(error));
+    await seedTablePreferences(page, {
+      [usersTableId]: {
+        revision: 1,
+        order: ['email', 'name', 'removed_column', 'is_active', 'username'],
+        visibility: { removed_column: false },
+      },
+    });
+    await loginAndSeedUsers(page);
+    const table = await openUsers(page);
 
-      await expect
-        .poll(() => getHeaderTexts(table))
-        .toEqual([
-          'Email',
-          'Groups',
-          'MFA',
-          'Enrollment',
-          'User name',
-          'Status',
-          'Login',
-        ]);
-      expect(errors).toEqual([]);
-    },
-  );
+    await expect
+      .poll(() => getHeaderTexts(table))
+      .toEqual(['Email', 'Groups', 'MFA', 'Enrollment', 'User name', 'Status', 'Login']);
+    expect(errors).toEqual([]);
+  });
 
-  test(
-    'A revision bump resets only that table',
-    { tag: '@scenario:core-tables-table-settings-reset' },
-    async ({ page }) => {
-      await seedTablePreferences(page, {
-        [usersTableId]: {
-          revision: 0,
-          order: [
-            'email',
-            'name',
-            'is_active',
-            'username',
-            'groups',
-            'mfa_enabled',
-            'enrolled',
-          ],
-        },
-        groups: {
-          revision: 1,
-          order: ['vpn_locations', 'name', 'users_count', 'is_admin', 'traffic_policy'],
-        },
-      });
-      await loginAndSeedUsers(page);
-      const table = await openUsers(page);
-      await expect.poll(() => getHeaderTexts(table)).toEqual(defaultUsersHeaders);
+  test('Table preferences: discard an outdated layout for that table only', async ({
+    page,
+  }) => {
+    await seedTablePreferences(page, {
+      [usersTableId]: {
+        revision: 0,
+        order: [
+          'email',
+          'name',
+          'is_active',
+          'username',
+          'groups',
+          'mfa_enabled',
+          'enrolled',
+        ],
+      },
+      groups: {
+        revision: 1,
+        order: ['vpn_locations', 'name', 'users_count', 'is_admin', 'traffic_policy'],
+      },
+    });
+    await loginAndSeedUsers(page);
+    const table = await openUsers(page);
+    await expect.poll(() => getHeaderTexts(table)).toEqual(defaultUsersHeaders);
 
-      await page.goto(groupsUrl);
-      const groupsTable = getTable(page, 'groups-table');
-      await expect
-        .poll(() => getHeaderTexts(groupsTable))
-        .toEqual([
-          'Used in locations',
-          'Group name',
-          'Added users',
-          'Type',
-          'Traffic policy',
-        ]);
-    },
-  );
+    await page.goto(groupsUrl);
+    const groupsTable = getTable(page, 'groups-table');
+    await expect
+      .poll(() => getHeaderTexts(groupsTable))
+      .toEqual([
+        'Used in locations',
+        'Group name',
+        'Added users',
+        'Type',
+        'Traffic policy',
+      ]);
+  });
 
   test(
     'Reset restores default columns and sizes',
