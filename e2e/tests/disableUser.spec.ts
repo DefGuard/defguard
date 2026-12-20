@@ -1,36 +1,38 @@
 import { expect, Page, test } from '@playwright/test';
 
 import { defaultUserAdmin, routes, testsConfig, testUserTemplate } from '../config';
-import { NetworkForm, User } from '../types';
+import { User } from '../types';
 import { expectActivityEvent, expectActivityRow } from '../utils/activity';
-import { apiCreateDevice } from '../utils/api/clientMfa';
-import { apiLogin } from '../utils/api/users';
 import { createUser } from '../utils/controllers/createUser';
 import { loginBasic } from '../utils/controllers/login';
 import { logout } from '../utils/controllers/logout';
 import { disableUser } from '../utils/controllers/toggleUserState';
-import { adoptGateway } from '../utils/controllers/vpn/adoptGateway';
-import { createRegularLocation } from '../utils/controllers/vpn/createNetwork';
-import { dockerRestart, dockerRestartGateway } from '../utils/docker';
-import { gatewayPeers } from '../utils/gateway';
+import { dockerRestart } from '../utils/docker';
 import { step } from '../utils/step';
 import { getRow, getRows, getTable, openRowMenu } from '../utils/table';
 import { waitForBase } from '../utils/waitForBase';
 import { waitForRoute } from '../utils/waitForRoute';
 
-const location: NetworkForm = {
-  name: 'disable user location',
-  address: '10.10.10.1/24',
-  endpoint: '127.0.0.1',
-  port: '5055',
-};
-
 // Scenario: scenarios/core/users/disable-user.md, split in two tests:
 // * "User: disabled user is logged out": the user's side, steps 5 (session and login)
-// * "User: disable and enable account": the admin's side, steps 1-4 and 7-8, and step 6
-//   (VPN connection) checked at the gateway: the user's device must be removed from the
-//   gateway's WireGuard peers. Real traffic is left to the client tests (see
-//   e2e-test-followups.md, "Disabled user loses VPN access").
+// * "User: disable and enable account": the admin's side, steps 1-4 and 7-8
+//
+// Not checked yet: step 6 and the VPN part of step 8 (the user's device is removed from
+// the gateway and comes back). A check that read the gateway's WireGuard peers
+// (utils/gateway.ts, `wg show all peers` in the gateway container) passed locally but
+// cannot work in CI: the CI runners have a 4.14 kernel without WireGuard (added to Linux
+// in 5.6), so the e2e gateway never creates its interface and has no peers at all.
+// To bring the check back:
+// * run the e2e jobs on a host with WireGuard in the kernel (Linux 5.6 or later), or run
+//   the e2e gateway in userspace mode (DEFGUARD_USERSPACE, which needs a userspace
+//   WireGuard program in the gateway image and /dev/net/tun in the container);
+// * then, in "User: disable and enable account", create a location, adopt the gateway
+//   (dockerRestartGateway, createRegularLocation, adoptGateway), give the user a device
+//   (apiCreateDevice) and wait until the gateway has its key
+//   (`expect.poll(gatewayPeers).toContain(key)`); expect it gone after the disable and
+//   back after the enable.
+// Real traffic is left to the client tests (see e2e-test-followups.md, "Disabled user
+// loses VPN access").
 test.describe('Users', () => {
   const user: User = { ...testUserTemplate, username: 'test' };
 
@@ -76,22 +78,7 @@ test.describe('Users', () => {
   test(
     'User: disable and enable account',
     { tag: '@scenario:core-users-disable-user' },
-    async ({ page, browser, request }) => {
-      await step('Prerequisite: a location served by the e2e gateway');
-      dockerRestartGateway();
-      await createRegularLocation(browser, location);
-      await adoptGateway(browser, location.name, 'test-gateway');
-
-      await step(
-        'Prerequisite: the user has a device in the location, so the gateway has its ' +
-          'peer',
-      );
-      expect(
-        await apiLogin(request, defaultUserAdmin.username, defaultUserAdmin.password),
-      ).toBe(200);
-      const devicePubkey = await apiCreateDevice(request, user.username, 'test-device');
-      await expect.poll(gatewayPeers).toContain(devicePubkey);
-
+    async ({ page, browser }) => {
       await step(
         'Steps 1-4: disable the account from the row menu and confirm the dialog',
       );
@@ -112,8 +99,7 @@ test.describe('Users', () => {
 
       await step('Step 5 (the user is logged out): "User: disabled user is logged out"');
 
-      await step("Step 6: the gateway no longer has the user's device");
-      await expect.poll(gatewayPeers).not.toContain(devicePubkey);
+      await step('Step 6 (VPN connection): not checked yet, see the comment at the top');
 
       await step('Step 7: enable the account again');
       await openRowMenu(row);
@@ -122,14 +108,13 @@ test.describe('Users', () => {
       await expect(page.getByText('Account enabled')).toBeVisible();
       await expect(row).toContainText('Active');
 
-      await step('Step 8: the user can log in, and the device is back on the gateway');
+      await step('Step 8: the user can log in');
       const userContext = await browser.newContext();
       const userPage = await userContext.newPage();
       await waitForBase(userPage);
       const accepted = await tryLogin(userPage, user);
       expect(accepted.ok()).toBeTruthy();
       await expect(userPage).not.toHaveURL(routes.base + routes.auth.login);
-      await expect.poll(gatewayPeers).toContain(devicePubkey);
       await userContext.close();
 
       await step(
@@ -141,7 +126,8 @@ test.describe('Users', () => {
         { event: 'user_enabled', description: `Enabled user ${user.username}` },
       ]) {
         const expected = { ...event, username: defaultUserAdmin.username };
-        await expectActivityEvent(request, expected);
+        // the page's own admin session
+        await expectActivityEvent(page.request, expected);
         await expectActivityRow(page, expected);
       }
     },
