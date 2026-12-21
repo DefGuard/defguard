@@ -39,6 +39,7 @@ import { Snackbar } from '../../../shared/defguard-ui/providers/snackbar/snackba
 import { useAppForm } from '../../../shared/form';
 import { formChangeLogic } from '../../../shared/formLogic';
 import { canUseBusinessFeature, licenseActionCheck } from '../../../shared/utils/license';
+import { permissionsFromApi, permissionsToApi } from './permissions';
 
 const breadcrumbs = [
   <Link to="/settings" search={{ tab: 'general' }} key={0}>
@@ -76,9 +77,11 @@ export const SettingsClientPage = () => {
 };
 
 const formSchema = z.object({
-  admin_device_management: z.boolean(),
-  only_client_activation: z.boolean(),
-  disable_tunnels: z.boolean(),
+  // Toggle values mean "allowed" when on. The API stores the inverse
+  // (admin_device_management, only_client_activation, disable_tunnels).
+  users_can_manage_devices: z.boolean(),
+  users_can_view_wireguard_config: z.boolean(),
+  client_tunnels_enabled: z.boolean(),
   client_traffic_policy: z.enum(ClientTrafficPolicy),
   group_client_traffic_policies: z.object({
     none: z.array(z.number()),
@@ -192,22 +195,13 @@ const Content = () => {
 
   const defaultValues = useMemo((): FormFields => {
     return {
-      admin_device_management: settings.admin_device_management,
-      only_client_activation: settings.only_client_activation,
-      disable_tunnels: settings.disable_tunnels,
+      ...permissionsFromApi(settings),
       client_traffic_policy: canUseTrafficPolicies
         ? settings.client_traffic_policy
         : ClientTrafficPolicy.None,
       group_client_traffic_policies: groupClientTrafficPolicies,
     };
-  }, [
-    settings.admin_device_management,
-    settings.client_traffic_policy,
-    settings.only_client_activation,
-    settings.disable_tunnels,
-    canUseTrafficPolicies,
-    groupClientTrafficPolicies,
-  ]);
+  }, [settings, canUseTrafficPolicies, groupClientTrafficPolicies]);
 
   const groupOptions = groups.map<SelectionOption<number>>((group) => ({
     id: group.id,
@@ -227,7 +221,20 @@ const Content = () => {
         licenseActionCheck(licenseCheck, () => {});
         return;
       }
-      await patchSettings(value);
+      const {
+        users_can_manage_devices,
+        users_can_view_wireguard_config,
+        client_tunnels_enabled,
+        ...rest
+      } = value;
+      await patchSettings({
+        ...rest,
+        ...permissionsToApi({
+          users_can_manage_devices,
+          users_can_view_wireguard_config,
+          client_tunnels_enabled,
+        }),
+      });
       form.reset(value);
     },
   });
@@ -247,7 +254,7 @@ const Content = () => {
             <DescriptionBlock title={m.settings_client_permissions_description_title()}>
               <p>{m.settings_client_permissions_description()}</p>
             </DescriptionBlock>
-            <form.AppField name="admin_device_management">
+            <form.AppField name="users_can_manage_devices">
               {(field) => (
                 <field.FormInteractiveBlock
                   disabled={noLicense}
@@ -257,7 +264,7 @@ const Content = () => {
                 />
               )}
             </form.AppField>
-            <form.AppField name="only_client_activation">
+            <form.AppField name="users_can_view_wireguard_config">
               {(field) => (
                 <field.FormInteractiveBlock
                   disabled={noLicense}
@@ -267,7 +274,7 @@ const Content = () => {
                 />
               )}
             </form.AppField>
-            <form.AppField name="disable_tunnels">
+            <form.AppField name="client_tunnels_enabled">
               {(field) => (
                 <field.FormInteractiveBlock
                   disabled={noLicense}
