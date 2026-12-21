@@ -77,8 +77,7 @@ export const SettingsClientPage = () => {
 };
 
 const formSchema = z.object({
-  // Toggle values mean "allowed" when on. The API stores the inverse
-  // (admin_device_management, only_client_activation, disable_tunnels).
+  // Toggles mean "allowed" when on; the API stores the inverse, see ./permissions.ts
   users_can_manage_devices: z.boolean(),
   users_can_view_wireguard_config: z.boolean(),
   client_tunnels_enabled: z.boolean(),
@@ -279,8 +278,8 @@ const Content = () => {
                 <field.FormInteractiveBlock
                   disabled={noLicense}
                   variant="toggle"
-                  title={m.settings_client_disable_tunnels_title()}
-                  content={m.settings_client_disable_tunnels_content()}
+                  title={m.settings_client_tunnels_title()}
+                  content={m.settings_client_tunnels_content()}
                 />
               )}
             </form.AppField>
