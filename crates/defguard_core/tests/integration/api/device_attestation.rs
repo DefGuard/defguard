@@ -74,7 +74,10 @@ async fn test_list_tpm_ca_certificates(_: PgPoolOptions, options: PgConnectOptio
 
     let page = list(&client, "search=no-such-certificate-authority").await;
     assert_eq!(page["pagination"]["total_items"].as_u64().unwrap(), 0);
-    assert!(page["data"].as_array().unwrap().is_empty());
+    assert_eq!(
+        page["data"].as_array().unwrap().as_slice(),
+        [] as [Value; 0]
+    );
 
     let page = list(&client, "sort_by=not_after&sort_order=desc&per_page=100").await;
     let not_after = field(&page, "not_after");

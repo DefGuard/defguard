@@ -12,9 +12,8 @@ use defguard_common::{
     db::{
         Id,
         models::{
-            Device, DeviceType, ThrottleScope, User, WebAuthn, WireguardNetwork,
+            Device, ThrottleScope, User, WebAuthn, WireguardNetwork,
             biometric_auth::{BiometricAuth, BiometricChallenge},
-            device::WireguardNetworkDevice,
             mfa_flow::{LocationMfaFlowAssignment, MfaFlow},
             settings::{Settings, initialize_current_settings},
             user::{TOTP_CODE_DIGITS, TOTP_CODE_VALIDITY_PERIOD},
@@ -29,7 +28,10 @@ use defguard_common::{
         setup_pool,
     },
     secret::SecretStringWrapper,
-    testing::smtp::configure_working_smtp,
+    testing::{
+        fixtures::{attach_device_to_location, create_device, create_user},
+        smtp::configure_working_smtp,
+    },
 };
 use defguard_proto::client_types::MfaMethod;
 use ed25519_dalek::{Signer, SigningKey};
@@ -40,7 +42,6 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
-use time::{Duration, OffsetDateTime};
 use tokio::sync::mpsc;
 use tonic::{Code, Status};
 use totp_lite::{Sha1, totp_custom};
@@ -58,11 +59,13 @@ use crate::{
             DirectorySyncTarget, DirectorySyncUserBehavior, OpenIdProvider, OpenIdProviderKind,
         },
         fido2::verify_mfa_config_fido2_assertion,
-        license::{License, LicenseTier, SupportType, set_cached_license},
-        limits::{Counts, set_counts},
+        license::{
+            LicenseTier,
+            test_support::{clear_test_license, set_limited_test_license},
+        },
     },
     events::{BidiStreamEvent, BidiStreamEventType, DesktopClientMfaEvent},
-    grpc::{GatewayCommand, proto::enterprise::license::LicenseLimits},
+    grpc::GatewayCommand,
     mfa_engine::{
         error::StartError,
         legacy::{FinishError, LegacyProof},
@@ -85,30 +88,6 @@ fn finish_outcomes_debug_redact_preshared_keys() {
 
     assert!(!format!("{finish:?}").contains("mfa-finish-secret"));
     assert!(!format!("{legacy:?}").contains("mfa-finish-secret"));
-}
-
-fn set_test_license_business() {
-    let license = License::new(
-        "test".to_owned(),
-        true,
-        Some(OffsetDateTime::now_utc() + Duration::days(1)),
-        Some(LicenseLimits {
-            users: 100,
-            devices: 100,
-            locations: 100,
-            network_devices: Some(100),
-        }),
-        None,
-        LicenseTier::Business,
-        SupportType::Basic,
-        Vec::new(),
-    );
-    set_cached_license(Some(license));
-    set_counts(Counts::new(1, 1, 1, 1));
-}
-
-fn clear_test_license() {
-    set_cached_license(None);
 }
 
 fn make_engine(
@@ -175,34 +154,6 @@ async fn test_superseding_mfa_session_clears_previous_psk(
     );
 }
 
-async fn create_user(pool: &PgPool) -> User<Id> {
-    User::new(
-        "mfa-engine-test-user".to_owned(),
-        Some("pass123"),
-        "Tester".to_owned(),
-        "MfaEngine".to_owned(),
-        "mfa-engine-test@example.com".to_owned(),
-        None,
-    )
-    .save(pool)
-    .await
-    .expect("failed to create user")
-}
-
-async fn create_device(pool: &PgPool, user_id: Id) -> Device<Id> {
-    Device::new(
-        "mfa-engine-test-device".to_owned(),
-        "mfa-engine-test-pubkey".to_owned(),
-        user_id,
-        DeviceType::User,
-        None,
-        true,
-    )
-    .save(pool)
-    .await
-    .expect("failed to create device")
-}
-
 async fn create_mfa_location(pool: &PgPool) -> WireguardNetwork<Id> {
     WireguardNetwork::new(
         "mfa-engine-test-location".to_owned(),
@@ -222,17 +173,6 @@ async fn create_mfa_location(pool: &PgPool) -> WireguardNetwork<Id> {
     .save(pool)
     .await
     .expect("failed to create location")
-}
-
-async fn attach_device_to_location(pool: &PgPool, location_id: Id, device_id: Id) {
-    WireguardNetworkDevice::new(
-        location_id,
-        device_id,
-        vec![IpAddr::V4(Ipv4Addr::new(10, 10, 0, 10))],
-    )
-    .insert(pool)
-    .await
-    .expect("failed to attach device to location");
 }
 
 async fn create_and_assign_flow(
@@ -934,7 +874,7 @@ async fn test_start_multi_step_valid_totp_email_plan_returns_token(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -992,7 +932,7 @@ async fn test_start_multi_step_supersedes_prior_session(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1069,7 +1009,7 @@ async fn test_start_and_step_start_reject_unconfigured_biometric_method(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1178,7 +1118,7 @@ async fn test_start_and_step_start_reject_unconfigured_biometric_method(
 
 #[sqlx::test]
 async fn test_step_start_oidc_survives_license_lapse(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1332,7 +1272,7 @@ async fn test_start_legacy_rejects_unlicensed_oidc(_: PgPoolOptions, options: Pg
 
 #[sqlx::test]
 async fn test_start_legacy_rejects_fido2(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1921,7 +1861,7 @@ async fn test_start_multi_step_rejects_unconfigured_method(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -1976,7 +1916,7 @@ async fn test_start_multi_step_rejects_fido2_only_step_without_enterprise_licens
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -2022,7 +1962,7 @@ async fn test_start_multi_step_single_step_non_boundary_method_accepted(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -2441,7 +2381,7 @@ fn code_proof(step_attempt_id: impl Into<String>, code: impl Into<String>) -> St
 
 #[sqlx::test]
 async fn test_finish_advanced_then_completed(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -2565,7 +2505,7 @@ async fn test_finish_replayed_proof_cannot_skip_a_step(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await
@@ -2656,7 +2596,7 @@ async fn test_finish_replayed_proof_cannot_skip_a_step(
 /// mints a fresh attempt, and the previous one stops being spendable at that moment.
 #[sqlx::test]
 async fn test_finish_rejects_superseded_attempt_id(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_limited_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool)
         .await

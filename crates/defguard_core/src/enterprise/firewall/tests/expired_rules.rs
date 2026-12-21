@@ -7,12 +7,13 @@ use time::PrimitiveDateTime;
 
 use crate::enterprise::{
     db::models::acl::{AclRule, AclRuleNetwork, RuleState},
-    firewall::{tests::set_test_license_business, try_get_location_firewall_config},
+    firewall::try_get_location_firewall_config,
+    license::{LicenseTier, test_support::set_test_license},
 };
 
 #[sqlx::test]
 async fn test_expired_acl_rules_ipv4(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     // Create test location
     let mut location = WireguardNetwork::default();
@@ -74,7 +75,7 @@ async fn test_expired_acl_rules_ipv4(_: PgPoolOptions, options: PgConnectOptions
 
 #[sqlx::test]
 async fn test_expired_acl_rules_ipv6(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     // Create test location
     let mut location = WireguardNetwork::default()
@@ -138,7 +139,7 @@ async fn test_expired_acl_rules_ipv6(_: PgPoolOptions, options: PgConnectOptions
 
 #[sqlx::test]
 async fn test_expired_acl_rules_ipv4_and_ipv6(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     // Create test location
     let mut location = WireguardNetwork::default()

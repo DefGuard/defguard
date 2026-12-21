@@ -6,13 +6,14 @@ use defguard_common::{
         models::vpn_client_session::{VpnClientSession, VpnClientSessionState},
         setup_pool,
     },
+    testing::fixtures::{attach_device_to_location, create_device, create_user},
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use time::Duration;
 
 use crate::common::{
-    SessionManagerHarness, attach_device_to_location, create_device, create_gateway,
-    create_location, create_session, create_session_stats, create_user, stale_session_timestamp,
+    SessionManagerHarness, create_gateway, create_location, create_session, create_session_stats,
+    stale_session_timestamp,
 };
 
 #[sqlx::test]

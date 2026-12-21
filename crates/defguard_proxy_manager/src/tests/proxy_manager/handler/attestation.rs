@@ -23,8 +23,8 @@ use defguard_proto::{
     client_types::{AttestationFinishRequest, AttestationStartRequest},
     enterprise::attestation::{
         AttestationChallengeSolution, AttestationIdentity, AttestationStatus, IdentityErrorCode,
-        TpmAttestationIdentity, TpmAttestationResponse, attestation_challenge_solution,
-        attestation_identity,
+        TpmAttestationIdentity, TpmAttestationResponse, TpmEvidence,
+        attestation_challenge_solution, attestation_identity,
     },
     proxy::{CoreRequest, CoreResponse, core_request, core_response},
 };
@@ -60,7 +60,7 @@ fn attestation_requests(token: &str, device_id: Id) -> [core_request::Payload; 2
                 result: Some(attestation_challenge_solution::Result::Tpm(
                     TpmAttestationResponse {
                         activation_secret: vec![1; 32],
-                        evidence: Some(Default::default()),
+                        evidence: Some(TpmEvidence::default()),
                     },
                 )),
             }),
