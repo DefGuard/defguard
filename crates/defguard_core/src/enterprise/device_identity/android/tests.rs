@@ -92,3 +92,29 @@ fn test_uses_the_key_from_the_attestation_nearest_the_root() {
         ))
     ));
 }
+
+#[test]
+fn test_requires_a_locked_bootloader_and_verified_boot() {
+    use super::{
+        test_support::{
+            description_with_boot, evidence_with_description, root_of_trust, roots_pem,
+        },
+        verify_attestation,
+    };
+
+    let data = b"issued Android challenge";
+    for boot in [
+        vec![],
+        root_of_trust(0, 0),    // Unlocked even though the state claims Verified.
+        root_of_trust(0xff, 1), // SelfSigned.
+        root_of_trust(0xff, 2), // Unverified.
+        root_of_trust(0xff, 3), // Failed.
+        root_of_trust(0xff, 4), // Unknown state.
+    ] {
+        let (chain, _) = evidence_with_description(description_with_boot(data, 1, 1, 0, 2, &boot));
+        assert!(matches!(
+            verify_attestation(data, &chain, roots_pem()),
+            Err(super::AndroidError::InvalidEvidence(_))
+        ));
+    }
+}

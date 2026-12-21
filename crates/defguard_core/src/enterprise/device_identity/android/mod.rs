@@ -142,12 +142,10 @@ fn verify_key_description(chain: &StackRef<X509>, data: &[u8]) -> Result<Vec<u8>
                     "Android attestation challenge mismatch",
                 ));
             }
-            description.verify_hardware_key()?;
+            description.verify_hardware_key_and_boot()?;
             // The extension describes the key in this certificate, which can
             // differ from the leaf that OpenSSL used to start the path.
-            let public_key_der = signing_key_der(cert)?;
-            verify_app_and_device_policy(&description)?;
-            return Ok(public_key_der);
+            return signing_key_der(cert);
         }
         follows_provisioning = provisioning.is_some();
     }
@@ -167,20 +165,6 @@ fn signing_key_der(cert: &X509Ref) -> Result<Vec<u8>> {
     }
     ec.check_key().map_err(invalid_key)?;
     Ok(key.public_key_to_der()?)
-}
-
-/// Applies application and boot policy after the hardware key evidence is verified.
-/// Currently accepts any application identity and boot state.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "Policy enforcement will return validation errors"
-)]
-fn verify_app_and_device_policy(description: &KeyDescription<'_>) -> Result<()> {
-    // TODO: Check the package and SHA-256 signing certificate digest in
-    // AttestationApplicationId. Require deviceLocked and the Verified state
-    // in the hardware-enforced RootOfTrust.
-    let _ = (description.software_enforced, description.hardware_enforced);
-    Ok(())
 }
 
 #[cfg(test)]

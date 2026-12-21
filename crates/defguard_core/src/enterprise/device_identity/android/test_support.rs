@@ -28,6 +28,33 @@ pub(super) fn key_description(
     origin: u8,
     purpose: u8,
 ) -> Vec<u8> {
+    description_with_boot(
+        data,
+        attestation_level,
+        key_level,
+        origin,
+        purpose,
+        &root_of_trust(0xff, 0),
+    )
+}
+
+pub(super) fn root_of_trust(locked: u8, state: u8) -> Vec<u8> {
+    // [704] EXPLICIT RootOfTrust with a 32-byte boot key digest and boot hash.
+    let mut root = vec![0xbf, 0x85, 0x40, 76, 0x30, 74, 0x04, 32];
+    root.extend([1; 32]);
+    root.extend([0x01, 1, locked, 0x0a, 1, state, 0x04, 32]);
+    root.extend([2; 32]);
+    root
+}
+
+pub(super) fn description_with_boot(
+    data: &[u8],
+    attestation_level: u8,
+    key_level: u8,
+    origin: u8,
+    purpose: u8,
+    boot: &[u8],
+) -> Vec<u8> {
     let mut fields = vec![
         0x02,
         1,
@@ -46,13 +73,33 @@ pub(super) fn key_description(
     ];
     fields.extend_from_slice(&Sha256::digest(data));
     fields.extend_from_slice(&[
-        0x04, 0, // Unique ID.
-        0x30, 0, // Software-enforced list.
-        0x30, 14, // Hardware-enforced list.
-        0xa1, 5, 0x31, 3, 0x02, 1, purpose, // [1] EXPLICIT SET OF INTEGER.
-        0xbf, 0x85, 0x3e, 3, 0x02, 1, origin, // [702] EXPLICIT INTEGER.
+        0x04,
+        0, // Unique ID.
+        0x30,
+        0, // Software-enforced list.
+        0x30,
+        u8::try_from(14 + boot.len()).unwrap(), // Hardware-enforced list.
+        0xa1,
+        5,
+        0x31,
+        3,
+        0x02,
+        1,
+        purpose, // [1] EXPLICIT SET OF INTEGER.
+        0xbf,
+        0x85,
+        0x3e,
+        3,
+        0x02,
+        1,
+        origin, // [702] EXPLICIT INTEGER.
     ]);
-    let mut sequence = vec![0x30, u8::try_from(fields.len()).unwrap()];
+    fields.extend_from_slice(boot);
+    let mut sequence = vec![0x30];
+    if fields.len() >= 128 {
+        sequence.push(0x81);
+    }
+    sequence.push(u8::try_from(fields.len()).unwrap());
     sequence.extend(fields);
     sequence
 }
