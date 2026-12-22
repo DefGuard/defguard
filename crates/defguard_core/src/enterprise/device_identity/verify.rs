@@ -88,6 +88,7 @@ pub(super) fn verify(
                     apple_sign_count: None,
                     tpm_ek_public: Some(verified.ek_public),
                     tpm_ek_certificate_chain_der: Some(verified.ek_certificate_chain_der),
+                    android_attestation: None,
                     apple_key_id: None,
                 },
                 trust,
@@ -112,6 +113,7 @@ pub(super) fn verify(
                     apple_sign_count: Some(0),
                     tpm_ek_public: None,
                     tpm_ek_certificate_chain_der: None,
+                    android_attestation: None,
                     apple_key_id: Some(key_id.clone()),
                 },
                 trust: EkTrust::Trusted,
@@ -121,7 +123,7 @@ pub(super) fn verify(
             DeviceAttestationChallenge::AndroidKeystore,
             attestation_challenge_solution::Result::AndroidKeystore(evidence),
         ) => {
-            let public_key_der = android::verify_attestation(
+            let verified = android::verify_attestation(
                 &payload.data,
                 &evidence.certificate_chain_der,
                 android_roots_pem,
@@ -141,10 +143,11 @@ pub(super) fn verify(
                 identity: DeviceIdentity {
                     device_id,
                     backend: DeviceIdentityBackend::AndroidKeystore,
-                    public_key_der,
+                    public_key_der: verified.public_key_der,
                     apple_sign_count: None,
                     tpm_ek_public: None,
                     tpm_ek_certificate_chain_der: None,
+                    android_attestation: Some(sqlx::types::Json(verified.attestation)),
                     apple_key_id: None,
                 },
                 trust: EkTrust::Trusted,

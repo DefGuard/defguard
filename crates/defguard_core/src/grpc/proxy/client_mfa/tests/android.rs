@@ -43,6 +43,7 @@ async fn register_android_identity(pool: &PgPool, device_id: Id) -> PKey<Private
         apple_sign_count: None,
         tpm_ek_public: None,
         tpm_ek_certificate_chain_der: None,
+        android_attestation: None,
         apple_key_id: None,
     }
     .save_verified(

@@ -125,6 +125,22 @@ async fn test_android_finish_registers_only_the_key_for_the_pending_challenge(
             let identity = identity.unwrap();
             assert_eq!(identity.backend, DeviceIdentityBackend::AndroidKeystore);
             assert_eq!(identity.public_key_der, expected_key);
+            // Read back through SQLx so both the versioned JSONB and the key must survive Finish.
+            assert_eq!(
+                serde_json::to_value(identity.android_attestation.unwrap().0).unwrap(),
+                serde_json::json!({
+                    "version": "v1",
+                    "root_of_trust": {
+                        "device_locked": true,
+                        "verified_boot_state": "verified",
+                        "verified_boot_key": "01".repeat(32),
+                    },
+                    "application_id": {
+                        "packages": [{"package_name": "net.defguard.mobile", "version": 128}],
+                        "signing_certificate_digests": ["ab".repeat(32)],
+                    },
+                })
+            );
             let saved = Device::find_by_id(&pool, device.id).await.unwrap().unwrap();
             assert_eq!(saved.attestation_status, DeviceAttestationStatus::Attested);
         } else {

@@ -10,8 +10,12 @@ use defguard_common::{
 };
 use model_derive::Model;
 use serde::{Deserialize, Serialize};
-use sqlx::{Connection, FromRow, PgConnection, PgExecutor, PgPool, Type};
+use sqlx::{Connection, FromRow, PgConnection, PgExecutor, PgPool, Type, types::Json};
 use time::PrimitiveDateTime;
+
+use self::android::AndroidAttestation;
+
+pub mod android;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Type)]
 #[sqlx(type_name = "device_identity_backend", rename_all = "snake_case")]
@@ -38,6 +42,8 @@ pub struct DeviceIdentity {
     pub tpm_ek_certificate_chain_der: Option<Vec<Vec<u8>>>,
     /// The Base64 key identifier returned by App Attest. Manual approval may omit it.
     pub apple_key_id: Option<String>,
+    /// Absent for other backends and Android identities enrolled before metadata collection.
+    pub android_attestation: Option<Json<AndroidAttestation>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -58,7 +64,8 @@ impl DeviceIdentity {
         sqlx::query_as!(
             Self,
             "SELECT device_id, backend \"backend: DeviceIdentityBackend\", public_key_der, \
-             apple_sign_count, tpm_ek_public, tpm_ek_certificate_chain_der, apple_key_id \
+             apple_sign_count, tpm_ek_public, tpm_ek_certificate_chain_der, apple_key_id, \
+             android_attestation AS \"android_attestation: Json<AndroidAttestation>\" \
              FROM device_identity WHERE device_id = $1",
             device_id,
         )
@@ -89,13 +96,13 @@ impl DeviceIdentity {
         }
         sqlx::query!(
             "INSERT INTO device_identity \
-             (device_id, backend, public_key_der, apple_sign_count, tpm_ek_public, tpm_ek_certificate_chain_der, apple_key_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7) \
+             (device_id, backend, public_key_der, apple_sign_count, tpm_ek_public, tpm_ek_certificate_chain_der, apple_key_id, android_attestation) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
              ON CONFLICT (device_id) DO UPDATE SET backend = EXCLUDED.backend, \
              public_key_der = EXCLUDED.public_key_der, apple_sign_count = EXCLUDED.apple_sign_count, \
              tpm_ek_public = EXCLUDED.tpm_ek_public, \
              tpm_ek_certificate_chain_der = EXCLUDED.tpm_ek_certificate_chain_der, \
-             apple_key_id = EXCLUDED.apple_key_id",
+             apple_key_id = EXCLUDED.apple_key_id, android_attestation = EXCLUDED.android_attestation",
             self.device_id,
             self.backend as DeviceIdentityBackend,
             &self.public_key_der,
@@ -103,6 +110,7 @@ impl DeviceIdentity {
             self.tpm_ek_public.as_deref(),
             self.tpm_ek_certificate_chain_der.as_deref(),
             self.apple_key_id.as_deref(),
+            self.android_attestation.as_ref() as _,
         )
         .execute(&mut *transaction)
         .await?;
@@ -135,6 +143,13 @@ impl DeviceIdentity {
         if self.public_key_der.is_empty() {
             return Err(DeviceIdentityError::InvalidState(
                 "identity public key is empty",
+            ));
+        }
+        if self.backend != DeviceIdentityBackend::AndroidKeystore
+            && self.android_attestation.is_some()
+        {
+            return Err(DeviceIdentityError::InvalidState(
+                "Only Android identities can contain Android attestation metadata",
             ));
         }
         match self.backend {

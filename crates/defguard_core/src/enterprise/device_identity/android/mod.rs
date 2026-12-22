@@ -12,6 +12,9 @@ use sha2::{Digest, Sha256};
 use x509_parser::{asn1_rs::oid, parse_x509_certificate};
 
 use self::description::KeyDescription;
+use crate::enterprise::db::models::device_identity::android::{
+    AndroidAttestation, AndroidAttestationV1,
+};
 
 /// The RSA and ECDSA roots published at https://android.googleapis.com/attestation/root,
 /// retrieved on 2026-12-18. The PQC root is omitted because it attests PQC keys and
@@ -34,11 +37,16 @@ pub(super) enum AndroidError {
 
 type Result<T> = std::result::Result<T, AndroidError>;
 
+pub(super) struct VerifiedAndroidIdentity {
+    pub public_key_der: Vec<u8>,
+    pub attestation: AndroidAttestation,
+}
+
 pub(super) fn verify_attestation(
     data: &[u8],
     chain_der: &[Vec<u8>],
     roots_pem: &[u8],
-) -> Result<Vec<u8>> {
+) -> Result<VerifiedAndroidIdentity> {
     // Bound the client-controlled input before parsing or building the chain.
     let Some((leaf, intermediates)) = chain_der.split_first() else {
         return Err(AndroidError::InvalidEvidence(
@@ -100,7 +108,7 @@ fn parse_certificate(der: &[u8]) -> Result<X509> {
     X509::from_der(der).map_err(|_| AndroidError::InvalidEvidence("malformed Android certificate"))
 }
 
-fn verify_key_description(chain: &StackRef<X509>, data: &[u8]) -> Result<Vec<u8>> {
+fn verify_key_description(chain: &StackRef<X509>, data: &[u8]) -> Result<VerifiedAndroidIdentity> {
     // These are the key attestation and provisioning information extensions
     // defined by the Android Key Attestation certificate schema.
     let attestation_oid = oid!(1.3.6.1.4.1.11129.2.1.17);
@@ -142,10 +150,19 @@ fn verify_key_description(chain: &StackRef<X509>, data: &[u8]) -> Result<Vec<u8>
                     "Android attestation challenge mismatch",
                 ));
             }
-            description.verify_hardware_key_and_boot()?;
+            // Enrollment establishes hardware key provenance. Store the OS and app
+            // claims from the same certificate without treating them as policy decisions.
+            let root_of_trust = description.verify_hardware_key()?;
+            let application_id = description.application_id()?;
             // The extension describes the key in this certificate, which can
             // differ from the leaf that OpenSSL used to start the path.
-            return signing_key_der(cert);
+            return Ok(VerifiedAndroidIdentity {
+                public_key_der: signing_key_der(cert)?,
+                attestation: AndroidAttestation::V1(AndroidAttestationV1 {
+                    root_of_trust,
+                    application_id,
+                }),
+            });
         }
         follows_provisioning = provisioning.is_some();
     }

@@ -23,6 +23,7 @@ use super::{
     DeviceAttestationChallenge, DeviceAttestationPayload, DeviceAttestationState, DeviceIdentity,
     DeviceIdentityBackend, DeviceIdentityChallenge, DeviceIdentityChallengePurpose,
     DeviceIdentityError,
+    android::{AndroidAttestation, AndroidAttestationV1},
 };
 use crate::db::models::enrollment::{ENROLLMENT_TOKEN_TYPE, Token};
 
@@ -970,6 +971,7 @@ fn identity_for_device(device_id: Id, backend: DeviceIdentityBackend) -> DeviceI
         tpm_ek_public: (backend == DeviceIdentityBackend::Tpm).then_some(vec![1, 2, 3]),
         tpm_ek_certificate_chain_der: (backend == DeviceIdentityBackend::Tpm)
             .then_some(vec![vec![4, 5, 6]]),
+        android_attestation: None,
         apple_key_id: (backend == DeviceIdentityBackend::AppleAppAttest)
             .then_some("apple-key-id".into()),
     }
@@ -1088,6 +1090,19 @@ async fn test_device_identity_validation_preserves_device_status(
     let mut mixed = identity_for_device(row.id, DeviceIdentityBackend::Tpm);
     mixed.apple_key_id = Some("apple-key".into());
     invalid.push(("TPM with Apple provenance", mixed));
+    for backend in [
+        DeviceIdentityBackend::Tpm,
+        DeviceIdentityBackend::AppleAppAttest,
+    ] {
+        let mut mixed = identity_for_device(row.id, backend);
+        mixed.android_attestation = Some(sqlx::types::Json(AndroidAttestation::V1(
+            AndroidAttestationV1 {
+                root_of_trust: None,
+                application_id: None,
+            },
+        )));
+        invalid.push(("non-Android identity with Android metadata", mixed));
+    }
     let mut missing_apple_key = identity_for_device(row.id, DeviceIdentityBackend::AppleAppAttest);
     missing_apple_key.apple_key_id = None;
     invalid.push(("missing Apple key ID", missing_apple_key));

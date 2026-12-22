@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT device_id, backend \"backend: DeviceIdentityBackend\", public_key_der, apple_sign_count, tpm_ek_public, tpm_ek_certificate_chain_der, apple_key_id FROM device_identity WHERE device_id = $1",
+  "query": "SELECT device_id, backend \"backend: DeviceIdentityBackend\", public_key_der, apple_sign_count, tpm_ek_public, tpm_ek_certificate_chain_der, apple_key_id, android_attestation AS \"android_attestation: Json<AndroidAttestation>\" FROM device_identity WHERE device_id = $1",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,17 @@
             "name": "apple_key_id"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "android_attestation: Json<AndroidAttestation>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "device_identity",
+            "name": "android_attestation"
+          }
+        }
       }
     ],
     "parameters": {
@@ -104,8 +115,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "6ef64080862f8a4695a41d5301d6be9c5f80fbc7e6b5f3e37428e08970c0815e"
+  "hash": "3f913c458684be4ff99ab594d0a7f4267d7185a5300aa2a62802554914ed4044"
 }
