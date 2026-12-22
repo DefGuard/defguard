@@ -62,7 +62,16 @@ async fn finish(
             AppleEvidence { attestation_object },
         )),
     };
-    finish_attestation(pool, token, device, &solution, ek_trust::verify, trust()).await
+    finish_attestation(
+        pool,
+        token,
+        device,
+        &solution,
+        ek_trust::verify,
+        trust(),
+        super::android::ATTESTATION_ROOTS_PEM,
+    )
+    .await
 }
 
 #[sqlx::test]
