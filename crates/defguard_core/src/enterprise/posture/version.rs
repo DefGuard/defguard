@@ -3,7 +3,7 @@ use semver::Version;
 /// Parses a version string leniently, accepting `MAJOR`, `MAJOR.MINOR`, or full
 /// semver by zero-padding missing components. Strips a leading `v` prefix.
 pub(super) fn parse_version_lenient(version_string: &str) -> Option<Version> {
-    let s = version_string.trim_prefix('v');
+    let s = version_string.strip_prefix('v').unwrap_or(version_string);
     if let Ok(v) = Version::parse(s) {
         return Some(v);
     }
