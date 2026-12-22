@@ -23,6 +23,7 @@ humantime.workspace = true
 ipnetwork.workspace = true
 jsonwebtoken.workspace = true
 openidconnect.workspace = true
+getrandom.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 rsa.workspace = true
