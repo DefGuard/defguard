@@ -8,7 +8,7 @@ use defguard_common::db::models::{
     settings::{OpenIdUsernameHandling, update_current_settings},
     wireguard::LocationMfaMode,
 };
-use rsa::{RsaPrivateKey, pkcs8::DecodePrivateKey};
+use rsa::{PrivateKey, pkcs8::DecodePrivateKey};
 use serde_json::json;
 use utoipa::ToSchema;
 
@@ -89,7 +89,7 @@ pub(crate) async fn add_openid_provider(
     // user intent to change key) or is it just some empty string or other junk.
     let private_key = match &provider_data.google_service_account_key {
         Some(key) => {
-            if RsaPrivateKey::from_pkcs8_pem(key).is_ok() {
+            if PrivateKey::from_pkcs8_pem(key).is_ok() {
                 debug!(
                     "User {} provided a valid RSA private key for provider's directory sync. Using \
                     it.",
@@ -369,7 +369,7 @@ pub(crate) async fn modify_openid_provider(
     if let Some(mut provider) = provider {
         let private_key = match &provider_data.google_service_account_key {
             Some(key) => {
-                if RsaPrivateKey::from_pkcs8_pem(key).is_ok() {
+                if PrivateKey::from_pkcs8_pem(key).is_ok() {
                     debug!(
                         "User {} provided a valid RSA private key for provider's directory sync. Using it.",
                         session.user.username

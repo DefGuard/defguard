@@ -96,6 +96,7 @@ uaparser = "0.6"
 async-stream = "0.3"
 
 [dev-dependencies]
+getrandom.workspace = true
 # Enable the shared test-only helpers (mock SMTP server) for the test build.
 defguard_common = { workspace = true, features = ["test-support"] }
 claims.workspace = true

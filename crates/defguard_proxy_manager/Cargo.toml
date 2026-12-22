@@ -31,6 +31,7 @@ tonic.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+getrandom.workspace = true
 # Enable the shared test-only helpers (mock SMTP server) for the test build.
 defguard_common = { workspace = true, features = ["test-support"] }
 base32.workspace = true
