@@ -99,6 +99,7 @@ async fn verify_attestation(
         solution,
         |_| Ok(EkTrust::Trusted),
         apple::Trust::PRODUCTION,
+        super::android::ATTESTATION_ROOTS_PEM,
     )
     .await
 }
@@ -120,6 +121,7 @@ async fn test_unrecognized_ek_does_not_register_identity(
         &solution,
         |_| Ok(EkTrust::Unrecognized),
         apple::Trust::PRODUCTION,
+        super::android::ATTESTATION_ROOTS_PEM,
     )
     .await
     .unwrap();
