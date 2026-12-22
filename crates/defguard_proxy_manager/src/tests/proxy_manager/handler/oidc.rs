@@ -31,7 +31,7 @@ use defguard_proto::{
 };
 use reqwest::Url;
 use rsa::{
-    RsaPrivateKey,
+    PrivateKey,
     pkcs8::{EncodePrivateKey, LineEnding},
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -144,7 +144,7 @@ async fn test_auth_callback_sends_client_assertion_when_provider_has_private_key
             .unwrap(),
     );
     provider.client_private_key = Some(
-        RsaPrivateKey::new(&mut rand::thread_rng(), 2048)
+        PrivateKey::new(&mut getrandom::SysRng, 2048)
             .unwrap()
             .to_pkcs8_pem(LineEnding::LF)
             .unwrap()

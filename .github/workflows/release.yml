@@ -186,6 +186,7 @@ jobs:
           TRIVY_SHOW_SUPPRESSED: 1
           TRIVY_IGNOREFILE: "./.trivyignore.yaml"
         with:
+          version: "v0.77.0"
           scan-type: "fs"
           scan-ref: "."
           exit-code: "1"

@@ -3,5 +3,5 @@ ignorePaths:
 
 vulnerabilities:
   - id: CVE-2023-49092
-    expired_at: 2026-12-31
-    statement: "Non-constant-time implementation in rsa crate."
+    expired_at: 2027-03-07
+    statement: "rsa 0.10 blocked by jsonwebtoken, openidconnect and pgp still requiring rsa 0.9"
