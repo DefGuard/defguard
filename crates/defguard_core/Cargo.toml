@@ -66,6 +66,7 @@ serde-saphyr.workspace = true
 serde_cbor.workspace = true
 serde_json.workspace = true
 serde_urlencoded.workspace = true
+serde_with = { version = "3", features = ["hex"] }
 sha-1.workspace = true
 sha2.workspace = true
 sha256.workspace = true

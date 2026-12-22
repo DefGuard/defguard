@@ -415,6 +415,7 @@ async fn test_attestation_cannot_replace_an_existing_identity(
         apple_sign_count: None,
         tpm_ek_public: None,
         tpm_ek_certificate_chain_der: None,
+        android_attestation: None,
         apple_key_id: None,
     };
     let mut connection = context.pool.acquire().await.unwrap();

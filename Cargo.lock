@@ -1719,6 +1719,7 @@ dependencies = [
  "serde_json",
  "serde_qs",
  "serde_urlencoded",
+ "serde_with",
  "sha-1",
  "sha2 0.11.3",
  "sha256",

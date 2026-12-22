@@ -42,6 +42,7 @@ async fn setup(options: PgConnectOptions) -> Setup {
         apple_sign_count: Some(0),
         tpm_ek_public: None,
         tpm_ek_certificate_chain_der: None,
+        android_attestation: None,
         apple_key_id: Some(evidence.key_id.clone()),
     }
     .save_verified(
