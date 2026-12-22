@@ -1,5 +1,7 @@
 //! Enrollment registers a device identity after Core verifies its attestation evidence.
 
+#[cfg(test)]
+mod android;
 mod apple;
 mod challenge_data;
 mod finish;
