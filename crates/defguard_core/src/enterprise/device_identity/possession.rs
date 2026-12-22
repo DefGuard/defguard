@@ -206,8 +206,12 @@ pub(crate) async fn verify_and_consume(
         return Err(invalid());
     }
     // Match on the stored backend so the client cannot pick the kind of proof.
+    // TPM and Android Keystore both sign the issued bytes using the registered P-256 key.
     let verified = match (identity.backend, &solution.result) {
-        (DeviceIdentityBackend::Tpm, Some(Proof::Signature(signature))) => {
+        (
+            DeviceIdentityBackend::Tpm | DeviceIdentityBackend::AndroidKeystore,
+            Some(Proof::Signature(signature)),
+        ) => {
             signature.algorithm == SignatureAlgorithm::EcdsaSha256 as i32
                 && verify_signature(
                     &identity.public_key_der,
