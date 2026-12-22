@@ -3143,6 +3143,7 @@ async fn enroll_posture_identity(pool: &PgPool, device_id: Id) -> PKey<Private> 
         apple_sign_count: None,
         tpm_ek_public: Some(vec![1]),
         tpm_ek_certificate_chain_der: Some(vec![vec![1]]),
+        android_attestation: None,
         apple_key_id: None,
     }
     .save_verified(

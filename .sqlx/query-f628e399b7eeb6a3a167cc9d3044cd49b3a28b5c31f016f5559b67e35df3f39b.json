@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO device_identity (device_id, backend, public_key_der, apple_sign_count, tpm_ek_public, tpm_ek_certificate_chain_der, apple_key_id, android_attestation) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (device_id) DO UPDATE SET backend = EXCLUDED.backend, public_key_der = EXCLUDED.public_key_der, apple_sign_count = EXCLUDED.apple_sign_count, tpm_ek_public = EXCLUDED.tpm_ek_public, tpm_ek_certificate_chain_der = EXCLUDED.tpm_ek_certificate_chain_der, apple_key_id = EXCLUDED.apple_key_id, android_attestation = EXCLUDED.android_attestation",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        {
+          "Custom": {
+            "name": "device_identity_backend",
+            "kind": {
+              "Enum": [
+                "tpm",
+                "apple_app_attest",
+                "android_keystore"
+              ]
+            }
+          }
+        },
+        "Bytea",
+        "Int4",
+        "Bytea",
+        "ByteaArray",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f628e399b7eeb6a3a167cc9d3044cd49b3a28b5c31f016f5559b67e35df3f39b"
+}
