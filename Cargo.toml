@@ -3,7 +3,7 @@ edition = "2024"
 license-file = "LICENSE.md"
 homepage = "https://defguard.net/"
 repository = "https://github.com/DefGuard/defguard"
-rust-version = "1.100"
+rust-version = "1.96"
 
 [workspace]
 members = ["crates/*", "tools/*"]
