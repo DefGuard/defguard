@@ -1,6 +1,6 @@
 use humantime::Duration;
 use reqwest::Url;
-use rsa::{RsaPrivateKey, pkcs8::EncodePrivateKey};
+use rsa::{PrivateKey, pkcs8::EncodePrivateKey};
 use secrecy::SecretString;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
@@ -534,7 +534,7 @@ fn test_apply_from_config_valid_openid_signing_key_overwrites_existing_value() {
         ..Default::default()
     };
     let mut config = DefGuardConfig::new_test_config();
-    let configured_key = RsaPrivateKey::new(&mut OsRng, OPENID_KEY_SIZE).unwrap();
+    let configured_key = PrivateKey::new(&mut SysRng, OPENID_KEY_SIZE).unwrap();
     let expected_der = configured_key.to_pkcs8_der().unwrap().as_bytes().to_vec();
     config.openid_signing_key = Some(configured_key);
 
@@ -722,8 +722,8 @@ async fn test_initialize_runtime_defaults_generates_openid_signing_key(
         .as_deref()
         .expect("database settings should contain OpenID signing key");
 
-    assert!(RsaPrivateKey::from_pkcs8_der(current_key).is_ok());
-    assert!(RsaPrivateKey::from_pkcs8_der(db_key).is_ok());
+    assert!(PrivateKey::from_pkcs8_der(current_key).is_ok());
+    assert!(PrivateKey::from_pkcs8_der(db_key).is_ok());
 }
 
 #[test]
