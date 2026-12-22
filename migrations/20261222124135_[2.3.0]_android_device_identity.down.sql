@@ -1,4 +1,6 @@
-ALTER TABLE device_identity DROP CONSTRAINT device_identity_backend_fields;
+ALTER TABLE device_identity
+    DROP CONSTRAINT device_identity_backend_fields,
+    DROP COLUMN android_attestation;
 
 -- PostgreSQL cannot remove an enum label in place. The cast rejects rollback if
 -- Android identities still exist rather than silently deleting or relabeling them.
