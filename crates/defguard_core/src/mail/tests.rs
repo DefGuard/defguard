@@ -210,6 +210,28 @@ fn send_mfa_code(_: PgPoolOptions, options: PgConnectOptions) {
 
 #[ignore = "requires SMTP server"]
 #[sqlx::test]
+fn send_vpn_mfa_code(_: PgPoolOptions, options: PgConnectOptions) {
+    let pool = setup_pool(options).await;
+    set_smtp_settings(&pool).await;
+
+    let mut conn = pool.begin().await.unwrap();
+    let first_name = "Nebuchadnezzar";
+    let code = "123456";
+    templates::vpn_mfa_code_mail(
+        &env::var("SMTP_TO").unwrap(),
+        &mut conn,
+        first_name,
+        code,
+        "Somewhere",
+    )
+    .await
+    .unwrap();
+
+    delay().await;
+}
+
+#[ignore = "requires SMTP server"]
+#[sqlx::test]
 fn send_new_account(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
     set_smtp_settings(&pool).await;

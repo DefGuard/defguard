@@ -2169,6 +2169,48 @@ async fn test_step_start_recall_mints_fresh_id_and_resends(
     );
 }
 
+/// Regression test for https://github.com/DefGuard/defguard/issues/4104
+#[sqlx::test]
+async fn test_email_step_mail_is_about_vpn_connection(_: PgPoolOptions, options: PgConnectOptions) {
+    let pool = setup_pool(options).await;
+    initialize_current_settings(&pool)
+        .await
+        .expect("failed to init settings");
+    let smtp = configure_working_smtp(&pool).await;
+
+    let mut user = create_user(&pool).await;
+    user.new_email_secret(&pool)
+        .await
+        .expect("failed to generate email secret");
+    user.enable_email_mfa(&pool)
+        .await
+        .expect("failed to enable email MFA");
+    let (session, token) = start_two_step_session(&pool, user.id).await;
+    advance_session(&pool, &session).await;
+    let mut location = WireguardNetwork::find_by_id(&pool, session.location_id)
+        .await
+        .unwrap()
+        .expect("location should exist");
+    location.name = "R&D <lab>".to_owned();
+    location.save(&pool).await.unwrap();
+
+    let (engine, _event_rx, _gateway_rx) = make_engine(pool.clone());
+    engine
+        .step_start(token, VpnClientMfaMethod::Email)
+        .await
+        .expect("step start should succeed");
+
+    let mails = smtp.wait_for_count(1).await;
+    // Undo quoted-printable soft line breaks.
+    let body = mails[0].body.replace("=\r\n", "");
+    assert!(!body.contains("trying to login"));
+    assert!(!body.contains("code for login"));
+    assert!(body.contains("You are authorizing a VPN connection."));
+    // The name is verbatim in the plain text part and escaped in the HTML part.
+    assert!(body.contains("VPN location: R&D <lab>"));
+    assert!(body.contains("R&amp;D &lt;lab&gt;"));
+}
+
 #[sqlx::test]
 async fn test_mfa_actions_reject_missing_session(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
