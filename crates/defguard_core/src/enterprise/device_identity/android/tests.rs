@@ -1,43 +1,114 @@
-use sha2::{Digest, Sha256};
+use openssl::x509::X509;
 
-use super::description::KeyDescription;
-use crate::enterprise::db::models::device_identity::android::{
-    AndroidAttestation, AndroidAttestationV1,
-};
+use super::ATTESTATION_ROOTS_PEM;
+
+#[test]
+fn test_embedded_android_roots() {
+    let roots = X509::stack_from_pem(ATTESTATION_ROOTS_PEM).unwrap();
+    let mut fingerprints = roots
+        .iter()
+        .map(|root| sha256::digest(root.to_der().unwrap()))
+        .collect::<Vec<_>>();
+    fingerprints.sort_unstable();
+    assert_eq!(
+        fingerprints,
+        [
+            "6d9db4ce6c5c0b293166d08986e05774a8776ceb525d9e4329520de12ba4bcc0",
+            "cedb1cb6dc896ae5ec797348bce9286753c2b38ee71ce0fbe34a9a1248800dfc",
+        ]
+    );
+}
+
+#[test]
+fn test_accepts_only_an_android_key_attested_for_the_issued_challenge() {
+    use super::{
+        test_support::{evidence, roots_pem},
+        verify_attestation,
+    };
+
+    let data = b"issued Android challenge";
+    let (chain, public_key_der) = evidence(data);
+    assert_eq!(
+        verify_attestation(data, &chain, roots_pem())
+            .unwrap()
+            .public_key_der,
+        public_key_der
+    );
+    assert!(matches!(
+        verify_attestation(b"different challenge", &chain, roots_pem()),
+        Err(super::AndroidError::InvalidEvidence(
+            "Android attestation challenge mismatch"
+        ))
+    ));
+    // The test root is in the request, but Core must not treat it as trusted.
+    assert!(matches!(
+        verify_attestation(data, &chain, ATTESTATION_ROOTS_PEM),
+        Err(super::AndroidError::InvalidEvidence(
+            "untrusted or invalid Android certificate chain"
+        ))
+    ));
+}
 
 #[test]
 fn test_rejects_software_or_imported_android_keys_and_keys_without_sign_purpose() {
-    use super::test_support::key_description;
+    use super::{
+        test_support::{evidence_with_description, key_description, roots_pem},
+        verify_attestation,
+    };
 
     let data = b"issued Android challenge";
     for (attestation_level, key_level, origin, purpose) in
         [(0, 1, 0, 2), (1, 0, 0, 2), (1, 1, 2, 2), (1, 1, 0, 3)]
     {
-        let encoded = key_description(data, attestation_level, key_level, origin, purpose);
-        let description = KeyDescription::parse(&encoded).unwrap();
+        let (chain, _) = evidence_with_description(key_description(
+            data,
+            attestation_level,
+            key_level,
+            origin,
+            purpose,
+        ));
         assert!(matches!(
-            description.verify_hardware_key(),
+            verify_attestation(data, &chain, roots_pem()),
             Err(super::AndroidError::InvalidEvidence(_))
         ));
     }
 }
 
-fn verify_claims(boot: &[u8], software: &[u8]) -> super::Result<AndroidAttestation> {
-    use super::test_support::description_with_claims;
+#[test]
+fn test_uses_the_key_from_the_attestation_nearest_the_root() {
+    use super::{
+        test_support::{evidence_with_two_attestations, roots_pem},
+        verify_attestation,
+    };
 
     let data = b"issued Android challenge";
-    let encoded = description_with_claims(data, 1, 1, 0, 2, boot, software);
-    let description = KeyDescription::parse(&encoded)?;
-    assert_eq!(description.challenge, &Sha256::digest(data)[..]);
-    Ok(AndroidAttestation::V1(AndroidAttestationV1 {
-        root_of_trust: description.verify_hardware_key()?,
-        application_id: description.application_id()?,
-    }))
+    let (chain, attested_public_key) = evidence_with_two_attestations(data);
+    assert_eq!(
+        verify_attestation(data, &chain, roots_pem())
+            .unwrap()
+            .public_key_der,
+        attested_public_key
+    );
+    assert!(matches!(
+        verify_attestation(b"different challenge", &chain, roots_pem()),
+        Err(super::AndroidError::InvalidEvidence(
+            "Android attestation challenge mismatch"
+        ))
+    ));
+}
+
+fn verify_claims(boot: &[u8], software: &[u8]) -> super::Result<super::VerifiedAndroidIdentity> {
+    use super::test_support::{description_with_claims, evidence_with_description, roots_pem};
+
+    let data = b"issued Android challenge";
+    let (chain, _) =
+        evidence_with_description(description_with_claims(data, 1, 1, 0, 2, boot, software));
+    super::verify_attestation(data, &chain, roots_pem())
 }
 
 #[test]
 fn test_records_boot_state_without_enforcing_device_policy() {
-    use super::test_support::root_of_trust;
+    use super::{AndroidAttestation, test_support::root_of_trust};
     use crate::enterprise::db::models::device_identity::android::VerifiedBootState;
 
     for (locked, state, expected) in [
@@ -47,7 +118,7 @@ fn test_records_boot_state_without_enforcing_device_policy() {
         (0, 3, VerifiedBootState::Failed),
     ] {
         let identity = verify_claims(&root_of_trust(locked, state), &[]).unwrap();
-        let AndroidAttestation::V1(metadata) = identity;
+        let AndroidAttestation::V1(metadata) = identity.attestation;
         let root = metadata.root_of_trust.unwrap();
         assert_eq!(root.device_locked, locked == 0xff);
         assert_eq!(root.verified_boot_state, expected);
@@ -56,7 +127,7 @@ fn test_records_boot_state_without_enforcing_device_policy() {
     }
     let identity = verify_claims(&[], &[]).unwrap();
     assert_eq!(
-        serde_json::to_value(identity).unwrap(),
+        serde_json::to_value(identity.attestation).unwrap(),
         serde_json::json!({
             "version": "v1", "root_of_trust": null, "application_id": null
         })
@@ -65,7 +136,7 @@ fn test_records_boot_state_without_enforcing_device_policy() {
 
 #[test]
 fn test_collects_all_packages_and_signers_for_a_shared_uid() {
-    use super::test_support::application_id_field;
+    use super::{AndroidAttestation, test_support::application_id_field};
     // Two package sequences followed by a separate set of SHA-256 digests.
     let mut fields = vec![
         0x31, 16, 0x30, 6, 4, 1, b'a', 2, 1, 1, 0x30, 6, 4, 1, b'b', 2, 1, 2, 0x31, 68,
@@ -75,7 +146,7 @@ fn test_collects_all_packages_and_signers_for_a_shared_uid() {
         fields.extend([byte; 32]);
     }
     let identity = verify_claims(&[], &application_id_field(&fields)).unwrap();
-    let AndroidAttestation::V1(metadata) = identity;
+    let AndroidAttestation::V1(metadata) = identity.attestation;
     let app = metadata.application_id.unwrap();
     assert!(metadata.root_of_trust.is_none());
     assert_eq!(app.packages.len(), 2);

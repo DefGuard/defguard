@@ -1,4 +1,24 @@
+use std::sync::LazyLock;
+
+use rcgen::{
+    BasicConstraints, CertificateParams, CertifiedIssuer, CustomExtension, DnType, IsCa, KeyPair,
+    PKCS_ECDSA_P256_SHA256, PublicKeyData,
+};
 use sha2::{Digest, Sha256};
+
+static AUTHORITY: LazyLock<CertifiedIssuer<'static, KeyPair>> = LazyLock::new(|| {
+    let mut params = CertificateParams::default();
+    params
+        .distinguished_name
+        .push(DnType::CommonName, "Test Android Root");
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap()
+});
+static ROOT_PEM: LazyLock<String> = LazyLock::new(|| AUTHORITY.pem());
+
+pub(in crate::enterprise::device_identity) fn roots_pem() -> &'static [u8] {
+    ROOT_PEM.as_bytes()
+}
 
 /// Builds a hardware and app claim for the same key and challenge.
 pub(super) fn key_description(
@@ -87,4 +107,54 @@ pub(super) fn description_with_claims(
     hardware.extend_from_slice(boot);
     fields.extend(der(&[0x30], &hardware));
     der(&[0x30], &fields)
+}
+
+fn attested_params(name: &str, description: Vec<u8>) -> CertificateParams {
+    let mut params = CertificateParams::default();
+    params.distinguished_name.push(DnType::CommonName, name);
+    params
+        .custom_extensions
+        .push(CustomExtension::from_oid_content(
+            &[1, 3, 6, 1, 4, 1, 11129, 2, 1, 17],
+            description,
+        ));
+    params
+}
+
+pub(super) fn evidence_with_description(description: Vec<u8>) -> (Vec<Vec<u8>>, Vec<u8>) {
+    let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+    let params = attested_params("Test Android Identity", description);
+    let cert = params.signed_by(&key, &*AUTHORITY).unwrap();
+    (
+        vec![cert.der().to_vec(), AUTHORITY.der().to_vec()],
+        key.subject_public_key_info(),
+    )
+}
+
+pub(in crate::enterprise::device_identity) fn evidence(data: &[u8]) -> (Vec<Vec<u8>>, Vec<u8>) {
+    evidence_with_description(key_description(data, 1, 1, 0, 2))
+}
+
+/// Supplies a distinct attestation extension lower in the path than the first one.
+pub(super) fn evidence_with_two_attestations(data: &[u8]) -> (Vec<Vec<u8>>, Vec<u8>) {
+    let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+    let attested_public_key = key.subject_public_key_info();
+    let mut params = attested_params(
+        "Test Android Attested Key",
+        key_description(data, 2, 2, 0, 2),
+    );
+    params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    let attested = CertifiedIssuer::signed_by(params, key, &*AUTHORITY).unwrap();
+
+    let leaf_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+    let leaf = attested_params(
+        "Test Android Leaf",
+        key_description(b"different challenge", 2, 2, 0, 2),
+    )
+    .signed_by(&leaf_key, &attested)
+    .unwrap();
+    (
+        vec![leaf.der().to_vec(), attested.der().to_vec()],
+        attested_public_key,
+    )
 }
