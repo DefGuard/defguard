@@ -684,6 +684,32 @@ pub async fn mfa_code_mail(
     Ok(())
 }
 
+/// MFA code for connecting to a VPN location.
+pub async fn vpn_mfa_code_mail(
+    to: &str,
+    conn: &mut PgConnection,
+    first_name: &str,
+    code: &str,
+    location_name: &str,
+) -> Result<(), TemplateError> {
+    let (mut tera, mut context) = get_base_tera_mjml(Context::new(), None, None, None)?;
+    let settings = Settings::get_current_settings();
+    let timeout = humantime::format_duration(Duration::from_secs(
+        settings.mfa_code_timeout_seconds as u64,
+    ));
+    context.insert("code", code);
+    context.insert("timeout", &timeout.to_string());
+    context.insert("username", first_name);
+    context.insert("location_name", location_name);
+    context.insert("datetime", &mail_datetime(now_utc()));
+
+    let message = MailMessage::VpnMFACode;
+    message.fill_context(conn, &mut context).await?;
+    message.mail(&mut tera, &context, to)?.send_and_forget();
+
+    Ok(())
+}
+
 /// Password reset email.
 pub async fn password_reset_mail(
     to: &str,

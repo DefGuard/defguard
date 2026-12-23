@@ -351,6 +351,8 @@ pub enum MailMessage {
     },
     /// MFA code.
     MFACode,
+    /// MFA code for a VPN connection.
+    VpnMFACode,
     PasswordReset,
     PasswordResetDone,
     PasswordResetDisabled,
@@ -389,6 +391,9 @@ impl MailMessage {
                 format!("Multi-Factor Authentication {method} has been activated")
             }
             Self::MFACode => "Defguard: Multi-Factor Authentication code for login".to_owned(),
+            Self::VpnMFACode => {
+                "Defguard: Multi-Factor Authentication code for VPN connection".to_owned()
+            }
             Self::PasswordReset => "Defguard: Password reset".to_owned(),
             Self::PasswordResetDone => "Defguard: Password reset success".to_owned(),
             Self::PasswordResetDisabled => "Defguard: Password reset disabled".to_owned(),
@@ -417,6 +422,7 @@ impl MailMessage {
             Self::MFAActivation => "mfa-activation",
             Self::MFAConfigured { method: _ } => "mfa-configured",
             Self::MFACode => "mfa-code",
+            Self::VpnMFACode => "vpn-mfa-code",
             Self::PasswordReset => "password-reset",
             Self::PasswordResetDone => "password-reset-done",
             Self::PasswordResetDisabled => "password-reset-disabled",
@@ -443,6 +449,7 @@ impl MailMessage {
             Self::MFAActivation => include_str!("templates/mfa-activation.mjml"),
             Self::MFAConfigured { method: _ } => include_str!("templates/mfa-configured.mjml"),
             Self::MFACode => include_str!("templates/mfa-code.mjml"),
+            Self::VpnMFACode => include_str!("templates/vpn-mfa-code.mjml"),
             Self::PasswordReset => include_str!("templates/password-reset.mjml"),
             Self::PasswordResetDone => include_str!("templates/password-reset-done.mjml"),
             Self::PasswordResetDisabled => include_str!("templates/password-reset-disabled.mjml"),
@@ -474,6 +481,7 @@ impl MailMessage {
             Self::MFAActivation => include_str!("templates/mfa-activation.text"),
             Self::MFAConfigured { method: _ } => include_str!("templates/mfa-configured.text"),
             Self::MFACode => include_str!("templates/mfa-code.text"),
+            Self::VpnMFACode => include_str!("templates/vpn-mfa-code.text"),
             Self::PasswordReset => include_str!("templates/password-reset.text"),
             Self::PasswordResetDone => include_str!("templates/password-reset-done.text"),
             Self::PasswordResetDisabled => include_str!("templates/password-reset-disabled.text"),
@@ -541,7 +549,7 @@ impl MailMessage {
                     mail.add_png_image("qr", &qr);
                 }
             }
-            Self::MFACode | Self::MFAActivation => {
+            Self::MFACode | Self::VpnMFACode | Self::MFAActivation => {
                 mail.add_png_image("date", DATE_ICON);
                 mail.add_png_image("otp", OTP_ICON);
             }
