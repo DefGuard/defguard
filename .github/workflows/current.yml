@@ -56,6 +56,43 @@ jobs:
     uses: ./.github/workflows/staging-deployment.yml
     secrets: inherit
 
+  # Tells DefGuard/testing that this run has e2e results: it waits until the run has
+  # finished, then gathers them into every open milestone that reads this branch. Uses the
+  # defguard-testing-dispatch App, which may only start the gathering workflow there.
+  notify-testing:
+    # trigger-e2e finishes when every shard and wizard job has finished
+    needs: trigger-e2e
+    # Also after failed tests (failed results are results); not when the e2e didn't run
+    # (e.g. the image build failed); only for branches whose results are gathered.
+    if: >-
+      always() && needs.trigger-e2e.result != 'skipped' &&
+      (startsWith(github.ref_name, 'release/') || github.ref_name == 'gather-test-results')
+    # GitHub's smallest runner: this job only needs gh, which it has
+    runs-on: ubuntu-slim
+    # The App token does the work; the workflow's own token needs nothing here
+    permissions: {}
+    steps:
+      - name: Create GitHub App token
+        id: token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        with:
+          app-id: ${{ vars.TESTING_AUTOMATION_DISPATCH_APP_ID }}
+          private-key: ${{ secrets.TESTING_AUTOMATION_DISPATCH_APP_PRIVATE_KEY }}
+          owner: DefGuard
+          repositories: testing
+
+      - name: Tell DefGuard/testing that this run has results
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+        # --ref: the testing branch whose version of the workflow runs (main in production).
+        # apply: changes only the milestones testing allows (APPLY_MILESTONES there).
+        run: >-
+          gh workflow run e2e-results.yml -R DefGuard/testing --ref gather-test-results
+          -f repo="$REPO" -f branch="$BRANCH" -f run_id="$RUN_ID" -f apply=true
+
   alert-e2e-failure:
     needs: trigger-e2e
     # TEMPORARY (gather-test-results branch): no failure alert issues from test runs.
