@@ -630,6 +630,20 @@ impl super::LDAPConnection {
                 );
                 match authority {
                     Authority::LDAP => {
+                        if let Some(conflicting_user) =
+                            User::find_by_email(&mut *transaction, &ldap_user.email).await?
+                            && conflicting_user.id != defguard_user.id
+                        {
+                            error!(
+                                "Cannot change email of user {} from {} to {} because that email \
+                                is already used by another Defguard user ({}). Skipping.",
+                                defguard_user.username,
+                                defguard_user.email,
+                                ldap_user.email,
+                                conflicting_user.username
+                            );
+                            continue;
+                        }
                         debug!("Applying LDAP user attributes to Defguard user");
                         let before = defguard_user.clone();
                         update_from_ldap_user(defguard_user, ldap_user, &self.config);
@@ -1208,6 +1222,16 @@ impl super::LDAPConnection {
                     "LDAP user {} does not exist in Defguard yet, adding...",
                     user.username
                 );
+                if let Some(conflicting_user) =
+                    User::find_by_email(&mut *transaction, &user.email).await?
+                {
+                    error!(
+                        "Cannot add LDAP user {} because their email {} is already used by \
+                        another Defguard user ({}). Skipping.",
+                        user.username, user.email, conflicting_user.username
+                    );
+                    continue;
+                }
                 if let Some(limit) = user_limit.filter(|limit| user_count >= *limit) {
                     error!(
                         "Skipping LDAP import of user {} (email: {}) because license user limit \
