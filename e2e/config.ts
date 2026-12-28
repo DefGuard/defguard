@@ -1,5 +1,10 @@
 import { User } from './types';
+import { loadEnv } from './utils/loadEnv';
 import { mergeObjects } from './utils/utils';
+
+// The Playwright configs import this module before they call loadEnv, and the
+// values below are read once at import time.
+loadEnv();
 
 type TestsConfig = {
   BASE_URL: string;
