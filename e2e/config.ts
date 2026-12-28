@@ -9,11 +9,16 @@ type TestsConfig = {
   TEST_TIMEOUT: number;
 };
 
+// Host ports published by docker-compose.e2e.yaml. CI picks free ones per job.
+const corePort = process.env.E2E_CORE_PORT ?? '8000';
+const edgePort = process.env.E2E_EDGE_PORT ?? '8080';
+const mailpitPort = process.env.E2E_MAILPIT_PORT ?? '8025';
+
 const defaultConfig: TestsConfig = {
-  BASE_URL: 'http://localhost:8000',
-  CORE_BASE_URL: 'http://localhost:8000/api/v1',
-  ENROLLMENT_URL: 'http://localhost:8080',
-  MAILPIT_URL: 'http://localhost:8025',
+  BASE_URL: `http://localhost:${corePort}`,
+  CORE_BASE_URL: `http://localhost:${corePort}/api/v1`,
+  ENROLLMENT_URL: `http://localhost:${edgePort}`,
+  MAILPIT_URL: `http://localhost:${mailpitPort}`,
   TEST_TIMEOUT: 60,
 };
 

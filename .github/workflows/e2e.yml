@@ -38,6 +38,9 @@ jobs:
         with:
           node-version-file: "./e2e/.nvmrc"
 
+      - name: Isolate E2E stack
+        run: bash .github/scripts/e2e-isolate-stack.sh shard-${{ matrix.shard }}
+
       - name: Install pnpm
         id: pnpm-install
         uses: pnpm/action-setup@008330803749db0355799c700092d9a85fd074e9 # v6.0.9
@@ -95,7 +98,7 @@ jobs:
 
       - name: Stop compose
         if: always()
-        run: docker compose --file './docker-compose.e2e.yaml' down
+        run: docker compose --file './docker-compose.e2e.yaml' down --volumes --remove-orphans
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
@@ -129,6 +132,9 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: "./e2e/.nvmrc"
+
+      - name: Isolate E2E stack
+        run: bash .github/scripts/e2e-isolate-stack.sh migration-wizard
 
       - name: Install pnpm
         uses: pnpm/action-setup@008330803749db0355799c700092d9a85fd074e9 # v6.0.9
@@ -183,7 +189,7 @@ jobs:
 
       - name: Stop compose
         if: always()
-        run: docker compose --file './docker-compose.e2e.yaml' down
+        run: docker compose --file './docker-compose.e2e.yaml' down --volumes --remove-orphans
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
@@ -217,6 +223,9 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: "./e2e/.nvmrc"
+
+      - name: Isolate E2E stack
+        run: bash .github/scripts/e2e-isolate-stack.sh auto-adoption-wizard
 
       - name: Install pnpm
         uses: pnpm/action-setup@008330803749db0355799c700092d9a85fd074e9 # v6.0.9
@@ -271,7 +280,7 @@ jobs:
 
       - name: Stop compose
         if: always()
-        run: docker compose --file './docker-compose.e2e-auto-adoption.yaml' down
+        run: docker compose --file './docker-compose.e2e-auto-adoption.yaml' down --volumes --remove-orphans
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure()
