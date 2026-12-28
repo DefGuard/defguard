@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { defaultUserAdmin, routes, testUserTemplate } from '../config';
+import { defaultUserAdmin, routes, testsConfig, testUserTemplate } from '../config';
 import { NetworkForm, User } from '../types';
 import { createUser } from '../utils/controllers/createUser';
 import { loginBasic } from '../utils/controllers/login';
@@ -69,16 +69,19 @@ test.describe('Network devices', () => {
     const tokenMatch = command?.match(/-t\s+(\S+)/);
 
     const token = tokenMatch?.[1];
-    const res = await request.post(`http://localhost:8080/api/v1/enrollment/start`, {
-      data: {
-        token,
+    const res = await request.post(
+      `${testsConfig.ENROLLMENT_URL}/api/v1/enrollment/start`,
+      {
+        data: {
+          token,
+        },
       },
-    });
+    );
     expect(res.status()).toBe(200);
     const responsePayload = await res.json();
     expect(responsePayload).toHaveProperty('instance');
     const createDeviceRes = await request.post(
-      `http://localhost:8080/api/v1/enrollment/create_device`,
+      `${testsConfig.ENROLLMENT_URL}/api/v1/enrollment/create_device`,
       {
         data: {
           name: 'dev',

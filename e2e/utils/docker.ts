@@ -1,6 +1,8 @@
 import { execSync } from 'child_process';
 import path from 'path';
 
+import { testsConfig } from '../config';
+
 const defguardPath = path.resolve(__dirname, '..', '..');
 
 const dockerFilePath = path.resolve(defguardPath, 'docker-compose.e2e.yaml');
@@ -11,6 +13,8 @@ const dockerFilePathAutoAdoption = path.resolve(
   'docker-compose.e2e-auto-adoption.yaml',
 );
 const dockerComposeAutoAdoption = `docker compose -f ${dockerFilePathAutoAdoption}`;
+
+const waitForCoreHealth = `until curl -sf ${testsConfig.CORE_BASE_URL}/health > /dev/null; do sleep 1; done`;
 
 // Run a SQL statement in the postgres maintenance database.
 const psql = (sql: string) =>
@@ -36,9 +40,7 @@ export const dockerCreateSnapshot = () => {
   psql('DROP DATABASE IF EXISTS defguard_template');
   psql('CREATE DATABASE defguard_template TEMPLATE defguard OWNER defguard');
   execSync(`${dockerCompose} start core`);
-  execSync(
-    `until curl -sf http://localhost:8000/api/v1/health > /dev/null; do sleep 1; done`,
-  );
+  execSync(waitForCoreHealth);
 };
 
 export const dockerCheckContainers = (): boolean => {
@@ -71,9 +73,7 @@ export const dockerRestart = () => {
     psql('DROP DATABASE defguard');
     psql('CREATE DATABASE defguard TEMPLATE defguard_template OWNER defguard');
     execSync(`${dockerCompose} start core`);
-    execSync(
-      `until curl -sf http://localhost:8000/api/v1/health > /dev/null; do sleep 1; done`,
-    );
+    execSync(waitForCoreHealth);
   }
 };
 
@@ -102,9 +102,7 @@ export const dockerCreateSnapshotAutoAdoption = () => {
   psqlAutoAdoption('DROP DATABASE IF EXISTS defguard_template');
   psqlAutoAdoption('CREATE DATABASE defguard_template TEMPLATE defguard OWNER defguard');
   execSync(`${dockerComposeAutoAdoption} start core`);
-  execSync(
-    `until curl -sf http://localhost:8000/api/v1/health > /dev/null; do sleep 1; done`,
-  );
+  execSync(waitForCoreHealth);
 };
 
 export const dockerRestartAutoAdoption = () => {
@@ -120,9 +118,7 @@ export const dockerRestartAutoAdoption = () => {
       'CREATE DATABASE defguard TEMPLATE defguard_template OWNER defguard',
     );
     execSync(`${dockerComposeAutoAdoption} start core`);
-    execSync(
-      `until curl -sf http://localhost:8000/api/v1/health > /dev/null; do sleep 1; done`,
-    );
+    execSync(waitForCoreHealth);
   }
 };
 
