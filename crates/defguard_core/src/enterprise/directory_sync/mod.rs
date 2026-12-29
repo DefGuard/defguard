@@ -1084,7 +1084,7 @@ async fn sync_all_users_state(
                         deleted_users.push(user.clone().as_noid());
                     }
                     usermgr
-                        .delete_user_and_cleanup_devices(user, &mut transaction)
+                        .delete_user_and_cleanup_devices(&user, &mut transaction)
                         .await
                         .map_err(|err| {
                             DirectorySyncError::UserUpdateError(format!(
@@ -1135,7 +1135,7 @@ async fn sync_all_users_state(
                         deleted_users.push(user.clone().as_noid());
                     }
                     usermgr
-                        .delete_user_and_cleanup_devices(user, &mut transaction)
+                        .delete_user_and_cleanup_devices(&user, &mut transaction)
                         .await
                         .map_err(|err| {
                             DirectorySyncError::UserUpdateError(format!(

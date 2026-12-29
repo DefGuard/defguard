@@ -258,7 +258,7 @@ pub async fn authenticate(
         WebError::Http(StatusCode::INTERNAL_SERVER_ERROR)
     })?;
     let config = server_config();
-    let mut auth_cookie = Cookie::build((SESSION_COOKIE_NAME, session.id.clone()))
+    let mut auth_cookie = Cookie::build((SESSION_COOKIE_NAME, session.id))
         .path("/")
         .http_only(true)
         .secure(

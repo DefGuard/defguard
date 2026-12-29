@@ -1167,18 +1167,18 @@ impl super::LDAPConnection {
                     admin_count -= 1;
                     debug!("Deleting admin user {} from Defguard", user.username);
                     usermgr
-                        .delete_user_and_cleanup_devices(user.clone(), &mut transaction)
+                        .delete_user_and_cleanup_devices(&user, &mut transaction)
                         .await
                         .map_err(|err| LdapError::UserStatusUpdate(err.to_string()))?;
-                    events.push(LdapSyncEventType::UserDeleted { user: user.clone() });
+                    events.push(LdapSyncEventType::UserDeleted { user });
                 }
             } else {
                 debug!("Deleting user {} from Defguard", user.username);
                 usermgr
-                    .delete_user_and_cleanup_devices(user.clone(), &mut transaction)
+                    .delete_user_and_cleanup_devices(&user, &mut transaction)
                     .await
                     .map_err(|err| LdapError::UserStatusUpdate(err.to_string()))?;
-                events.push(LdapSyncEventType::UserDeleted { user: user.clone() });
+                events.push(LdapSyncEventType::UserDeleted { user });
             }
         }
 

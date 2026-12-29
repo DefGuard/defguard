@@ -307,14 +307,14 @@ impl SessionManager {
         }
 
         // emit event
-        let context = SessionManagerEventContext {
-            timestamp: disconnect_timestamp,
-            location: location.clone(),
-            user,
-            device,
-            public_ip: None,
-        };
         if is_connected {
+            let context = SessionManagerEventContext {
+                timestamp: disconnect_timestamp,
+                location: location.clone(),
+                user,
+                device,
+                public_ip: None,
+            };
             let event = SessionManagerEvent::disconnected_for_session(context, is_mfa_session);
             self.session_manager_event_tx.send(event)?;
         }

@@ -433,7 +433,7 @@ fn create_rules(
             source_addrs: source_addrs.to_vec(),
             destination_addrs: destination_addrs.to_vec(),
             destination_ports: destination_ports.to_vec(),
-            protocols: gw_protocols.clone(),
+            protocols: gw_protocols,
             verdict: FirewallPolicy::Allow,
             comment: Some(format!("{comment} ALLOW")),
             ip_version: ip_version.clone(),

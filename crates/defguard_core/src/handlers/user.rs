@@ -1069,8 +1069,8 @@ pub(crate) async fn modify_user(
         }
     }
 
-    appstate.trigger_action(AppEvent::UserModified(user_info.clone()));
     let groups_after = user_info.groups.clone();
+    appstate.trigger_action(AppEvent::UserModified(user_info));
     info!("User {} updated user {username}", session.user.username);
 
     let set_groups_before: HashSet<_> = groups_before.iter().collect();
@@ -1159,7 +1159,7 @@ pub(crate) async fn delete_user(
         };
         let mut usermgr = UserManager::new();
         usermgr
-            .delete_user_and_cleanup_devices(user.clone(), &mut transaction)
+            .delete_user_and_cleanup_devices(&user, &mut transaction)
             .await?;
 
         appstate.trigger_action(AppEvent::UserDeleted(username.clone()));
@@ -1489,7 +1489,7 @@ pub(crate) async fn delete_security_key(
     let mut user = user_for_admin_or_self(&appstate.pool, &session, &username).await?;
     if let Some(webauthn) = WebAuthn::find_by_id(&appstate.pool, id).await? {
         if webauthn.user_id == user.id {
-            webauthn.clone().delete(&appstate.pool).await?;
+            webauthn.delete(&appstate.pool).await?;
             user.verify_mfa_state(&appstate.pool).await?;
             info!(
                 "User {} deleted security key {id} for user {username}",
@@ -1911,7 +1911,7 @@ pub(crate) async fn bulk_delete_users(
             None
         };
         usermgr
-            .delete_user_and_cleanup_devices(user.clone(), &mut transaction)
+            .delete_user_and_cleanup_devices(&user, &mut transaction)
             .await?;
         if let Some(noid_user) = user_for_ldap {
             ldap_targets.push(noid_user);
@@ -2053,7 +2053,8 @@ pub(crate) async fn bulk_start_enrollment(
         send_enrollment_invitation(&token_id, &email, &appstate.pool, public_proxy_url.clone())
             .await;
     }
-    for user in started.iter().cloned() {
+    let started_count = started.len();
+    for user in started {
         appstate.emit_event(ApiEvent {
             context: context.clone(),
             event: Box::new(ApiEventType::EnrollmentTokenAdded { user }),
@@ -2061,7 +2062,7 @@ pub(crate) async fn bulk_start_enrollment(
     }
 
     Ok(ApiResponse::new(
-        json!({ "started": started.len(), "skipped": skipped }),
+        json!({ "started": started_count, "skipped": skipped }),
         StatusCode::OK,
     ))
 }

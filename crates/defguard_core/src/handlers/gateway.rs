@@ -278,7 +278,7 @@ pub(crate) async fn delete_gateway(
         return Err(WebError::ObjectNotFound(msg));
     };
 
-    gateway.clone().delete(&appstate.pool).await?;
+    gateway.delete(&appstate.pool).await?;
 
     info!(
         "User {} deleted gateway {gateway_id}",

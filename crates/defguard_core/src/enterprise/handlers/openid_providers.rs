@@ -406,7 +406,7 @@ pub(crate) async fn delete_openid_provider(
         let affected = WireguardNetwork::all_with_oidc_in_flows(&mut *transaction).await?;
         let affected_locations: Vec<String> = affected.iter().map(|l| l.name.clone()).collect();
 
-        provider.clone().delete(&mut *transaction).await?;
+        provider.delete(&mut *transaction).await?;
         transaction.commit().await?;
 
         if affected_locations.is_empty() {

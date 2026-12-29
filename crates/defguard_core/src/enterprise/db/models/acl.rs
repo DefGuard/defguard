@@ -794,7 +794,11 @@ impl AclRule<Id> {
         // aliases used for tracking modifications (`AliasState::Modified`) cannot be used by ACL
         // rules
         // FIXME: handle aliases and destinations separately
-        let all_aliases = [api_rule.aliases.clone(), api_rule.destinations.clone()].concat();
+        let all_aliases = [
+            api_rule.aliases.as_slice(),
+            api_rule.destinations.as_slice(),
+        ]
+        .concat();
         let invalid_alias_ids: Vec<Id> = query_scalar!(
             "SELECT id FROM aclalias WHERE id = ANY($1) AND state != 'applied'::aclalias_state",
             &all_aliases

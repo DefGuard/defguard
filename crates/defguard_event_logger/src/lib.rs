@@ -886,7 +886,7 @@ fn map_to_activity_log_event(message: EventLoggerMessage) -> ActivityLogEvent<No
                     EventType::DevicePostureCheckPassed,
                     serde_json::to_value(ClientDeviceMetadata {
                         device_id: device.id,
-                        device_name: device.name.clone(),
+                        device_name: device.name,
                     })
                     .ok(),
                 ),
@@ -894,7 +894,7 @@ fn map_to_activity_log_event(message: EventLoggerMessage) -> ActivityLogEvent<No
                     EventType::DevicePostureCheckFailed,
                     serde_json::to_value(ClientDeviceMetadata {
                         device_id: device.id,
-                        device_name: device.name.clone(),
+                        device_name: device.name,
                     })
                     .ok(),
                 ),

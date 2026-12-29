@@ -586,7 +586,7 @@ pub(crate) async fn delete_group(
             error!("{msg}");
             return Ok(ApiResponse::with_status(StatusCode::BAD_REQUEST));
         }
-        group.clone().delete(&appstate.pool).await?;
+        group.delete(&appstate.pool).await?;
         ldap_delete_group(&group.name, &appstate.pool).await;
 
         // sync allowed devices for all locations

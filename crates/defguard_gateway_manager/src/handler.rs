@@ -602,7 +602,7 @@ impl GatewayHandler {
                             }
 
                             match try_protos_into_stats_message(
-                                peer_stats.clone(),
+                                peer_stats,
                                 self.gateway.location_id,
                                 self.gateway.id,
                             ) {
