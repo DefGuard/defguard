@@ -14,6 +14,7 @@ import type {
 import { Snackbar } from '../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { openModal } from '../../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../../shared/hooks/modalControls/modalTypes';
+import { useDeviceStateActions } from '../../../shared/hooks/useDeviceStateActions';
 import {
   type UserDeviceContext,
   userDeviceActions,
@@ -28,6 +29,7 @@ type DeviceActionsTarget = {
 
 export const useDeviceActions = () => {
   const isEnterprise = useEnterpriseTier();
+  const { getStateMenuItems } = useDeviceStateActions();
 
   const { mutate: verifyDevices } = useMutation({
     mutationFn: api.device.bulkVerifyDevices,
@@ -41,12 +43,6 @@ export const useDeviceActions = () => {
     onError: () => Snackbar.error(m.devices_revoke_verification_error()),
   });
 
-  const { mutate: enableDevices } = useMutation({
-    mutationFn: api.device.bulkEnableDevices,
-    meta: { invalidate: ['device'] },
-    onError: () => Snackbar.error(m.devices_enable_error()),
-  });
-
   const getMenuItems = useCallback(
     ({ devices, testIdPrefix, onSuccess }: DeviceActionsTarget): MenuItemsGroup[] => {
       const verifyIds = devices
@@ -56,10 +52,6 @@ export const useDeviceActions = () => {
         .filter((device) => device.verification === DeviceVerification.Verified)
         .map(({ id }) => id);
       const showRevoke = revokeIds.length > 0 && verifyIds.length === 0;
-      const toBlock = devices.filter((device) => device.state !== DeviceState.Blocked);
-      const toEnable = devices.filter((device) => device.state === DeviceState.Blocked);
-      const blockIds = toBlock.map(({ id }) => id);
-      const enableIds = toEnable.map(({ id }) => id);
       const deleteIds = devices.map(({ id }) => id);
 
       const withSuccess = (message: string) => ({
@@ -78,30 +70,6 @@ export const useDeviceActions = () => {
           revokeIds,
           withSuccess(m.devices_revoke_verification_success()),
         );
-      };
-
-      const handleEnable = () => {
-        enableDevices(enableIds, withSuccess(m.devices_enable_success()));
-      };
-
-      const handleBlock = () => {
-        const single = toBlock.length === 1;
-        openModal(ModalName.ConfirmAction, {
-          title: single
-            ? m.devices_modal_block_single_title()
-            : m.devices_modal_block_title(),
-          contentMd: single
-            ? m.devices_modal_block_single_content({ name: toBlock[0].name })
-            : m.devices_modal_block_content({ count: toBlock.length }),
-          actionPromise: () => api.device.bulkBlockDevices(blockIds),
-          invalidateKeys: [['device']],
-          submitProps: { text: m.devices_action_block(), variant: 'critical' },
-          onSuccess: () => {
-            onSuccess?.();
-            Snackbar.default(m.devices_block_success());
-          },
-          onError: () => Snackbar.error(m.devices_block_error()),
-        });
       };
 
       const handleDelete = () => {
@@ -150,23 +118,7 @@ export const useDeviceActions = () => {
         });
       }
 
-      const stateItems: MenuItemProps[] = [];
-      if (enableIds.length > 0) {
-        stateItems.push({
-          text: m.devices_action_enable(),
-          icon: 'check',
-          testId: `${testIdPrefix}-enable`,
-          onClick: handleEnable,
-        });
-      }
-      if (blockIds.length > 0) {
-        stateItems.push({
-          text: m.devices_action_block(),
-          icon: 'cancel',
-          testId: `${testIdPrefix}-block`,
-          onClick: handleBlock,
-        });
-      }
+      const stateItems = getStateMenuItems({ devices, testIdPrefix, onSuccess });
 
       const deleteItems: MenuItemProps[] =
         deleteIds.length > 0
@@ -187,7 +139,7 @@ export const useDeviceActions = () => {
       ];
       return groups.filter((group) => group.items.length > 0);
     },
-    [verifyDevices, revokeVerification, enableDevices, isEnterprise],
+    [verifyDevices, revokeVerification, getStateMenuItems, isEnterprise],
   );
 
   const getRowMenuItems = useCallback(

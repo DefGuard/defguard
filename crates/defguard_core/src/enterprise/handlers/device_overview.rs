@@ -595,6 +595,9 @@ pub(crate) async fn bulk_enable_devices(
     let enabled_count = enabled.len();
     let mut gateway_commands = Vec::with_capacity(enabled_count);
     for device in enabled {
+        if !device.get_owner(&mut *transaction).await?.is_active {
+            continue;
+        }
         let device_info = DeviceInfo::from_device(&mut *transaction, device).await?;
         gateway_commands.push(GatewayCommand::DeviceCreated(device_info));
     }

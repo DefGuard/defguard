@@ -398,7 +398,7 @@ async fn test_devices_bulk_actions(_: PgPoolOptions, options: PgConnectOptions) 
     let ids = json!({"devices": [first.id, second.id, verified.id]});
 
     client.login_user("hpotter", "pass123").await;
-    for action in ["verify", "revoke-verification", "block", "delete"] {
+    for action in ["verify", "revoke-verification", "block", "enable", "delete"] {
         let response = client
             .post(format!("/api/v1/device/bulk/{action}"))
             .json(&ids)
@@ -620,4 +620,42 @@ async fn test_users_display(_: PgPoolOptions, options: PgConnectOptions) {
         "id": client_state.test_user.id,
         "display": "Harry Potter",
     })));
+}
+
+#[sqlx::test]
+async fn test_enable_device_of_disabled_user_skips_gateway(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let pool = setup_pool(options).await;
+    let (mut client, client_state) = make_test_client(pool).await;
+    let pool = &client_state.pool;
+    let mut gateway_rx = client_state.gateway_rx;
+
+    let mut device = make_device(pool, "blocked", client_state.test_user.id).await;
+    device.state = DeviceState::Blocked;
+    device.save(pool).await.unwrap();
+    let mut owner = device.get_owner(pool).await.unwrap();
+    owner.is_active = false;
+    owner.save(pool).await.unwrap();
+
+    client.login_user("admin", "pass123").await;
+    let response = client
+        .post("/api/v1/device/bulk/enable")
+        .json(&json!({"devices": [device.id]}))
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let device = Device::find_by_id(pool, device.id).await.unwrap().unwrap();
+    assert_eq!(device.state, DeviceState::Enabled);
+    assert!(
+        client
+            .drain_all_events()
+            .iter()
+            .any(|(event, ..)| matches!(event, ApiEventType::UserDeviceEnabled { .. }))
+    );
+    while let Ok(command) = gateway_rx.try_recv() {
+        assert!(!matches!(command, GatewayCommand::DeviceCreated(_)));
+    }
 }

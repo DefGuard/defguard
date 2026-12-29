@@ -37,6 +37,7 @@ import { openModal } from '../../../../../../../shared/hooks/modalControls/modal
 import { ModalName } from '../../../../../../../shared/hooks/modalControls/modalTypes';
 import { useApp } from '../../../../../../../shared/hooks/useApp';
 import { useAuth } from '../../../../../../../shared/hooks/useAuth';
+import { useDeviceStateActions } from '../../../../../../../shared/hooks/useDeviceStateActions';
 import { getEnterpriseSettingsQueryOptions } from '../../../../../../../shared/query';
 import { displayDate } from '../../../../../../../shared/utils/displayDate';
 import { useUserProfile } from '../../../../hooks/useUserProfilePage';
@@ -126,6 +127,8 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
     ],
   );
 
+  const { getStateMenuItems } = useDeviceStateActions();
+
   const makeRowMenu = useCallback(
     (row: RowData): MenuItemsGroup[] => {
       const items: MenuItemProps[] = [
@@ -187,6 +190,9 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
           icon: 'config',
         });
       }
+      if (isAdmin) {
+        items.push(...getStateMenuItems({ devices: [row], testIdPrefix: 'device' }));
+      }
       items.push({
         text: m.controls_delete(),
         onClick: () => {
@@ -216,6 +222,7 @@ const DevicesTable = ({ rowData }: { rowData: RowData[] }) => {
       isAdmin,
       reservedPubkeys,
       enterpriseSettings?.only_client_activation,
+      getStateMenuItems,
     ],
   );
 
