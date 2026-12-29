@@ -70,11 +70,14 @@ jobs:
             release)         PRERELEASE=false; MAJOR=v1. ;;
             pre-release)     PRERELEASE=true;  MAJOR=v1. ;;
           esac
-          VERSION=$(curl -sf \
+          # A patch for an older line can be published after a newer version, so take the highest one.
+          TAGS=$(curl -sf \
             -H "Authorization: Bearer $GH_TOKEN" \
-            https://api.github.com/repos/${{ matrix.github_repo }}/releases \
+            "https://api.github.com/repos/${{ matrix.github_repo }}/releases?per_page=100" \
             | jq -r --argjson pre "$PRERELEASE" --arg major "$MAJOR" \
-              '[.[] | select(.draft == false and .prerelease == $pre and (.tag_name | startswith($major)))][0].tag_name // empty')
+              '[.[] | select(.draft == false and .prerelease == $pre and (.tag_name | startswith($major)))][].tag_name' \
+            | sort -V)
+          VERSION=$(echo "$TAGS" | tail -n 1)
           if [ -z "$VERSION" ]; then
             echo "::notice::no $MAJOR release (prerelease=$PRERELEASE) of ${{ matrix.package }} on GitHub, skipping"
             echo "SKIP=true" >> $GITHUB_ENV
@@ -93,6 +96,15 @@ jobs:
           echo "Expected version: $VERSION"
           echo "EXPECTED_VERSION=$VERSION" >> $GITHUB_ENV
 
+          if [ "${{ matrix.component }}" = "release-2.0" ]; then
+            # TAGS is sorted, so the last tag of each minor version is its highest
+            LINE_VERSIONS=$(echo "$TAGS" | sed 's/^v//' \
+              | awk -F. '$2 != minor && NR > 1 {print last} {minor = $2; last = $0} END {print last}' \
+              | xargs)
+            echo "Highest version of each line: $LINE_VERSIONS"
+            echo "LINE_VERSIONS=$LINE_VERSIONS" >> $GITHUB_ENV
+          fi
+
       - name: Install ${{ matrix.package }}
         if: env.SKIP != 'true'
         run: apt-get install -y ${{ matrix.package }}
@@ -110,3 +122,18 @@ jobs:
             fi
           fi
           ${{ matrix.package }} -V
+
+      - name: Install the highest version of each 2.x line
+        if: env.SKIP != 'true' && env.LINE_VERSIONS != ''
+        run: |
+          apt-get purge -y ${{ matrix.package }}
+          for VERSION in $LINE_VERSIONS; do
+            echo "Installing ${{ matrix.package }} $VERSION"
+            apt-get install -y "${{ matrix.package }}=$VERSION"
+            INSTALLED=$(dpkg -s ${{ matrix.package }} | grep '^Version:' | awk '{print $2}')
+            if [ "$INSTALLED" != "$VERSION" ]; then
+              echo "Version mismatch: expected $VERSION, installed $INSTALLED"
+              exit 1
+            fi
+            ${{ matrix.package }} -V
+          done

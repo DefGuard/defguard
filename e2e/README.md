@@ -29,7 +29,7 @@ To pass the current commit explicitly, use:
 docker build --build-arg VERGEN_GIT_SHA=$(git rev-parse HEAD) -t ghcr.io/defguard/defguard:local .
 ```
 
-If port 5432 is already in use on the host, publish the test database on another port by setting `E2E_DB_PORT`:
+If a default host port is already in use, publish that service on another port. `E2E_CORE_PORT` (default 8000), `E2E_EDGE_PORT` (8080) and `E2E_DB_PORT` (5432) set the host ports, and the test URLs follow them. Set `COMPOSE_PROJECT_NAME` as well to run a second stack beside an existing one. CI sets all of these per job with `.github/scripts/e2e-isolate-stack.sh`.
 
 ```bash
 export E2E_DB_PORT=15432

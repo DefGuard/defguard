@@ -246,19 +246,14 @@ async fn test_delete_notification_purges_and_aborts_gateway_connection(
     context.start().await;
     complete_manager_handshake(&context, &gateway, &mut mock_gateway).await;
     assert!(context.has_event_sender(gateway.id));
-    let initial_notification_count = context.gateway_notification_count(gateway.id);
 
     Gateway::delete_by_id(&context.pool, gateway.id)
         .await
         .expect("failed to delete test gateway");
 
-    context
-        .wait_for_gateway_notification_count(gateway.id, initial_notification_count + 1)
-        .await;
-    assert!(
-        !context.has_event_sender(gateway.id),
-        "deleting the gateway should drop its event sender"
-    );
+    // Updates from the handshake can still be queued, so a notification count does not prove that
+    // the delete was handled.
+    context.wait_for_event_sender_dropped(gateway.id).await;
     mock_gateway.wait_purged().await;
     mock_gateway.expect_server_finished().await;
 
