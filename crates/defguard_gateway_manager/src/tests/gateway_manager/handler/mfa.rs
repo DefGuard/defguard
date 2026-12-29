@@ -17,14 +17,11 @@ async fn test_matching_location_posture_vpn_session_authorized_produces_peer_cre
     )
     .await;
 
-    assert_send_ok!(
-        context.events_tx().send(GatewayCommand::VpnSessionAuthorized(
-            context.network.id,
-            device,
-            network_device,
-        )),
-        "failed to send posture VPN session authorized event"
-    );
+    context.send_event(GatewayCommand::VpnSessionAuthorized(
+        context.network.id,
+        device,
+        network_device,
+    ));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_peer_update(
@@ -59,14 +56,11 @@ async fn test_matching_location_posture_vpn_session_authorized_without_psk_is_sk
     .await;
     network_device.preshared_key = None;
 
-    assert_send_ok!(
-        context.events_tx().send(GatewayCommand::VpnSessionAuthorized(
-            context.network.id,
-            device,
-            network_device,
-        )),
-        "failed to send posture VPN session authorized event without PSK"
-    );
+    context.send_event(GatewayCommand::VpnSessionAuthorized(
+        context.network.id,
+        device,
+        network_device,
+    ));
 
     context.mock_gateway_mut().expect_no_outbound().await;
 
@@ -92,14 +86,11 @@ async fn test_matching_location_vpn_session_authorized_produces_peer_create(
     )
     .await;
 
-    assert_send_ok!(
-        context.events_tx().send(GatewayCommand::VpnSessionAuthorized(
-            context.network.id,
-            device,
-            network_device,
-        )),
-        "failed to send VPN session authorized event"
-    );
+    context.send_event(GatewayCommand::VpnSessionAuthorized(
+        context.network.id,
+        device,
+        network_device,
+    ));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_peer_update(
@@ -138,14 +129,11 @@ async fn test_vpn_session_authorized_with_mismatched_network_id_is_ignored(
     )
     .await;
 
-    assert_send_ok!(
-        context.events_tx().send(GatewayCommand::VpnSessionAuthorized(
-            context.network.id,
-            device,
-            network_device,
-        )),
-        "failed to send mismatched VPN session authorized event"
-    );
+    context.send_event(GatewayCommand::VpnSessionAuthorized(
+        context.network.id,
+        device,
+        network_device,
+    ));
 
     context.mock_gateway_mut().expect_no_outbound().await;
 
@@ -170,15 +158,10 @@ async fn test_matching_location_vpn_session_deauthorized_produces_peer_delete(
     )
     .await;
 
-    assert_send_ok!(
-        context
-            .events_tx()
-            .send(GatewayCommand::VpnSessionDeauthorized(
-                context.network.id,
-                device,
-            )),
-        "failed to send VPN session deauthorized event"
-    );
+    context.send_event(GatewayCommand::VpnSessionDeauthorized(
+        context.network.id,
+        device,
+    ));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_peer_update(

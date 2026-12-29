@@ -93,7 +93,7 @@ pub async fn set_internal_url_settings(
     Json(config): Json<InternalUrlSettingsConfig>,
 ) -> ApiResult {
     info!("Applying Auto-adoption wizard internal URL settings");
-    let ssl_type = config.ssl_type.clone();
+    let ssl_type = config.ssl_type;
     let cert_info = apply_internal_url_settings(&pool, config).await?;
 
     // When ssl_type is None, there is no SSL config step to complete; skip straight to the
@@ -151,7 +151,7 @@ pub async fn set_external_url_settings(
     Json(config): Json<ExternalUrlSettingsConfig>,
 ) -> ApiResult {
     info!("Applying Auto-adoption wizard external URL settings");
-    let ssl_type = config.ssl_type.clone();
+    let ssl_type = config.ssl_type;
     let cert_info = apply_external_url_settings(&pool, config).await?;
 
     // When ssl_type is None, there is no SSL config step to complete; skip straight to the

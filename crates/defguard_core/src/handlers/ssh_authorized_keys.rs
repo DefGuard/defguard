@@ -224,7 +224,7 @@ pub async fn add_authentication_key(
         user.id,
         trimmed_key.to_owned(),
         Some(data.name.clone()),
-        data.key_type.clone(),
+        data.key_type,
         None,
     )
     .save(&appstate.pool)

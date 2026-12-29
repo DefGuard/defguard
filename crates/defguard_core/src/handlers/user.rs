@@ -1152,11 +1152,8 @@ pub(crate) async fn delete_user(
             session.user.username
         );
         let mut transaction = appstate.pool.begin().await?;
-        let user_for_ldap = if ldap_sync_allowed_for_user(&user, &mut *transaction).await? {
-            Some(user.clone().as_noid())
-        } else {
-            None
-        };
+        // Must be checked before the user is deleted from the database.
+        let sync_ldap = ldap_sync_allowed_for_user(&user, &mut *transaction).await?;
         let mut usermgr = UserManager::new();
         usermgr
             .delete_user_and_cleanup_devices(&user, &mut transaction)
@@ -1167,8 +1164,8 @@ pub(crate) async fn delete_user(
         usermgr.send(&appstate.gateway_tx);
 
         update_counts(&appstate.pool).await?;
-        if let Some(user_for_ldap) = user_for_ldap {
-            ldap_delete_user(&user_for_ldap, &appstate.pool, &appstate.ldap_tx).await;
+        if sync_ldap {
+            ldap_delete_user(&user, &appstate.pool, &appstate.ldap_tx).await;
         }
 
         info!("User {} deleted user {}", session.user.username, &username);
@@ -1899,35 +1896,27 @@ pub(crate) async fn bulk_delete_users(
     }
 
     let mut transaction = appstate.pool.begin().await?;
-    let mut ldap_targets = Vec::new();
-    let mut removed_usernames = Vec::new();
     let mut removed_users = Vec::new();
     let mut usermgr = UserManager::new();
     for user in users {
-        let username = user.username.clone();
-        let user_for_ldap = if ldap_sync_allowed_for_user(&user, &mut *transaction).await? {
-            Some(user.clone().as_noid())
-        } else {
-            None
-        };
+        // Must be checked before the user is deleted from the database.
+        let sync_ldap = ldap_sync_allowed_for_user(&user, &mut *transaction).await?;
         usermgr
             .delete_user_and_cleanup_devices(&user, &mut transaction)
             .await?;
-        if let Some(noid_user) = user_for_ldap {
-            ldap_targets.push(noid_user);
-        }
-        removed_usernames.push(username);
-        removed_users.push(user);
+        removed_users.push((user, sync_ldap));
     }
     transaction.commit().await?;
     usermgr.send(&appstate.gateway_tx);
     update_counts(&appstate.pool).await?;
 
-    for username in removed_usernames {
-        appstate.trigger_action(AppEvent::UserDeleted(username));
+    for (user, _) in &removed_users {
+        appstate.trigger_action(AppEvent::UserDeleted(user.username.clone()));
     }
-    for noid_user in &ldap_targets {
-        ldap_delete_user(noid_user, &appstate.pool, &appstate.ldap_tx).await;
+    for (user, sync_ldap) in &removed_users {
+        if *sync_ldap {
+            ldap_delete_user(user, &appstate.pool, &appstate.ldap_tx).await;
+        }
     }
 
     info!(
@@ -1935,7 +1924,7 @@ pub(crate) async fn bulk_delete_users(
         session.user.username,
         removed_users.len()
     );
-    for user in removed_users {
+    for (user, _) in removed_users {
         appstate.emit_event(ApiEvent {
             context: context.clone(),
             event: Box::new(ApiEventType::UserRemoved { user }),
@@ -2043,17 +2032,15 @@ pub(crate) async fn bulk_start_enrollment(
     }
     transaction.commit().await?;
 
+    let started_count = started.len();
     info!(
-        "User {} bulk-started enrollment for {} user(s) ({} skipped)",
+        "User {} bulk-started enrollment for {started_count} user(s) ({skipped} skipped)",
         session.user.username,
-        started.len(),
-        skipped
     );
     for (token_id, email) in pending_notifications {
         send_enrollment_invitation(&token_id, &email, &appstate.pool, public_proxy_url.clone())
             .await;
     }
-    let started_count = started.len();
     for user in started {
         appstate.emit_event(ApiEvent {
             context: context.clone(),

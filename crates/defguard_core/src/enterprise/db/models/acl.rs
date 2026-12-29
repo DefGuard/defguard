@@ -1849,14 +1849,14 @@ impl AclAlias {
         let mut affected_rules = Vec::new();
 
         for id in aliases {
-            let alias = AclAlias::find_by_id_and_kind(&mut *transaction, *id, kind)
+            let mut alias = AclAlias::find_by_id_and_kind(&mut *transaction, *id, kind)
                 .await?
                 .ok_or_else(|| match kind {
                     AliasKind::Component => AclError::AliasNotFoundError(*id),
                     AliasKind::Destination => AclError::DestinationNotFoundError(*id),
                 })?;
             // run `apply` before fetching relations, since they'll get updated
-            alias.clone().apply(&mut transaction, actor).await?;
+            alias.apply(&mut transaction, actor).await?;
 
             // fetch ACL rules which are using this alias
             let rules = alias.get_rules(&mut *transaction).await?;
@@ -2089,7 +2089,7 @@ impl AclAlias<Id> {
     ///
     /// - `AclError::AliasAreadyApplied`
     pub async fn apply(
-        mut self,
+        &mut self,
         transaction: &mut PgConnection,
         actor: &str,
     ) -> Result<(), AclError> {

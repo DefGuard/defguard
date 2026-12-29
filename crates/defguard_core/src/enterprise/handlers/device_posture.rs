@@ -1100,7 +1100,7 @@ pub async fn delete_device_posture(
     let mut tx = appstate.pool.begin().await?;
     device_posture.delete(&mut *tx).await?;
     let gateway_commands =
-        build_location_peer_refresh_commands(&mut tx, location_ids.clone()).await?;
+        build_location_peer_refresh_commands(&mut tx, location_ids.iter().copied()).await?;
     tx.commit().await?;
 
     appstate.send_multiple_gateway_commands(gateway_commands);

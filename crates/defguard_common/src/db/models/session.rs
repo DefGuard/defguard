@@ -161,7 +161,7 @@ impl Session {
         Ok(())
     }
 
-    pub async fn delete<'e, E>(self, executor: E) -> sqlx::Result<()>
+    pub async fn delete<'e, E>(&self, executor: E) -> sqlx::Result<()>
     where
         E: PgExecutor<'e>,
     {

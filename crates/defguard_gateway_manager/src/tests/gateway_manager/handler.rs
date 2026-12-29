@@ -21,7 +21,7 @@ use self::support::{
     assert_device_event_is_ignored_before_config_handshake, assert_firewall_disable_update,
     assert_firewall_event_for_different_network_is_ignored, assert_firewall_modify_update,
     assert_network_create_update, assert_network_delete_update, assert_network_modify_update,
-    assert_peer_update, assert_send_ok, build_test_firewall_config,
+    assert_peer_update, build_test_firewall_config,
     create_authorized_mfa_device_for_current_network, create_authorized_mfa_device_for_network,
     create_authorized_posture_device_for_current_network, create_device_for_network,
     create_device_info_for_current_network, enable_internal_mfa_for_network,

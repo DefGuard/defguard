@@ -809,7 +809,6 @@ pub(crate) async fn delete_network(
         session.user.username,
     );
     let network = find_network(network_id, &appstate.pool).await?;
-    let network_name = network.name.clone();
     let mut transaction = appstate.pool.begin().await?;
     let network_devices = network
         .get_devices_by_type(&mut *transaction, DeviceType::Network)
@@ -819,7 +818,10 @@ pub(crate) async fn delete_network(
     }
     network.delete(&mut *transaction).await?;
     transaction.commit().await?;
-    appstate.send_gateway_command(GatewayCommand::NetworkDeleted(network_id, network_name));
+    appstate.send_gateway_command(GatewayCommand::NetworkDeleted(
+        network_id,
+        network.name.clone(),
+    ));
     info!(
         "User {} deleted WireGuard network {network_id}",
         session.user.username,

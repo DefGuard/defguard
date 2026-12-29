@@ -4,7 +4,8 @@ use defguard_common::{
     db::{
         Id,
         models::{
-            DeviceNetworkInfo, DeviceState, WireguardNetwork, wireguard::DEFAULT_WIREGUARD_MTU,
+            Device, DeviceNetworkInfo, DeviceState, WireguardNetwork,
+            wireguard::DEFAULT_WIREGUARD_MTU,
         },
     },
     gateway_event::GatewayCommand,
@@ -122,8 +123,7 @@ impl<'a> GatewayUpdatesHandler<'a> {
 
     fn send_runtime_device_update(
         &self,
-        peer_label: &str,
-        peer_pubkey: String,
+        device: &Device<Id>,
         network_info: &DeviceNetworkInfo,
         update_type: UpdateType,
     ) -> Result<(), Status> {
@@ -134,8 +134,8 @@ impl<'a> GatewayUpdatesHandler<'a> {
             .collect();
 
         let Some(peer) = self.runtime_peer_update(
-            peer_label,
-            peer_pubkey,
+            &device.name,
+            device.wireguard_pubkey.clone(),
             allowed_ips,
             network_info.is_authorized,
             network_info.preshared_key.clone(),
@@ -208,8 +208,7 @@ impl<'a> GatewayUpdatesHandler<'a> {
                     .find(|info| info.network_id == self.network.id)
                 {
                     Some(network_info) => self.send_runtime_device_update(
-                        &device.device.name,
-                        device.device.wireguard_pubkey.clone(),
+                        &device.device,
                         network_info,
                         UpdateType::Create,
                     ),
@@ -233,8 +232,7 @@ impl<'a> GatewayUpdatesHandler<'a> {
                     .find(|info| info.network_id == self.network.id)
                 {
                     Some(network_info) => self.send_runtime_device_update(
-                        &device.device.name,
-                        device.device.wireguard_pubkey.clone(),
+                        &device.device,
                         network_info,
                         UpdateType::Modify,
                     ),
@@ -283,12 +281,7 @@ impl<'a> GatewayUpdatesHandler<'a> {
                         return Ok(());
                     }
 
-                    self.send_runtime_device_update(
-                        &device.name,
-                        device.wireguard_pubkey.clone(),
-                        network_info,
-                        UpdateType::Create,
-                    )
+                    self.send_runtime_device_update(device, network_info, UpdateType::Create)
                 } else {
                     Ok(())
                 }

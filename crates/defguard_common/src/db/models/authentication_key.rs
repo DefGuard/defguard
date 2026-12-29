@@ -6,7 +6,7 @@ use sqlx::{PgExecutor, Type, query_as};
 
 use crate::db::{Id, NoId};
 
-#[derive(Clone, Debug, Deserialize, Serialize, Type, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, Type, PartialEq)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[sqlx(type_name = "authentication_key_type", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]

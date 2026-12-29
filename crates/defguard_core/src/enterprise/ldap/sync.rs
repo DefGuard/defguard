@@ -1163,23 +1163,16 @@ impl super::LDAPConnection {
                         "Cannot delete last admin user from Defguard. User {} won't be deleted.",
                         user.username
                     );
-                } else {
-                    admin_count -= 1;
-                    debug!("Deleting admin user {} from Defguard", user.username);
-                    usermgr
-                        .delete_user_and_cleanup_devices(&user, &mut transaction)
-                        .await
-                        .map_err(|err| LdapError::UserStatusUpdate(err.to_string()))?;
-                    events.push(LdapSyncEventType::UserDeleted { user });
+                    continue;
                 }
-            } else {
-                debug!("Deleting user {} from Defguard", user.username);
-                usermgr
-                    .delete_user_and_cleanup_devices(&user, &mut transaction)
-                    .await
-                    .map_err(|err| LdapError::UserStatusUpdate(err.to_string()))?;
-                events.push(LdapSyncEventType::UserDeleted { user });
+                admin_count -= 1;
             }
+            debug!("Deleting user {} from Defguard", user.username);
+            usermgr
+                .delete_user_and_cleanup_devices(&user, &mut transaction)
+                .await
+                .map_err(|err| LdapError::UserStatusUpdate(err.to_string()))?;
+            events.push(LdapSyncEventType::UserDeleted { user });
         }
 
         let mut new_users = Vec::new();
