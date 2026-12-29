@@ -41,6 +41,7 @@ use defguard_common::{
         },
     },
     types::proxy::ProxyControlMessage,
+    utils::normalize_dns,
 };
 use defguard_proto::gateway::Configuration;
 use defguard_version::server::DefguardVersionLayer;
@@ -1224,6 +1225,8 @@ pub async fn init_vpn_location(
     pool: &PgPool,
     args: &InitVpnLocationArgs,
 ) -> Result<String, anyhow::Error> {
+    let dns = normalize_dns(args.dns.as_deref()).map_err(|err| anyhow!(err))?;
+
     // The ID is predefined
     let network = if let Some(location_id) = args.id {
         let mut transaction = pool.begin().await?;
@@ -1235,7 +1238,7 @@ pub async fn init_vpn_location(
             let mut network = network.set_address([args.address])?;
             network.port = args.port;
             network.endpoint.clone_from(&args.endpoint);
-            network.dns.clone_from(&args.dns);
+            network.dns = dns;
             network.allowed_ips.clone_from(&args.allowed_ips);
             network.save(&mut *transaction).await?;
             let mut events = Vec::new();
@@ -1248,7 +1251,7 @@ pub async fn init_vpn_location(
                 args.name.clone(),
                 args.port,
                 args.endpoint.clone(),
-                args.dns.clone(),
+                dns,
                 args.allowed_ips.clone(),
                 true,
                 false,
@@ -1289,7 +1292,7 @@ pub async fn init_vpn_location(
             args.name.clone(),
             args.port,
             args.endpoint.clone(),
-            args.dns.clone(),
+            dns,
             args.allowed_ips.clone(),
             true,
             false,

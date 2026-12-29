@@ -4,7 +4,10 @@ use defguard_common::{
     datetime::UNIX_EPOCH,
     db::{
         Id, NoId,
-        models::{Device, DeviceType, User, WireguardNetwork, device::WireguardNetworkDevice},
+        models::{
+            Device, DeviceState, DeviceType, DeviceVerificationStatus, User, WireguardNetwork,
+            device::WireguardNetworkDevice, device_identity::DeviceAttestationStatus,
+        },
         setup_pool,
     },
     gateway_types::{FirewallPolicy, IpVersion},
@@ -31,7 +34,7 @@ async fn setup_user_and_device(
     let user = user.save(pool).await.unwrap();
 
     let device = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: format!("device-{}", user.id),
@@ -41,8 +44,8 @@ async fn setup_user_and_device(
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let device = device.save(pool).await.unwrap();
 

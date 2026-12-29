@@ -44,6 +44,43 @@ pub fn validate_host_only(ip_or_domain: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn is_hostname(name: &str) -> bool {
+    let valid_label = |label: &str| {
+        (1..=63).contains(&label.len())
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+    };
+    // Catches mistyped IPs, e.g. `10.0.0.256`.
+    let numeric_tld = name
+        .rsplit('.')
+        .next()
+        .is_some_and(|label| label.bytes().all(|c| c.is_ascii_digit()));
+
+    name.len() <= 253 && !numeric_tld && name.split('.').all(valid_label)
+}
+
+/// Clean up and validate comma-separated DNS servers and search domains.
+pub fn normalize_dns(dns: Option<&str>) -> Result<Option<String>, String> {
+    let mut entries = Vec::new();
+    for entry in dns.unwrap_or_default().split(',').map(str::trim) {
+        // Clients may treat an empty domain as "match all".
+        if entry.is_empty() {
+            continue;
+        }
+        if entry.parse::<IpAddr>().is_err() && !is_hostname(entry) {
+            return Err(format!(
+                "Invalid DNS entry '{entry}': expected an IP address or a domain name"
+            ));
+        }
+        entries.push(entry);
+    }
+
+    Ok((!entries.is_empty()).then(|| entries.join(",")))
+}
+
 /// Parse a string with comma-separated IP addresses.
 /// Invalid addresses will be silently ignored.
 #[must_use]
@@ -263,5 +300,38 @@ mod test {
         // The embedded port (:4444) is the first violation the validator encounters.
         let err = validate_host_only("46.101.217.165:4444/testpath?a=b#").unwrap_err();
         assert!(err.contains("must not include a port"), "got: {err}");
+    }
+
+    #[test]
+    fn test_normalize_dns_empty() {
+        for dns in [None, Some(""), Some("  "), Some(" , ,")] {
+            assert_eq!(normalize_dns(dns), Ok(None), "{dns:?}");
+        }
+    }
+
+    #[test]
+    fn test_normalize_dns_drops_empty_entries_and_whitespace() {
+        assert_eq!(
+            normalize_dns(Some(" 10.0.0.1,, fd00::1 , corp.local, tnt,")),
+            Ok(Some("10.0.0.1,fd00::1,corp.local,tnt".to_owned()))
+        );
+    }
+
+    #[test]
+    fn test_normalize_dns_rejects_invalid_entries() {
+        for entry in [
+            "10.0.0.256",
+            "10.0.0.1/24",
+            "10.0.0.1:53",
+            "10.0.0.1 10.0.0.2",
+            "https://corp.local",
+            ".corp.local",
+            "corp..local",
+            "-corp.local",
+            "corp.local\nPostUp = id",
+        ] {
+            let dns = format!("10.0.0.1,{entry}");
+            assert!(normalize_dns(Some(&dns)).is_err(), "{entry}");
+        }
     }
 }

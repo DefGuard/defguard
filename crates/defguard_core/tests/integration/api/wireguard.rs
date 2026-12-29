@@ -3379,3 +3379,50 @@ async fn test_location_group_client_mtus(_: PgPoolOptions, options: PgConnectOpt
         json!([{"client_mtu": 1280, "group_ids": [group_1]}])
     );
 }
+
+#[sqlx::test]
+async fn test_location_dns_sanity_checks(_: PgPoolOptions, options: PgConnectOptions) {
+    let pool = setup_pool(options).await;
+    let (mut client, _client_state) = make_test_client(pool).await;
+    authenticate_admin(&mut client).await;
+
+    let mut data = json!({
+        "name": "network",
+        "address": "10.1.1.1/24",
+        "port": 55555,
+        "endpoint": "192.168.4.14",
+        "allowed_ips": "10.1.1.0/24",
+        "dns": "10.1.1.1, ,corp.local,",
+        "mtu": 1420,
+        "fwmark": 0,
+        "allowed_groups": ["admin"],
+        "allow_all_groups": false,
+        "keepalive_interval": 25,
+        "peer_disconnect_threshold": 300,
+        "acl_enabled": false,
+        "acl_default_allow": false,
+        "mfa_enabled": false,
+        "service_location_mode": "disabled",
+        "posture_checks": [],
+        "mfa_flows": [],
+    });
+
+    let response = client.post("/api/v1/network").json(&data).send().await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let network: WireguardNetwork<Id> = response.json().await;
+    assert_eq!(network.dns.as_deref(), Some("10.1.1.1,corp.local"));
+
+    data["dns"] = json!("10.1.1.1/24");
+    let response = client.post("/api/v1/network").json(&data).send().await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let url = format!("/api/v1/network/{}", network.id);
+    let response = client.put(&url).json(&data).send().await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    data["dns"] = json!(" , ");
+    let response = client.put(&url).json(&data).send().await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let network: WireguardNetwork<Id> = response.json().await;
+    assert_eq!(network.dns, None);
+}

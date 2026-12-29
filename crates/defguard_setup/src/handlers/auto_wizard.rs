@@ -11,7 +11,7 @@ use defguard_common::{
             wizard::{ActiveWizard, Wizard},
         },
     },
-    utils::{parse_address_list, parse_network_address_list},
+    utils::{normalize_dns, parse_address_list, parse_network_address_list},
 };
 use defguard_core::{
     auth::AdminRole,
@@ -271,18 +271,13 @@ pub async fn set_vpn_settings(
         parsed
     };
 
+    let dns = normalize_dns(Some(&vpn_settings.dns_server_ip)).map_err(WebError::BadRequest)?;
+
     network.endpoint = vpn_settings.public_ip;
     network.port = vpn_settings.wireguard_port;
     let mut network = network.set_address(addresses)?;
     network.allowed_ips = allowed_ips;
-    network.dns = {
-        let dns = vpn_settings.dns_server_ip.trim();
-        if dns.is_empty() {
-            None
-        } else {
-            Some(dns.to_owned())
-        }
-    };
+    network.dns = dns;
     network.save(&pool).await?;
 
     advance_auto_wizard_to_step(&pool, AutoAdoptionWizardStep::MfaSettings).await?;

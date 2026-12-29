@@ -29,6 +29,8 @@ use super::support::{
 };
 use crate::tests::common::{HandlerTestContext, TEST_TIMEOUT};
 
+const NEW_PASSWORD: &str = "NewPass2!";
+
 /// `PasswordResetInit` for a completely unknown email must return `Empty`
 /// (the server intentionally hides whether the address exists).
 #[sqlx::test]
@@ -139,7 +141,6 @@ async fn test_password_reset_completes_successfully(_: PgPoolOptions, options: P
     let _ = timeout(TEST_TIMEOUT, context.bidi_events_rx.recv()).await;
 
     // Reset the password.
-    const NEW_PASSWORD: &str = "NewPass2!";
     let response = send_password_reset(&mut context, &token.id, NEW_PASSWORD).await;
 
     match &response.payload {
@@ -231,7 +232,7 @@ async fn test_password_reset_uses_password_reset_session_timeout(
         .await
         .expect("failed to save expired reset session");
 
-    let response = send_password_reset(&mut context, &token.id, "NewPass2!").await;
+    let response = send_password_reset(&mut context, &token.id, NEW_PASSWORD).await;
     assert_eq!(
         assert_error_response(&response),
         tonic::Code::Unauthenticated,
@@ -588,7 +589,6 @@ async fn test_password_reset_completes_for_oidc_user(_: PgPoolOptions, options: 
     let _ = timeout(TEST_TIMEOUT, context.bidi_events_rx.recv()).await;
 
     // Reset: sets the user's first local password.
-    const NEW_PASSWORD: &str = "NewPass2!";
     let reset_response = send_password_reset(&mut context, &token_id, NEW_PASSWORD).await;
     match &reset_response.payload {
         Some(core_response::Payload::Empty(())) => {}

@@ -5,7 +5,7 @@ use secrecy::SecretString;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
 use super::*;
-use crate::db::setup_pool;
+use crate::{db::setup_pool, rsa_key::unbalanced_pkcs8_der};
 
 #[test]
 fn test_smtp_config() {
@@ -771,20 +771,20 @@ async fn test_initialize_runtime_defaults_generates_openid_signing_key(
         .as_deref()
         .expect("database settings should contain OpenID signing key");
 
-    assert!(rsa_private_key_from_pkcs8_der(current_key).is_ok());
-    assert!(rsa_private_key_from_pkcs8_der(db_key).is_ok());
+    assert!(Settings::decode_openid_signing_key_der(current_key).is_ok());
+    assert!(Settings::decode_openid_signing_key_der(db_key).is_ok());
 }
 
-// Keys stored by releases using rsa 0.9 may have unbalanced primes, which must not block startup.
+// rsa 0.10 rejects unbalanced primes; such a key must neither block startup nor be replaced.
 #[sqlx::test]
-async fn test_initialize_runtime_defaults_keeps_unbalanced_openid_signing_key(
+async fn test_initialize_runtime_defaults_tolerates_unbalanced_openid_signing_key(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
     let pool = setup_pool(options).await;
     initialize_current_settings(&pool).await.unwrap();
 
-    let key_der = crate::rsa_key::unbalanced_pkcs8_der();
+    let key_der = unbalanced_pkcs8_der();
 
     let mut settings = Settings::get_current_settings();
     settings.openid_signing_key_der = Some(key_der.clone());
@@ -796,7 +796,7 @@ async fn test_initialize_runtime_defaults_keeps_unbalanced_openid_signing_key(
     let from_db = Settings::get(&pool).await.unwrap().unwrap();
     assert_eq!(current.openid_signing_key_der.as_ref(), Some(&key_der));
     assert_eq!(from_db.openid_signing_key_der.as_ref(), Some(&key_der));
-    assert!(current.openid_key_required().is_ok());
+    assert!(current.openid_key_required().is_err());
 }
 
 #[sqlx::test]

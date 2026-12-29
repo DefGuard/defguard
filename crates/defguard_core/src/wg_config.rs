@@ -10,6 +10,7 @@ use defguard_common::{
             wireguard::{DEFAULT_WIREGUARD_MTU, ServiceLocationMode},
         },
     },
+    utils::normalize_dns,
 };
 use ipnetwork::{IpNetwork, IpNetworkError};
 use thiserror::Error;
@@ -45,6 +46,8 @@ pub(crate) enum WireguardConfigParseError {
     InvalidMTU(String),
     #[error("Invalid FwMark: {0}")]
     InvalidFwMark(String),
+    #[error("{0}")]
+    InvalidDns(String),
     #[error("Missing interface network address")]
     MissingAddress,
 }
@@ -81,7 +84,8 @@ pub(crate) fn parse_wireguard_config(
     let port = port
         .parse()
         .map_err(|_| WireguardConfigParseError::InvalidPort(port.to_owned()))?;
-    let dns = interface_section.get("DNS").map(str::to_owned);
+    let dns = normalize_dns(interface_section.get("DNS"))
+        .map_err(WireguardConfigParseError::InvalidDns)?;
     let mtu = match interface_section.get("MTU") {
         Some(value) => value
             .parse::<i32>()
@@ -335,5 +339,20 @@ mod test {
                 "fc00::11".parse::<IpAddr>().unwrap(),
             ]
         );
+    }
+
+    #[test]
+    fn test_parse_config_invalid_dns() {
+        let config = "
+            [Interface]
+            PrivateKey = GAA2X3DW0WakGVx+DsGjhDpTgg50s1MlmrLf24Psrlg=
+            Address = 10.0.0.1/24
+            ListenPort = 55055
+            DNS = 10.0.0.256
+        ";
+        assert!(matches!(
+            parse_wireguard_config(config),
+            Err(WireguardConfigParseError::InvalidDns(_))
+        ));
     }
 }
