@@ -37,6 +37,8 @@ pub enum TokenError {
     SessionExpired,
     #[error("Enrollment token already used")]
     TokenUsed,
+    #[error("Enrollment token already used to add a device")]
+    EnrollmentTokenAlreadyUsed,
     #[error("Enrollment user not found")]
     UserNotFound,
     #[error("Enrollment user is disabled")]
@@ -85,6 +87,10 @@ impl From<TokenError> for Status {
                 (Code::Unauthenticated, "invalid token")
             }
             TokenError::AlreadyActive => (Code::InvalidArgument, "already active"),
+            TokenError::EnrollmentTokenAlreadyUsed => (
+                Code::InvalidArgument,
+                "enrollment token has already been used, request a new one",
+            ),
             TokenError::WebauthnRegistration(ref msg) => (Code::InvalidArgument, msg.as_str()),
             TokenError::UntrustedAuthenticator(_) => (
                 Code::InvalidArgument,
@@ -433,6 +439,32 @@ impl Token {
         Ok(now + Duration::from_secs(session_timeout_seconds))
     }
 
+    pub async fn attach_device(
+        &self,
+        transaction: &mut PgConnection,
+        device_id: Id,
+    ) -> Result<(), TokenError> {
+        let attached_device_id = query!(
+            "SELECT device_id FROM token WHERE id = $1 FOR UPDATE",
+            self.id
+        )
+        .fetch_optional(&mut *transaction)
+        .await?
+        .ok_or(TokenError::NotFound)?
+        .device_id;
+        if attached_device_id.is_some() {
+            return Err(TokenError::EnrollmentTokenAlreadyUsed);
+        }
+        query!(
+            "UPDATE token SET device_id = $1 WHERE id = $2",
+            device_id,
+            self.id
+        )
+        .execute(transaction)
+        .await?;
+        Ok(())
+    }
+
     pub async fn find_by_id(pool: &PgPool, id: &str) -> Result<Self, TokenError> {
         if let Some(enrollment) = query_as!(
             Self,
@@ -680,7 +712,10 @@ fn enrollment_welcome_email(settings: &Settings) -> Result<String, TokenError> {
 
 #[cfg(test)]
 mod tests {
-    use defguard_common::db::setup_pool;
+    use defguard_common::db::{
+        models::{Device, DeviceType},
+        setup_pool,
+    };
     use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 
     use super::*;
@@ -730,6 +765,20 @@ mod tests {
             Err(TokenError::NotFound) => false,
             Err(err) => panic!("failed to look up token: {err}"),
         }
+    }
+
+    async fn create_test_device(pool: &PgPool, user_id: Id, name: &str) -> Device<Id> {
+        Device::new(
+            name.to_owned(),
+            format!("{name}-pubkey"),
+            user_id,
+            DeviceType::User,
+            None,
+            true,
+        )
+        .save(pool)
+        .await
+        .unwrap()
     }
 
     async fn create_test_user(pool: &PgPool) -> User<Id> {
@@ -815,6 +864,53 @@ mod tests {
                 .unwrap()
         );
         assert!(token_exists(&pool, &token.id).await);
+    }
+
+    #[sqlx::test]
+    async fn test_attach_device_concurrent_requests(_: PgPoolOptions, options: PgConnectOptions) {
+        let pool = setup_pool(options).await;
+        let user = create_test_user(&pool).await;
+        let token = Token::new(
+            user.id,
+            None,
+            None,
+            60,
+            Some(ENROLLMENT_TOKEN_TYPE.to_owned()),
+        );
+        token.save(&pool).await.unwrap();
+        let first_device = create_test_device(&pool, user.id, "first").await;
+        let second_device = create_test_device(&pool, user.id, "second").await;
+
+        let mut first = pool.begin().await.unwrap();
+        token
+            .attach_device(&mut first, first_device.id)
+            .await
+            .unwrap();
+
+        let mut second = tokio::spawn({
+            let pool = pool.clone();
+            let token = token.clone();
+            async move {
+                let mut transaction = pool.begin().await.unwrap();
+                token
+                    .attach_device(&mut transaction, second_device.id)
+                    .await
+            }
+        });
+        assert!(
+            tokio::time::timeout(Duration::from_millis(200), &mut second)
+                .await
+                .is_err(),
+            "second request must wait for the first transaction"
+        );
+
+        first.commit().await.unwrap();
+        assert!(matches!(
+            second.await.unwrap(),
+            Err(TokenError::EnrollmentTokenAlreadyUsed)
+        ));
+        let stored = Token::find_by_id(&pool, &token.id).await.unwrap();
+        assert_eq!(stored.device_id, Some(first_device.id));
     }
 
     #[sqlx::test]

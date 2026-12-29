@@ -198,7 +198,9 @@ impl From<TokenError> for WebError {
             | TokenError::SessionExpired
             | TokenError::TokenUsed
             | TokenError::UserDisabled => Self::Authorization(err.to_string()),
-            TokenError::AlreadyActive => Self::BadRequest(err.to_string()),
+            TokenError::AlreadyActive | TokenError::EnrollmentTokenAlreadyUsed => {
+                Self::BadRequest(err.to_string())
+            }
             TokenError::WebauthnRegistration(_) | TokenError::UntrustedAuthenticator(_) => {
                 Self::BadRequest(err.to_string())
             }
