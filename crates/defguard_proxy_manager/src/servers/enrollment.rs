@@ -15,7 +15,7 @@ use defguard_common::{
 };
 use defguard_core::{
     db::models::enrollment::{
-        ENROLLMENT_TOKEN_TYPE, MFA_CONFIG_SESSION_TIMEOUT, MFA_CONFIG_TOKEN_TYPE, Token,
+        ENROLLMENT_TOKEN_TYPE, MFA_CONFIG_SESSION_TIMEOUT, MFA_CONFIG_TOKEN_TYPE, Token, TokenError,
     },
     device_access::{build_device_config, join_device_to_all_networks},
     enterprise::{
@@ -841,14 +841,13 @@ impl EnrollmentServer {
                     Status::not_found("device not found")
                 })?;
 
-            // Currently not supported
-            if device.device_type != DeviceType::Network {
+            let token_already_used = device.device_type != DeviceType::Network;
+            if token_already_used {
                 error!(
-                    "Device {} added by user {}({:?}) is not a network device. Partial device \
-                    configuration using a token is not supported for non-network devices.",
-                    device.name, user.username, user.id
+                    "Enrollment token of user {}({:?}) has already been used to add device {}.",
+                    user.username, user.id, device.name
                 );
-                return Err(Status::invalid_argument("invalid device type"));
+                return Err(TokenError::EnrollmentTokenAlreadyUsed.into());
             }
 
             device.wireguard_pubkey.clone_from(&request.pubkey);
@@ -950,6 +949,9 @@ impl EnrollmentServer {
                 );
                 Status::internal("unexpected error")
             })?;
+            enrollment_token
+                .attach_device(&mut transaction, device.id)
+                .await?;
             info!("New device created using a token: {device:?}.");
             let _ = update_counts(&self.pool).await;
             debug!(
