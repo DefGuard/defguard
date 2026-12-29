@@ -69,6 +69,7 @@ export const routes = {
   },
   enrollment: '/enrollment',
   activity: '/activity',
+  devices: '/devices',
   network_devices: '/network-devices',
   openid_apps: '/openid',
   webhooks: '/webhooks',
