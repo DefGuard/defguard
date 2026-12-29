@@ -78,7 +78,7 @@ openidconnect = { version = "4.0", default-features = false, features = [
 ] }
 os_info = "3.15"
 parse_link_header = "0.5"
-pgp = { version = "0.22", default-features = false }
+pgp = { version = "0.23", default-features = false }
 prost = "0.14"
 prost-types = "0.14"
 pulldown-cmark = "0.13"

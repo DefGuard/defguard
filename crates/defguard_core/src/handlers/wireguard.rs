@@ -15,7 +15,7 @@ use defguard_common::{
             wireguard::{GroupClientMtu, MappedDevice, ServiceLocationMode},
         },
     },
-    utils::parse_network_address_list,
+    utils::{normalize_dns, parse_network_address_list},
 };
 use ipnetwork::IpNetwork;
 use serde_json::{Value, json};
@@ -178,6 +178,10 @@ impl WireguardNetworkData {
         self.allowed_ips
             .as_ref()
             .map_or(Vec::new(), |ips| parse_network_address_list(ips))
+    }
+
+    pub(crate) fn parse_dns(&self) -> Result<Option<String>, WebError> {
+        normalize_dns(self.dns.as_deref()).map_err(WebError::BadRequest)
     }
 
     pub(crate) fn validate_peer_disconnect_threshold(&self) -> Result<(), WebError> {
@@ -410,13 +414,14 @@ pub(crate) async fn create_network(
     data.validate_allowed_groups()?;
     data.validate_group_client_mtus()?;
     data.validate_connection_monitoring_license()?;
+    let dns = data.parse_dns()?;
 
     let allowed_ips = data.parse_allowed_ips();
     let mut network = WireguardNetwork::new(
         data.name,
         data.port,
         data.endpoint,
-        data.dns,
+        dns,
         allowed_ips,
         data.allow_all_groups,
         data.acl_enabled,
@@ -587,6 +592,7 @@ pub(crate) async fn modify_network(
     data.validate_client_mtu()?;
     data.validate_allowed_groups()?;
     data.validate_group_client_mtus()?;
+    let dns = data.parse_dns()?;
 
     let network = find_network(network_id, &appstate.pool).await?;
     if !network.connection_monitoring {
@@ -603,7 +609,7 @@ pub(crate) async fn modify_network(
 
     network.endpoint = data.endpoint;
     network.port = data.port;
-    network.dns = data.dns;
+    network.dns = dns;
     network.keepalive_interval = data.keepalive_interval;
     network.mtu = data.mtu;
     network.fwmark = data.fwmark;

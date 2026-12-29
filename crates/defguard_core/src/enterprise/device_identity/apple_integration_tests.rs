@@ -93,7 +93,7 @@ async fn test_app_attest_registers_the_attested_key(_: PgPoolOptions, options: P
         .await
         .unwrap()
         .unwrap();
-    assert!(identity.backend == DeviceIdentityBackend::AppleAppAttest);
+    assert_eq!(identity.backend, DeviceIdentityBackend::AppleAppAttest);
     assert_eq!(identity.public_key_der, evidence.public_key_der);
     assert_eq!(identity.apple_key_id, Some(evidence.key_id));
     assert_eq!(identity.apple_sign_count, Some(0));
