@@ -7,10 +7,12 @@ import { type GroupClientMtu, LicenseFeature } from '../../api/types';
 import { AppText } from '../../defguard-ui/components/AppText/AppText';
 import { Badge } from '../../defguard-ui/components/Badge/Badge';
 import { Button } from '../../defguard-ui/components/Button/Button';
+import { FieldError } from '../../defguard-ui/components/FieldError/FieldError';
 import { SizedBox } from '../../defguard-ui/components/SizedBox/SizedBox';
 import { TextStyle, ThemeSpacing, ThemeVariable } from '../../defguard-ui/types';
 import { getGroupsInfoQueryOptions, getLicenseInfoQueryOptions } from '../../query';
 import { canUseEnterpriseFeature } from '../../utils/license';
+import { hasTooSmallMtu } from '../../utils/mtu';
 import { enterpriseBadgeProps } from '../badges/EnterpriseBadge';
 import type { SelectionOption } from '../SelectionSection/type';
 import { GroupMtuCard } from './GroupMtuCard';
@@ -19,12 +21,13 @@ import { GroupMtuModal } from './GroupMtuModal';
 type Props = {
   overrides: GroupClientMtu[];
   onChange: (overrides: GroupClientMtu[]) => void;
+  minMtu: number;
 };
 
 /** Index of the edited override, or `'new'`. */
 type Editing = number | 'new';
 
-export const LocationGroupMtuSection = ({ overrides, onChange }: Props) => {
+export const LocationGroupMtuSection = ({ overrides, onChange, minMtu }: Props) => {
   const [editing, setEditing] = useState<Editing>();
   const [modalOpen, setModalOpen] = useState(false);
   const { data: licenseInfo } = useQuery(getLicenseInfoQueryOptions);
@@ -110,6 +113,9 @@ export const LocationGroupMtuSection = ({ overrides, onChange }: Props) => {
           ))}
         </div>
       )}
+      {!locked && hasTooSmallMtu(overrides, minMtu) && (
+        <FieldError error={m.form_error_min({ value: minMtu })} />
+      )}
       <GroupMtuModal
         isOpen={modalOpen}
         initial={
@@ -121,6 +127,7 @@ export const LocationGroupMtuSection = ({ overrides, onChange }: Props) => {
         }
         groupOptions={editorGroupOptions}
         hasGroups={groupOptions.length > 0}
+        minMtu={minMtu}
         onClose={() => setModalOpen(false)}
         afterClose={() => setEditing(undefined)}
         onSubmit={handleSubmit}

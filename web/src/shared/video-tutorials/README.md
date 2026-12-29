@@ -156,93 +156,90 @@ endpoint on the same server.
               "title": "Defguard overview",
               "description": "A high-level walkthrough of Defguard.",
               "appRoute": "/vpn-overview",
-              "contextAppRoutes": [
-                "/vpn-overview/$locationId",
-                "/settings/"
-              ],
+              "contextAppRoutes": ["/vpn-overview/$locationId", "/settings/"],
               "docsUrl": "https://docs.defguard.net/introduction"
             }
           ]
         }
       ],
-        "placements": {
-          "migrationWizard": {
-            "default": {
+      "placements": {
+        "migrationWizard": {
+          "default": {
+            "video": {
+              "youtubeVideoId": "xyz987GHI12",
+              "title": "Migration wizard guide"
+            },
+            "docs": [
+              {
+                "docsTitle": "Defguard Configuration Guide",
+                "docsUrl": "https://docs.defguard.net/migration"
+              }
+            ]
+          },
+          "steps": {
+            "ca": {
               "video": {
-                "youtubeVideoId": "xyz987GHI12",
-                "title": "Migration wizard guide"
+                "youtubeVideoId": "aaaBBBccc11",
+                "title": "Certificate authority guide"
               },
               "docs": [
                 {
-                  "docsTitle": "Defguard Configuration Guide",
-                  "docsUrl": "https://docs.defguard.net/migration"
-                }
-              ]
-            },
-            "steps": {
-              "ca": {
-                "video": {
-                  "youtubeVideoId": "aaaBBBccc11",
-                  "title": "Certificate authority guide"
+                  "docsTitle": "Certificate authority documentation",
+                  "docsUrl": "https://docs.defguard.net/migration/ca"
                 },
-                "docs": [
-                  {
-                    "docsTitle": "Certificate authority documentation",
-                    "docsUrl": "https://docs.defguard.net/migration/ca"
-                  },
-                  {
-                    "docsTitle": "Certificate authority troubleshooting",
-                    "docsUrl": "https://docs.defguard.net/migration/ca/troubleshooting"
-                  }
-                ]
-              }
+                {
+                  "docsTitle": "Certificate authority troubleshooting",
+                  "docsUrl": "https://docs.defguard.net/migration/ca/troubleshooting"
+                }
+              ]
             }
+          }
+        },
+        "initialSetupWizard": {
+          "default": {
+            "video": {
+              "youtubeVideoId": "bbbCCCddd22",
+              "title": "Initial setup guide"
+            },
+            "docs": [
+              {
+                "docsTitle": "Initial setup documentation",
+                "docsUrl": "https://docs.defguard.net/setup"
+              }
+            ]
           },
-          "initialSetupWizard": {
-            "default": {
+          "steps": {
+            "adminUser": {
+              "docs": [
+                {
+                  "docsTitle": "Admin user documentation",
+                  "docsUrl": "https://docs.defguard.net/setup/admin-user"
+                }
+              ]
+            }
+          }
+        },
+        "autoAdoptionWizard": {
+          "default": {
+            "docs": [
+              {
+                "docsTitle": "Auto adoption documentation",
+                "docsUrl": "https://docs.defguard.net/auto-adoption"
+              }
+            ]
+          },
+          "steps": {
+            "vpnSettings": {
               "video": {
-                "youtubeVideoId": "bbbCCCddd22",
-                "title": "Initial setup guide"
-              },
-              "docs": [
-                {
-                  "docsTitle": "Initial setup documentation",
-                  "docsUrl": "https://docs.defguard.net/setup"
-                }
-              ]
-            },
-            "steps": {
-              "adminUser": {
-                "docs": [
-                  {
-                    "docsTitle": "Admin user documentation",
-                    "docsUrl": "https://docs.defguard.net/setup/admin-user"
-                  }
-                ]
-              }
-            }
-          },
-          "autoAdoptionWizard": {
-            "default": {
-              "docs": [
-                {
-                  "docsTitle": "Auto adoption documentation",
-                  "docsUrl": "https://docs.defguard.net/auto-adoption"
-                }
-              ]
-            },
-            "steps": {
-              "vpnSettings": {
-                "video": {
-                  "youtubeVideoId": "eeeFFFggg55",
-                  "title": "VPN settings guide"
-                }
+                "youtubeVideoId": "eeeFFFggg55",
+                "title": "VPN settings guide"
               }
             }
           }
         }
       }
-   }
+    }
+  }
 }
 ```
 
@@ -250,35 +247,35 @@ endpoint on the same server.
 
 Route tutorial video fields:
 
-| Field | Required | Description |
-|---|---|---|
-| `youtubeVideoId` | Yes | Exactly 11 characters: letters, digits, `-`, `_`. Found in any YouTube video URL after `?v=` or in the short URL path. |
-| `title` | Yes | Non-empty string. Displayed in the section list and as the heading above the player. |
-| `description` | Yes | Non-empty string. Displayed as body text below the player in the tutorials modal. |
-| `appRoute` | Yes | Must start with `/`. Use TanStack Router route definition paths (e.g. `/vpn-overview`, `/vpn-overview/$locationId`), not runtime URLs with concrete param values. |
-| `contextAppRoutes` | No | Optional non-empty array of additional in-app route definition paths where the tutorial should also appear. Each entry must start with `/`. |
-| `docsUrl` | No | Optional valid URL. When present, shown as the external documentation link in the tutorials modal. |
+| Field              | Required | Description                                                                                                                                                       |
+| ------------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `youtubeVideoId`   | Yes      | Exactly 11 characters: letters, digits, `-`, `_`. Found in any YouTube video URL after `?v=` or in the short URL path.                                            |
+| `title`            | Yes      | Non-empty string. Displayed in the section list and as the heading above the player.                                                                              |
+| `description`      | Yes      | Non-empty string. Displayed as body text below the player in the tutorials modal.                                                                                 |
+| `appRoute`         | Yes      | Must start with `/`. Use TanStack Router route definition paths (e.g. `/vpn-overview`, `/vpn-overview/$locationId`), not runtime URLs with concrete param values. |
+| `contextAppRoutes` | No       | Optional non-empty array of additional in-app route definition paths where the tutorial should also appear. Each entry must start with `/`.                       |
+| `docsUrl`          | No       | Optional valid URL. When present, shown as the external documentation link in the tutorials modal.                                                                |
 
 Wizard placement fields:
 
-| Field | Required | Description |
-|---|---|---|
-| `video` | No | Optional video block shown in the wizard sidebar. |
-| `docs` | No | Optional non-empty array of documentation links shown one under another in the wizard sidebar. |
+| Field   | Required | Description                                                                                    |
+| ------- | -------- | ---------------------------------------------------------------------------------------------- |
+| `video` | No       | Optional video block shown in the wizard sidebar.                                              |
+| `docs`  | No       | Optional non-empty array of documentation links shown one under another in the wizard sidebar. |
 
 `video` fields:
 
-| Field | Required | Description |
-|---|---|---|
-| `youtubeVideoId` | Yes | Used to render the thumbnail and embedded player in the wizard sidebar. |
-| `title` | Yes | Displayed next to the thumbnail and used as the iframe title. |
+| Field            | Required | Description                                                             |
+| ---------------- | -------- | ----------------------------------------------------------------------- |
+| `youtubeVideoId` | Yes      | Used to render the thumbnail and embedded player in the wizard sidebar. |
+| `title`          | Yes      | Displayed next to the thumbnail and used as the iframe title.           |
 
 `docs` item fields:
 
-| Field | Required | Description |
-|---|---|---|
-| `docsTitle` | Yes | Text shown in the wizard documentation card. |
-| `docsUrl` | Yes | External URL opened from the wizard documentation card. |
+| Field       | Required | Description                                             |
+| ----------- | -------- | ------------------------------------------------------- |
+| `docsTitle` | Yes      | Text shown in the wizard documentation card.            |
+| `docsUrl`   | Yes      | External URL opened from the wizard documentation card. |
 
 Wizard placement structure:
 
@@ -391,10 +388,10 @@ navigation target, the link target is derived by stripping everything from the
 first dynamic segment onward (`getNavRoot` in `route-key.ts`).
 
 | `appRoute`                  | "Go to" navigates to |
-| --------------------------- | --------------------- |
-| `/vpn-overview`             | `/vpn-overview`       |
-| `/vpn-overview/$locationId` | `/vpn-overview`       |
-| `/acl/rules/$ruleId/edit`   | `/acl/rules`          |
+| --------------------------- | -------------------- |
+| `/vpn-overview`             | `/vpn-overview`      |
+| `/vpn-overview/$locationId` | `/vpn-overview`      |
+| `/acl/rules/$ruleId/edit`   | `/acl/rules`         |
 
 The translated navigation label for the resulting parent route is used as the
 link text (looked up via `getRouteLabel` in `route-label.ts`). If the parent

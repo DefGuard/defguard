@@ -16,11 +16,7 @@ import { openModal } from '../hooks/modalControls/modalsSubjects';
 import { ModalName } from '../hooks/modalControls/modalTypes';
 
 export type LicenseState =
-  | 'noLicense'
-  | 'gracePeriod'
-  | 'expiredLicense'
-  | 'validBusiness'
-  | 'validEnterprise';
+  'noLicense' | 'gracePeriod' | 'expiredLicense' | 'validBusiness' | 'validEnterprise';
 
 export interface LicenseCheckResult {
   result: boolean;

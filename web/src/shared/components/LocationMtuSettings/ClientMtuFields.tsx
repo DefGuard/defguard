@@ -1,10 +1,10 @@
 import type z from 'zod';
 import { m } from '../../../paraglide/messages';
-import { MAX_MTU, MIN_MTU } from '../../constants';
 import { AppText } from '../../defguard-ui/components/AppText/AppText';
 import { SizedBox } from '../../defguard-ui/components/SizedBox/SizedBox';
 import { TextStyle, ThemeSpacing, ThemeVariable } from '../../defguard-ui/types';
 import { withFieldGroup } from '../../form';
+import { validateMtu } from '../../utils/mtu';
 
 type ClientMtuValues = {
   client_mtu_enabled: boolean;
@@ -18,20 +18,15 @@ export const clientMtuFieldNames = {
 } as const;
 
 /** `superRefine` check for a custom client MTU. */
-export const refineClientMtu = (value: ClientMtuValues, context: z.RefinementCtx) => {
+export const refineClientMtu = (
+  value: ClientMtuValues,
+  minMtu: number,
+  context: z.RefinementCtx,
+) => {
   if (!value.client_mtu_enabled) return;
-  if (value.client_mtu === null) {
-    context.addIssue({
-      code: 'custom',
-      path: ['client_mtu'],
-      message: m.form_error_required(),
-    });
-  } else if (value.client_mtu < MIN_MTU || value.client_mtu > MAX_MTU) {
-    context.addIssue({
-      code: 'custom',
-      path: ['client_mtu'],
-      message: m.form_error_invalid(),
-    });
+  const message = validateMtu(value.client_mtu, minMtu);
+  if (message !== undefined) {
+    context.addIssue({ code: 'custom', path: ['client_mtu'], message });
   }
 };
 

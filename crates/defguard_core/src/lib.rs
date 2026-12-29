@@ -36,7 +36,7 @@ use defguard_common::{
             initial_setup_wizard::{InitialSetupState, InitialSetupStep},
             oauth2client::OAuth2Client,
             settings::{initialize_current_settings, update_current_settings},
-            wireguard::ServiceLocationMode,
+            wireguard::{ServiceLocationMode, min_mtu},
             wizard::{ActiveWizard, Wizard},
         },
     },
@@ -1226,6 +1226,11 @@ pub async fn init_vpn_location(
     args: &InitVpnLocationArgs,
 ) -> Result<String, anyhow::Error> {
     let dns = normalize_dns(args.dns.as_deref()).map_err(|err| anyhow!(err))?;
+    let mtu = i32::try_from(args.mtu)?;
+    let min_mtu = min_mtu(&[args.address]);
+    if mtu < min_mtu {
+        return Err(anyhow!("MTU must be at least {min_mtu}"));
+    }
 
     // The ID is predefined
     let network = if let Some(location_id) = args.id {
@@ -1261,7 +1266,7 @@ pub async fn init_vpn_location(
                 ServiceLocationMode::Disabled,
             )
             .set_address([args.address])?;
-            network.mtu = args.mtu as i32;
+            network.mtu = mtu;
             network.fwmark = i64::from(args.fwmark);
             let network = network.save(&mut *transaction).await?;
             if network.id != location_id {
@@ -1302,7 +1307,7 @@ pub async fn init_vpn_location(
             ServiceLocationMode::Disabled,
         )
         .set_address([args.address])?;
-        location.mtu = args.mtu as i32;
+        location.mtu = mtu;
         location.fwmark = i64::from(args.fwmark);
         location.save(pool).await?
     };

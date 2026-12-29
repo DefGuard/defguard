@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { m } from '../../../paraglide/messages';
 import type { GroupClientMtu } from '../../api/types';
-import { MAX_MTU, MIN_MTU } from '../../constants';
 import { Button } from '../../defguard-ui/components/Button/Button';
 import { FieldError } from '../../defguard-ui/components/FieldError/FieldError';
 import { Input } from '../../defguard-ui/components/Input/Input';
@@ -9,6 +8,7 @@ import { Modal } from '../../defguard-ui/components/Modal/Modal';
 import { SizedBox } from '../../defguard-ui/components/SizedBox/SizedBox';
 import { ThemeSpacing } from '../../defguard-ui/types';
 import { isPresent } from '../../defguard-ui/utils/isPresent';
+import { validateMtu } from '../../utils/mtu';
 import { Controls } from '../Controls/Controls';
 import { SelectionSection } from '../SelectionSection/SelectionSection';
 import type { SelectionOption } from '../SelectionSection/type';
@@ -21,6 +21,7 @@ type Props = {
   groupOptions: SelectionOption<number>[];
   /** Whether any groups exist, assigned or not. */
   hasGroups: boolean;
+  minMtu: number;
   onClose: () => void;
   afterClose: () => void;
   onSubmit: (value: GroupClientMtu) => void;
@@ -31,6 +32,7 @@ export const GroupMtuModal = ({
   initial,
   groupOptions,
   hasGroups,
+  minMtu,
   onClose,
   afterClose,
   onSubmit,
@@ -48,6 +50,7 @@ export const GroupMtuModal = ({
         initial={initial}
         groupOptions={groupOptions}
         hasGroups={hasGroups}
+        minMtu={minMtu}
         onClose={onClose}
         onSubmit={onSubmit}
       />
@@ -59,20 +62,16 @@ type ContentProps = {
   initial: GroupClientMtu | null;
   groupOptions: SelectionOption<number>[];
   hasGroups: boolean;
+  minMtu: number;
   onClose: () => void;
   onSubmit: (value: GroupClientMtu) => void;
-};
-
-const validateMtu = (value: number | null): string | undefined => {
-  if (value === null) return m.form_error_required();
-  if (value < MIN_MTU) return m.form_error_min({ value: MIN_MTU });
-  if (value > MAX_MTU) return m.form_error_invalid();
 };
 
 const GroupMtuModalContent = ({
   initial,
   groupOptions,
   hasGroups,
+  minMtu,
   onClose,
   onSubmit,
 }: ContentProps) => {
@@ -87,11 +86,11 @@ const GroupMtuModalContent = ({
   const handleMtuChange = (value: string | number | null) => {
     const next = typeof value === 'number' ? value : null;
     setClientMtu(next);
-    if (isPresent(mtuError)) setMtuError(validateMtu(next));
+    if (isPresent(mtuError)) setMtuError(validateMtu(next, minMtu));
   };
 
   const handleContinue = () => {
-    const error = validateMtu(clientMtu);
+    const error = validateMtu(clientMtu, minMtu);
     setMtuError(error);
     if (error === undefined) setOnGroupStep(true);
   };
@@ -136,7 +135,7 @@ const GroupMtuModalContent = ({
       ) : (
         <>
           <p className="description">
-            {m.location_network_group_mtu_value_description()}
+            {m.location_network_group_mtu_value_description({ value: minMtu })}
           </p>
           <SizedBox height={ThemeSpacing.Xl} />
           <Input
