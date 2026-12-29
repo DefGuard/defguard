@@ -37,7 +37,21 @@ pub const DEFAULT_KEEPALIVE_INTERVAL: i32 = 25;
 pub const DEFAULT_DISCONNECT_THRESHOLD: i32 = 300;
 /// Default MTU for WireGuard interfaces.
 pub const DEFAULT_WIREGUARD_MTU: i32 = 1420; // TODO: use u32 once sqlx supports unsigned integers.
+/// RFC 791
+pub const MIN_MTU_IPV4: i32 = 576;
+/// RFC 8200
+pub const MIN_MTU_IPV6: i32 = 1280;
 const DEFAULT_FWMARK: i64 = 0; // Zero means: don't use firewall mark.
+
+/// IPv6 minimum applies if any address is IPv6.
+#[must_use]
+pub fn min_mtu(addresses: &[IpNetwork]) -> i32 {
+    if addresses.iter().any(IpNetwork::is_ipv6) {
+        MIN_MTU_IPV6
+    } else {
+        MIN_MTU_IPV4
+    }
+}
 
 // Used in process of importing network from WireGuard config.
 #[derive(Clone, Debug, Deserialize, Serialize)]

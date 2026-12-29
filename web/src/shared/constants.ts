@@ -79,6 +79,6 @@ export const gatewayDefaultGrpcPort = 50066;
 
 export const DISMISSED_UPDATE_KEY = 'dismissed-update-version';
 
-/** Smallest MTU WireGuard can carry a packet over. */
-export const MIN_MTU = 72;
+export const MIN_MTU_IPV4 = 576;
+export const MIN_MTU_IPV6 = 1280;
 export const MAX_MTU = 0xffffffff;

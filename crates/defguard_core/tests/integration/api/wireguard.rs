@@ -3309,7 +3309,7 @@ async fn test_location_group_client_mtus(_: PgPoolOptions, options: PgConnectOpt
 
     // Invalid overrides are rejected and leave saved overrides untouched.
     for invalid in [
-        json!([{"client_mtu": 71, "group_ids": [group_1]}]),
+        json!([{"client_mtu": 575, "group_ids": [group_1]}]),
         json!([{"client_mtu": 1280, "group_ids": []}]),
         json!([
             {"client_mtu": 1280, "group_ids": [group_1]},
@@ -3425,4 +3425,71 @@ async fn test_location_dns_sanity_checks(_: PgPoolOptions, options: PgConnectOpt
     assert_eq!(response.status(), StatusCode::OK);
     let network: WireguardNetwork<Id> = response.json().await;
     assert_eq!(network.dns, None);
+}
+
+#[sqlx::test]
+async fn test_location_min_mtu(_: PgPoolOptions, options: PgConnectOptions) {
+    let pool = setup_pool(options).await;
+    let (mut client, client_state) = make_test_client(pool).await;
+    authenticate_admin(&mut client).await;
+    set_enterprise_license();
+
+    let group_id = Group::new("mtu_group")
+        .save(&client_state.pool)
+        .await
+        .unwrap()
+        .id;
+    let location = |address: &str, mtu: i32, client_mtu: i32, group_mtu: i32| {
+        let mut data = location_json_with_group_client_mtus(
+            "network",
+            json!([{"client_mtu": group_mtu, "group_ids": [group_id]}]),
+        );
+        data["address"] = json!(address);
+        data["mtu"] = json!(mtu);
+        data["client_mtu"] = json!(client_mtu);
+        data
+    };
+
+    let response = client
+        .post("/api/v1/network")
+        .json(&location("10.1.1.1/24", 576, 576, 576))
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let network_id = response.json::<Value>().await["id"].as_i64().unwrap();
+    let url = format!("/api/v1/network/{network_id}");
+
+    let dual_stack = "10.1.1.1/24,fc00::1/112";
+    for data in [
+        location(dual_stack, 1279, 1280, 1280),
+        location(dual_stack, 1280, 1279, 1280),
+        location(dual_stack, 1280, 1280, 1279),
+    ] {
+        let response = client.post("/api/v1/network").json(&data).send().await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{data}");
+        let response = client.put(&url).json(&data).send().await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{data}");
+    }
+
+    // Saved overrides are checked against new addresses.
+    let mut data = location(dual_stack, 1280, 1280, 1280);
+    data.as_object_mut().unwrap().remove("group_client_mtus");
+    let response = client.put(&url).json(&data).send().await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let response = client
+        .put(&url)
+        .json(&location(dual_stack, 1280, 1280, 1280))
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // Overrides are ignored without a license.
+    set_cached_license(None);
+    let response = client
+        .put(&url)
+        .json(&location(dual_stack, 1280, 1280, 576))
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
 }

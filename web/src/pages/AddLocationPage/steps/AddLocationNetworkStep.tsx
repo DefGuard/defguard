@@ -1,34 +1,42 @@
+import { useMemo } from 'react';
 import z from 'zod';
 import { useShallow } from 'zustand/react/shallow';
 import { m } from '../../../paraglide/messages';
 import { Controls } from '../../../shared/components/Controls/Controls';
 import { WizardCard } from '../../../shared/components/wizard/WizardCard/WizardCard';
-import { MAX_MTU, MIN_MTU } from '../../../shared/constants';
+import { MAX_MTU } from '../../../shared/constants';
 import { Button } from '../../../shared/defguard-ui/components/Button/Button';
 import { SizedBox } from '../../../shared/defguard-ui/components/SizedBox/SizedBox';
 import { ThemeSpacing } from '../../../shared/defguard-ui/types';
 import { useAppForm } from '../../../shared/form';
 import { formChangeLogic } from '../../../shared/formLogic';
+import { getMinMtu } from '../../../shared/utils/mtu';
 import { AddLocationPageStep, type AddLocationPageStepValue } from '../types';
 import { useAddLocationStore } from '../useAddLocationStore';
 
-const formSchema = z.object({
-  keepalive_interval: z
-    .number(m.form_error_required())
-    // Keepalive is mandatory to prevent idle service locations from disconnecting
-    .min(1, m.form_error_keepalive_min())
-    .max(65535, m.form_error_port_max()),
-  mtu: z.number(m.form_error_required()).min(MIN_MTU).max(MAX_MTU),
-  fwmark: z.number(m.form_error_required()).min(0).max(0xffffffff),
-  peer_disconnect_threshold: z
-    .number(m.form_error_required())
-    .min(120, m.form_error_min({ value: 120 })),
-});
+const getFormSchema = (minMtu: number) =>
+  z.object({
+    keepalive_interval: z
+      .number(m.form_error_required())
+      // Keepalive is mandatory to prevent idle service locations from disconnecting
+      .min(1, m.form_error_keepalive_min())
+      .max(65535, m.form_error_port_max()),
+    mtu: z
+      .number(m.form_error_required())
+      .min(minMtu, m.form_error_min({ value: minMtu }))
+      .max(MAX_MTU),
+    fwmark: z.number(m.form_error_required()).min(0).max(0xffffffff),
+    peer_disconnect_threshold: z
+      .number(m.form_error_required())
+      .min(120, m.form_error_min({ value: 120 })),
+  });
 
-type FormFields = z.infer<typeof formSchema>;
+type FormFields = z.infer<ReturnType<typeof getFormSchema>>;
 
 export const AddLocationNetworkStep = () => {
   const locationType = useAddLocationStore((s) => s.locationType);
+  const address = useAddLocationStore((s) => s.address);
+  const formSchema = useMemo(() => getFormSchema(getMinMtu(address)), [address]);
 
   const defaultValues = useAddLocationStore(
     useShallow(

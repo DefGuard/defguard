@@ -16,10 +16,25 @@ import { SetupEdgeDeployStepAdapter } from './steps/SetupEdgeDeployStepAdapter';
 import { EdgeSetupStep, type EdgeSetupStepValue } from './types';
 import { useEdgeWizardStore } from './useEdgeWizardStore';
 
+const WelcomePageContent = () => {
+  const setIsOnWelcomePage = useEdgeWizardStore((s) => s.setIsOnWelcomePage);
+
+  return (
+    <>
+      <Divider spacing={ThemeSpacing.Xl2} />
+      <Controls>
+        <Button
+          text={m.edge_setup_controls_configure()}
+          onClick={() => setIsOnWelcomePage(false)}
+        />
+      </Controls>
+    </>
+  );
+};
+
 export const EdgeSetupPage = () => {
   const activeStep = useEdgeWizardStore((s) => s.activeStep);
   const isOnWelcomePage = useEdgeWizardStore((s) => s.isOnWelcomePage);
-  const setIsOnWelcomePage = useEdgeWizardStore((s) => s.setIsOnWelcomePage);
   const navigate = useNavigate();
 
   const stepsConfig = useMemo(
@@ -60,18 +75,6 @@ export const EdgeSetupPage = () => {
       confirmation: <SetupConfirmationStep />,
     }),
     [],
-  );
-
-  const WelcomePageContent = () => (
-    <>
-      <Divider spacing={ThemeSpacing.Xl2} />
-      <Controls>
-        <Button
-          text={m.edge_setup_controls_configure()}
-          onClick={() => setIsOnWelcomePage(false)}
-        />
-      </Controls>
-    </>
   );
 
   return (

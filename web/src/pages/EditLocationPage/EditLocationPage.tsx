@@ -34,7 +34,7 @@ import type {
   SelectionSectionCustomRender,
 } from '../../shared/components/SelectionSection/type';
 import { SelectMultiple } from '../../shared/components/SelectMultiple/SelectMultiple';
-import { externalLink, MAX_MTU, MIN_MTU } from '../../shared/constants';
+import { externalLink } from '../../shared/constants';
 import { Button } from '../../shared/defguard-ui/components/Button/Button';
 import { FieldError } from '../../shared/defguard-ui/components/FieldError/FieldError';
 import { Helper } from '../../shared/defguard-ui/components/Helper/Helper';
@@ -60,6 +60,7 @@ import {
   canUseBusinessFeature,
   canUseEnterpriseFeature,
 } from '../../shared/utils/license';
+import { getMinMtu, hasTooSmallMtu, validateMtu } from '../../shared/utils/mtu';
 import { confirmLocationPostureChange } from '../../shared/utils/postureWarning';
 import { Validate } from '../../shared/validate';
 import postureCheckShield from './assets/posture_check_shield.png';
@@ -176,7 +177,7 @@ const formSchema = z
       // Keepalive is mandatory to prevent idle service locations from disconnecting
       .min(1, m.form_error_keepalive_min())
       .max(65535, m.form_error_port_max()),
-    mtu: z.number(m.form_error_required()).min(MIN_MTU).max(MAX_MTU),
+    mtu: z.number(m.form_error_required()),
     client_mtu_enabled: z.boolean(),
     client_mtu: z.number().nullable(),
     fwmark: z.number(m.form_error_required()).min(0).max(0xffffffff),
@@ -191,7 +192,12 @@ const formSchema = z
     connection_monitoring: z.boolean(),
   })
   .superRefine((value, context) => {
-    refineClientMtu(value, context);
+    const minMtu = getMinMtu(value.address);
+    const mtuError = validateMtu(value.mtu, minMtu);
+    if (mtuError !== undefined) {
+      context.addIssue({ code: 'custom', path: ['mtu'], message: mtuError });
+    }
+    refineClientMtu(value, minMtu, context);
 
     if (!value.allow_all_groups && value.allowed_groups.length === 0) {
       context.addIssue({
@@ -390,6 +396,10 @@ const EditLocationForm = ({
   const canUseAllowedIpsFromAcl = canUseEnterpriseFeature(
     licenseInfo,
     LicenseFeature.AclAllowedIps,
+  ).result;
+  const canUseGroupMtu = canUseEnterpriseFeature(
+    licenseInfo,
+    LicenseFeature.GroupMTUOverride,
   ).result;
   const canUseConnectionMonitoring = canUseEnterpriseFeature(licenseInfo).result;
   const canUseBusiness = canUseBusinessFeature(licenseInfo).result;
@@ -614,6 +624,15 @@ const EditLocationForm = ({
         return;
       }
 
+      // Error is shown in the group MTU section.
+      if (
+        canUseGroupMtu &&
+        value.client_mtu_enabled &&
+        hasTooSmallMtu(pendingGroupMtus, getMinMtu(value.address))
+      ) {
+        return;
+      }
+
       const changedFields = getDisconnectRelevantChangedFields(
         getDisconnectRelevantLocationData(
           buildLocationSubmissionData(
@@ -827,10 +846,15 @@ const EditLocationForm = ({
               clientMtuEnabled && (
                 <>
                   <SizedBox height={ThemeSpacing.Xl2} />
-                  <LocationGroupMtuSection
-                    overrides={pendingGroupMtus}
-                    onChange={setPendingGroupMtus}
-                  />
+                  <form.Subscribe selector={(state) => getMinMtu(state.values.address)}>
+                    {(minMtu) => (
+                      <LocationGroupMtuSection
+                        overrides={pendingGroupMtus}
+                        onChange={setPendingGroupMtus}
+                        minMtu={minMtu}
+                      />
+                    )}
+                  </form.Subscribe>
                 </>
               )
             }
