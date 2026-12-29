@@ -8,7 +8,7 @@ use crate::{
     random::gen_alphanumeric,
 };
 
-#[derive(Clone, PartialEq, Type)]
+#[derive(Clone, Copy, PartialEq, Type)]
 #[repr(i16)]
 pub enum SessionState {
     // Discriminants are pinned because they are stored in the `session.state` column.
@@ -77,7 +77,7 @@ impl Session {
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
             self.id,
             self.user_id,
-            self.state.clone() as i16,
+            self.state as i16,
             self.created,
             self.expires,
             self.webauthn_challenge,
@@ -93,7 +93,7 @@ impl Session {
     pub async fn set_state(&mut self, pool: &PgPool, state: SessionState) -> sqlx::Result<()> {
         query!(
             "UPDATE session SET state = $1 WHERE id = $2",
-            state.clone() as i16,
+            state as i16,
             self.id
         )
         .execute(pool)

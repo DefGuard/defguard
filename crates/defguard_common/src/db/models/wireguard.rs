@@ -83,7 +83,7 @@ impl DateTimeAggregation {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize, Type)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize, Type)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[sqlx(type_name = "location_mfa_mode", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]
@@ -104,7 +104,7 @@ impl fmt::Display for LocationMfaMode {
     }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize, Type)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Hash, PartialEq, Serialize, Type)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[sqlx(type_name = "service_location_mode", rename_all = "lowercase")]
 #[serde(rename_all = "lowercase")]

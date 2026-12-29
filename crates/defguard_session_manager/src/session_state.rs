@@ -111,7 +111,7 @@ impl SessionState {
     ) -> Self {
         Self {
             session_id: session.id,
-            state: session.state.clone(),
+            state: session.state,
             last_stats_update: LastGatewayUpdate::new(),
             event_context_data,
         }

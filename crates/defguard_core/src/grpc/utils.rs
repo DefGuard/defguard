@@ -200,7 +200,7 @@ pub async fn build_device_config_response(
             }
 
             if should_omit_location_for_device(
-                device_config.location_mfa_mode.clone(),
+                device_config.location_mfa_mode,
                 device_info.as_ref(),
             ) {
                 info!(

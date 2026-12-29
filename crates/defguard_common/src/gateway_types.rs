@@ -23,7 +23,7 @@ pub enum FirewallPolicy {
 }
 
 /// IP protocol version a firewall rule applies to.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum IpVersion {
     #[default]
     Unspecified,
@@ -32,7 +32,7 @@ pub enum IpVersion {
 }
 
 /// Network protocol matched by a firewall rule.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Protocol {
     Unspecified,
     Icmp,

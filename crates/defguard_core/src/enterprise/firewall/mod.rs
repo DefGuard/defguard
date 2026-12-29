@@ -436,7 +436,7 @@ fn create_rules(
             protocols: gw_protocols,
             verdict: FirewallPolicy::Allow,
             comment: Some(format!("{comment} ALLOW")),
-            ip_version: ip_version.clone(),
+            ip_version,
         };
         debug!("ALLOW rule generated from ACL: {rule:?}");
         Some(rule)

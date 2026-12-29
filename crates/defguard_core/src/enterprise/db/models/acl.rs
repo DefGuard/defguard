@@ -147,7 +147,7 @@ impl From<PortRange> for PgRange<i32> {
 /// Applied state does NOT guarantee that all locations have received the rule
 /// and performed appropriate operations, only that the next time configuration
 /// is being sent it will include this rule.
-#[derive(Clone, Debug, Default, Deserialize, Hash, Serialize, PartialEq, Type)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Hash, Serialize, PartialEq, Type)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[sqlx(type_name = "aclrule_state", rename_all = "lowercase")]
 pub enum RuleState {
@@ -1234,7 +1234,7 @@ impl AclRule<Id> {
         Ok(AclRuleInfo {
             id: self.id,
             parent_id: self.parent_id,
-            state: self.state.clone(),
+            state: self.state,
             name: self.name.clone(),
             modified_at: self.modified_at,
             modified_by: self.modified_by.clone(),
@@ -1633,7 +1633,7 @@ impl AclAliasInfo {
 /// since they do not cause any changes to locations until they
 /// are used by a rule.
 /// `Deleted` state is also omitted since we don't allow deleting if an alias is used by any rules.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, Type)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[sqlx(type_name = "aclalias_state", rename_all = "lowercase")]
 pub enum AliasState {
@@ -1646,7 +1646,7 @@ pub enum AliasState {
 /// - `destination`: the alias defines a complete destination that an ACL rule applies to.
 /// - `component`: the alias defines parts of a destination and is combined with the parts
 ///   defined in the ACL rule itself.
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Type)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Type)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[sqlx(type_name = "aclalias_kind", rename_all = "lowercase")]
 pub enum AliasKind {
@@ -1762,7 +1762,7 @@ impl AclAlias {
         debug!("Deleting alias {id} of kind {kind:?}");
 
         // find the existing alias
-        let existing_alias = AclAlias::find_by_id_and_kind(&mut *conn, id, kind.clone())
+        let existing_alias = AclAlias::find_by_id_and_kind(&mut *conn, id, kind)
             .await?
             .ok_or_else(|| {
                 error!("Deletion of nonexistent alias ({id}) failed");
@@ -1816,7 +1816,7 @@ impl AclAlias {
         );
         let mut transaction = pool.begin().await?;
         for id in aliases {
-            Self::delete_by_kind(&mut transaction, *id, kind.clone()).await?;
+            Self::delete_by_kind(&mut transaction, *id, kind).await?;
         }
         transaction.commit().await?;
         info!(
@@ -1849,7 +1849,7 @@ impl AclAlias {
         let mut affected_rules = Vec::new();
 
         for id in aliases {
-            let alias = AclAlias::find_by_id_and_kind(&mut *transaction, *id, kind.clone())
+            let alias = AclAlias::find_by_id_and_kind(&mut *transaction, *id, kind)
                 .await?
                 .ok_or_else(|| match kind {
                     AliasKind::Component => AclError::AliasNotFoundError(*id),
@@ -2064,8 +2064,8 @@ impl AclAlias<Id> {
             id: self.id,
             parent_id: self.parent_id,
             name: self.name.clone(),
-            kind: self.kind.clone(),
-            state: self.state.clone(),
+            kind: self.kind,
+            state: self.state,
             addresses: self.addresses.clone(),
             ports: self.ports.clone().into_iter().map(Into::into).collect(),
             protocols: self.protocols.clone(),
