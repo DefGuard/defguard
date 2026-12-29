@@ -65,7 +65,7 @@ pub(crate) struct GatewayHandler {
     gateway: Gateway<Id>,
     message_id: AtomicU64,
     pool: PgPool,
-    events_rx: UnboundedReceiver<GatewayCommand>,
+    events_rx: UnboundedReceiver<Arc<GatewayCommand>>,
     connection_events_tx: UnboundedSender<GatewayConnectionEvent>,
     peer_stats_tx: UnboundedSender<PeerStatsUpdate>,
     certs_rx: watch::Receiver<Arc<HashMap<Id, String>>>,
@@ -89,7 +89,7 @@ impl GatewayHandler {
     pub fn new(
         gateway: Gateway<Id>,
         pool: PgPool,
-        events_rx: UnboundedReceiver<GatewayCommand>,
+        events_rx: UnboundedReceiver<Arc<GatewayCommand>>,
         connection_events_tx: UnboundedSender<GatewayConnectionEvent>,
         peer_stats_tx: UnboundedSender<PeerStatsUpdate>,
         certs_rx: watch::Receiver<Arc<HashMap<Id, String>>>,
@@ -537,7 +537,7 @@ impl GatewayHandler {
                 Some(event) = self.events_rx.recv() => {
                     // Events are discarded until configuration has been sent.
                     if let Some(handler) = updates_handler.as_mut()
-                        && handler.handle_event(event).await.is_err()
+                        && handler.handle_event(&event).await.is_err()
                     {
                         error!("Closing update stream to {}", self.gateway);
                         updates_handler = None;
@@ -748,7 +748,7 @@ impl GatewayHandler {
     pub(crate) fn new_with_test_socket(
         gateway: Gateway<Id>,
         pool: PgPool,
-        events_rx: UnboundedReceiver<GatewayCommand>,
+        events_rx: UnboundedReceiver<Arc<GatewayCommand>>,
         connection_events_tx: UnboundedSender<GatewayConnectionEvent>,
         peer_stats_tx: UnboundedSender<PeerStatsUpdate>,
         certs_rx: watch::Receiver<Arc<HashMap<Id, String>>>,

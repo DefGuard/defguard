@@ -38,7 +38,7 @@ use tokio::{
     net::UnixListener,
     sync::{
         Notify,
-        mpsc::{self, UnboundedReceiver, UnboundedSender},
+        mpsc::{self, UnboundedReceiver, UnboundedSender, error::SendError},
         oneshot, watch,
     },
     task::JoinHandle,
@@ -632,13 +632,25 @@ impl Drop for ManagerTestContext {
     }
 }
 
+/// Wraps commands in `Arc`, as the manager does before dispatching them.
+pub(crate) struct HandlerEventSender<'a>(&'a UnboundedSender<Arc<GatewayCommand>>);
+
+impl HandlerEventSender<'_> {
+    pub(crate) fn send(
+        &self,
+        command: GatewayCommand,
+    ) -> Result<(), SendError<Arc<GatewayCommand>>> {
+        self.0.send(Arc::new(command))
+    }
+}
+
 pub(crate) struct HandlerTestContext {
     pub(crate) pool: PgPool,
     pub(crate) network: WireguardNetwork<Id>,
     pub(crate) gateway: Gateway<Id>,
     pub(crate) peer_stats_rx: UnboundedReceiver<PeerStatsUpdate>,
     pub(crate) connection_events_rx: UnboundedReceiver<GatewayConnectionEvent>,
-    events_tx: Option<UnboundedSender<GatewayCommand>>,
+    events_tx: Option<UnboundedSender<Arc<GatewayCommand>>>,
     pub(crate) mock_gateway: Option<MockGatewayHarness>,
     handler_task: Option<JoinHandle<anyhow::Result<()>>>,
 }
@@ -683,10 +695,12 @@ impl HandlerTestContext {
         }
     }
 
-    pub(crate) fn events_tx(&self) -> &UnboundedSender<GatewayCommand> {
-        self.events_tx
-            .as_ref()
-            .expect("events sender already taken from context")
+    pub(crate) fn events_tx(&self) -> HandlerEventSender<'_> {
+        HandlerEventSender(
+            self.events_tx
+                .as_ref()
+                .expect("events sender already taken from context"),
+        )
     }
 
     pub(crate) fn take_connection_events_rx(

@@ -29,7 +29,7 @@ use crate::{
 const GATEWAY_TABLE_TRIGGER: &str = "gateway_change";
 
 /// Per-Gateway channels feeding each `GatewayHandler`.
-pub(crate) type EventSenders = Arc<Mutex<HashMap<Id, UnboundedSender<GatewayCommand>>>>;
+pub(crate) type EventSenders = Arc<Mutex<HashMap<Id, UnboundedSender<Arc<GatewayCommand>>>>>;
 
 pub struct GatewayManager {
     clients: Arc<Mutex<HashMap<Id, Client>>>,
@@ -128,7 +128,7 @@ impl GatewayManager {
     fn build_handler(
         &self,
         gateway: Gateway<Id>,
-        events_rx: UnboundedReceiver<GatewayCommand>,
+        events_rx: UnboundedReceiver<Arc<GatewayCommand>>,
         certs_rx: watch::Receiver<Arc<HashMap<Id, String>>>,
     ) -> Result<GatewayHandler, GatewayError> {
         // Reuse any outstanding "disconnect sent" flag for this Gateway so a reconnect email is
@@ -197,12 +197,14 @@ impl GatewayManager {
         let _dispatch_events_task = self.events_rx.take().map(|mut events_rx| {
             let event_senders = Arc::clone(&self.event_senders);
             AbortTaskOnDrop::new(tokio::spawn(async move {
-                while let Some(ref event) = events_rx.recv().await {
+                while let Some(event) = events_rx.recv().await {
+                    // Shared, because most handlers skip events for other locations.
+                    let event = Arc::new(event);
                     // Send the event to all handlers, dropping closed channels.
                     event_senders
                         .lock()
                         .expect("Failed to lock GatewayManager::event_senders")
-                        .retain(|_, events_tx| events_tx.send(event.clone()).is_ok());
+                        .retain(|_, events_tx| events_tx.send(Arc::clone(&event)).is_ok());
                 }
             }))
         });
