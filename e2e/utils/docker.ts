@@ -14,7 +14,43 @@ const dockerFilePathAutoAdoption = path.resolve(
 );
 const dockerComposeAutoAdoption = `docker compose -f ${dockerFilePathAutoAdoption}`;
 
-const waitForCoreHealth = `until curl -sf ${testsConfig.CORE_BASE_URL}/health > /dev/null; do sleep 1; done`;
+// Normal startup takes a few seconds. The limit leaves room for a busy CI host.
+const STARTUP_TIMEOUT_MS = 60_000;
+
+const startupError = (compose: string, problem: string) => {
+  const logs = execSync(`${compose} logs --no-color --tail 200 core 2>&1`).toString();
+  return new Error(
+    `${problem} within ${STARTUP_TIMEOUT_MS / 1000} seconds. Core logs:\n${logs}`,
+  );
+};
+
+const waitForCoreHealth = (compose: string) => {
+  // Require exactly 200 - setup server may return other codes during transition.
+  const status = `curl -s -m 5 -o /dev/null -w '%{http_code}' ${testsConfig.CORE_BASE_URL}/health`;
+  try {
+    execSync(`until [ "$(${status})" = 200 ]; do sleep 1; done`, {
+      timeout: STARTUP_TIMEOUT_MS,
+    });
+  } catch {
+    throw startupError(compose, 'Core did not become healthy');
+  }
+};
+
+export const dockerWaitForCore = () => waitForCoreHealth(dockerCompose);
+
+export const dockerWaitForCoreAutoAdoption = () =>
+  waitForCoreHealth(dockerComposeAutoAdoption);
+
+// Poll until all components in the auto adoption result report success.
+export const dockerWaitForAutoAdoption = async (isAdopted: () => Promise<boolean>) => {
+  const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+  while (!(await isAdopted())) {
+    if (Date.now() > deadline) {
+      throw startupError(dockerComposeAutoAdoption, 'Auto adoption did not succeed');
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+};
 
 // Run a SQL statement in the postgres maintenance database.
 const psql = (sql: string) =>
@@ -40,7 +76,7 @@ export const dockerCreateSnapshot = () => {
   psql('DROP DATABASE IF EXISTS defguard_template');
   psql('CREATE DATABASE defguard_template TEMPLATE defguard OWNER defguard');
   execSync(`${dockerCompose} start core`);
-  execSync(waitForCoreHealth);
+  dockerWaitForCore();
 };
 
 export const dockerCheckContainers = (): boolean => {
@@ -73,7 +109,7 @@ export const dockerRestart = () => {
     psql('DROP DATABASE defguard');
     psql('CREATE DATABASE defguard TEMPLATE defguard_template OWNER defguard');
     execSync(`${dockerCompose} start core`);
-    execSync(waitForCoreHealth);
+    dockerWaitForCore();
   }
 };
 
@@ -102,7 +138,7 @@ export const dockerCreateSnapshotAutoAdoption = () => {
   psqlAutoAdoption('DROP DATABASE IF EXISTS defguard_template');
   psqlAutoAdoption('CREATE DATABASE defguard_template TEMPLATE defguard OWNER defguard');
   execSync(`${dockerComposeAutoAdoption} start core`);
-  execSync(waitForCoreHealth);
+  dockerWaitForCoreAutoAdoption();
 };
 
 export const dockerRestartAutoAdoption = () => {
@@ -118,7 +154,7 @@ export const dockerRestartAutoAdoption = () => {
       'CREATE DATABASE defguard TEMPLATE defguard_template OWNER defguard',
     );
     execSync(`${dockerComposeAutoAdoption} start core`);
-    execSync(waitForCoreHealth);
+    dockerWaitForCoreAutoAdoption();
   }
 };
 
