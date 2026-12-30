@@ -85,7 +85,7 @@ pulldown-cmark = "0.13"
 rand = "0.10"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem", "x509-parser"] }
 regex = "1.10"
-reqwest = { version = "0.12", features = ["json"] }
+reqwest = { version = "0.13", features = ["json"] }
 rsa = "0.10"
 rust-ini = "0.21"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum"] }
@@ -159,11 +159,11 @@ ua-parser = "0.2"
 utoipa = { version = "6", features = ["axum_extras", "time", "uuid"] }
 utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 uuid = { version = "1.24", features = ["v4"] }
-webauthn-authenticator-rs = "0.5"
-webauthn-rs = { version = "0.5", features = [
+webauthn-authenticator-rs = "0.6"
+webauthn-rs = { version = "0.6", features = [
     "danger-allow-state-serialisation",
 ] }
-webauthn-rs-proto = "0.5"
+webauthn-rs-proto = "0.6"
 x25519-dalek = { version = "3.0", features = ["getrandom", "static_secrets"] }
 x509-parser = "0.18"
 
