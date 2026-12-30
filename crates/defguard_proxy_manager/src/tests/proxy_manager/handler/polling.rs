@@ -99,7 +99,10 @@ async fn poll_client_traffic_policy(context: &mut HandlerTestContext, token: &st
     }
 }
 
-async fn poll_device_status(context: &mut HandlerTestContext, token: &str) -> Option<i32> {
+async fn poll_instance_info(
+    context: &mut HandlerTestContext,
+    token: &str,
+) -> client_types::InstanceInfo {
     context.mock_proxy().send_request(CoreRequest {
         id: 40,
         device_info: None,
@@ -113,12 +116,10 @@ async fn poll_device_status(context: &mut HandlerTestContext, token: &str) -> Op
 
     let response = context.mock_proxy_mut().recv_outbound().await;
     match response.payload {
-        Some(core_response::Payload::InstanceInfo(info)) => {
-            info.device_config
-                .and_then(|config| config.instance)
-                .expect("InstanceInfo should contain instance info")
-                .device_status
-        }
+        Some(core_response::Payload::InstanceInfo(info)) => info
+            .device_config
+            .and_then(|config| config.instance)
+            .expect("InstanceInfo should contain instance info"),
         other => panic!(
             "expected InstanceInfo response, got: {:?}",
             other.as_ref().map(std::mem::discriminant)
@@ -632,29 +633,60 @@ async fn test_polling_reports_device_status(_: PgPoolOptions, options: PgConnect
     let token = create_polling_token(&context.pool, device.id).await;
 
     assert_eq!(
-        poll_device_status(&mut context, &token).await,
+        poll_instance_info(&mut context, &token).await.device_status,
         Some(client_types::DeviceStatus::Unverified as i32)
     );
 
     device.verification = DeviceVerificationStatus::Pending;
     device.save(&context.pool).await.unwrap();
     assert_eq!(
-        poll_device_status(&mut context, &token).await,
+        poll_instance_info(&mut context, &token).await.device_status,
         Some(client_types::DeviceStatus::Unverified as i32)
     );
 
     device.verification = DeviceVerificationStatus::Verified;
     device.save(&context.pool).await.unwrap();
     assert_eq!(
-        poll_device_status(&mut context, &token).await,
+        poll_instance_info(&mut context, &token).await.device_status,
         Some(client_types::DeviceStatus::Verified as i32)
     );
 
     device.state = DeviceState::Blocked;
     device.save(&context.pool).await.unwrap();
     assert_eq!(
-        poll_device_status(&mut context, &token).await,
+        poll_instance_info(&mut context, &token).await.device_status,
         Some(client_types::DeviceStatus::Blocked as i32)
+    );
+
+    clear_test_license();
+    context.finish().await.expect_server_finished().await;
+}
+
+#[sqlx::test]
+async fn test_polling_reports_license_info(_: PgPoolOptions, options: PgConnectOptions) {
+    let mut context = HandlerTestContext::new(options).await;
+    complete_proxy_handshake(&mut context).await;
+    let (_user, device) = create_user_with_device(&context.pool).await;
+    let token = create_polling_token(&context.pool, device.id).await;
+
+    set_test_license(LicenseTier::Business);
+    let license_info = poll_instance_info(&mut context, &token)
+        .await
+        .license_info
+        .expect("InstanceInfo should contain license info");
+    assert_eq!(license_info.tier(), client_types::LicenseTier::Business);
+    assert_eq!(license_info.features, [] as [i32; 0]);
+
+    set_test_license(LicenseTier::Enterprise);
+    let license_info = poll_instance_info(&mut context, &token)
+        .await
+        .license_info
+        .expect("InstanceInfo should contain license info");
+    assert_eq!(license_info.tier(), client_types::LicenseTier::Enterprise);
+    assert!(
+        license_info
+            .features()
+            .any(|feature| feature == client_types::LicenseFeature::DevicePosture)
     );
 
     clear_test_license();

@@ -14,6 +14,9 @@ use defguard_common::{
     global_value,
     types::proxy::ProxyControlMessage,
 };
+use defguard_proto::client_types::{
+    LicenseFeature as ClientLicenseFeature, LicenseTier as ClientLicenseTier,
+};
 use humantime::format_duration;
 use pgp::{
     composed::{Deserializable, DetachedSignature, SignedPublicKey},
@@ -108,6 +111,15 @@ impl TryFrom<LicenseTierProto> for LicenseTier {
     }
 }
 
+impl From<LicenseTier> for ClientLicenseTier {
+    fn from(tier: LicenseTier) -> Self {
+        match tier {
+            LicenseTier::Business => Self::Business,
+            LicenseTier::Enterprise => Self::Enterprise,
+        }
+    }
+}
+
 /// Represents support types
 ///
 /// Variant order must be maintained to reflect protos order
@@ -182,6 +194,19 @@ impl TryFrom<LicenseFeatureProto> for LicenseFeature {
             LicenseFeatureProto::Unspecified => {
                 Err(LicenseError::DecodeError("Unspecified license feature"))
             }
+        }
+    }
+}
+
+impl From<LicenseFeature> for ClientLicenseFeature {
+    fn from(feature: LicenseFeature) -> Self {
+        match feature {
+            LicenseFeature::ServiceLocations => Self::ServiceLocations,
+            LicenseFeature::DevicePosture => Self::DevicePosture,
+            LicenseFeature::AclAllowedIps => Self::AclAllowedIps,
+            LicenseFeature::ComponentHa => Self::ComponentHa,
+            LicenseFeature::GroupMTUOverride => Self::GroupMtuOverride,
+            LicenseFeature::Fido2 => Self::Fido2,
         }
     }
 }

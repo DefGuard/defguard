@@ -14,7 +14,7 @@ use reqwest::Url;
 use sqlx::{PgExecutor, PgPool};
 
 use crate::enterprise::{
-    LicenseFeature,
+    LicenseFeature, client_license_info,
     db::models::{
         enterprise_settings::{
             ClientTrafficPolicy, EnterpriseSettings, resolve_client_traffic_policy,
@@ -40,7 +40,7 @@ pub mod proto {
 }
 
 use defguard_proto::client_types::{
-    DeviceStatus, MfaCapabilities, MfaMethod, MfaUserState,
+    DeviceStatus, LicenseInfo, MfaCapabilities, MfaMethod, MfaUserState,
     OpenIdProviderKind as ProtoOpenIdProviderKind,
 };
 
@@ -52,7 +52,7 @@ pub struct InstanceInfo {
     proxy_url: Url,
     username: String,
     client_traffic_policy: ClientTrafficPolicy,
-    enterprise_enabled: bool,
+    license_info: Option<LicenseInfo>,
     openid_display_name: Option<String>,
     openid_provider_kind: Option<OpenIdProviderKind>,
     disable_tunnels: bool,
@@ -116,7 +116,7 @@ impl InstanceInfo {
             proxy_url,
             username: user.username.clone(),
             client_traffic_policy,
-            enterprise_enabled: is_business_license_active(),
+            license_info: client_license_info(),
             openid_display_name,
             openid_provider_kind,
             disable_tunnels: enterprise_settings.disable_tunnels,
@@ -154,7 +154,9 @@ impl From<InstanceInfo> for defguard_proto::client_types::InstanceInfo {
             disable_all_traffic: instance.client_traffic_policy
                 == ClientTrafficPolicy::DisableAllTraffic,
             client_traffic_policy: Some(instance.client_traffic_policy as i32),
-            enterprise_enabled: instance.enterprise_enabled,
+            #[allow(deprecated, reason = "clients before 2.3 read only this flag")]
+            enterprise_enabled: instance.license_info.is_some(),
+            license_info: instance.license_info,
             openid_display_name: instance.openid_display_name,
             openid_provider_kind: instance
                 .openid_provider_kind

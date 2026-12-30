@@ -20,7 +20,9 @@ use defguard_common::{
 };
 use defguard_proto::{
     client_types::{
-        DeviceStatus, InstanceInfo as ProtoInstanceInfo, LocationMfaMode, MfaMethod, MfaStep,
+        DeviceStatus, InstanceInfo as ProtoInstanceInfo, LicenseFeature as ClientLicenseFeature,
+        LicenseInfo as ClientLicenseInfo, LicenseTier as ClientLicenseTier, LocationMfaMode,
+        MfaMethod, MfaStep,
     },
     proxy::DeviceInfo,
 };
@@ -29,11 +31,12 @@ use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
+use time::{Duration, OffsetDateTime};
 use tonic::Code;
 
 use super::{InstanceInfo, build_device_config_response, build_wire_steps};
 use crate::enterprise::license::{
-    License, LicenseTier, SupportType, get_cached_license, set_cached_license,
+    License, LicenseFeature, LicenseTier, SupportType, get_cached_license, set_cached_license,
     test_support::set_test_license,
 };
 
@@ -973,6 +976,82 @@ async fn test_instance_info_offers_fido2_setup_only_with_enterprise_license(
             ]
             .map(|method| method as i32)
         );
+    }
+
+    set_cached_license(saved_license);
+}
+
+#[sqlx::test]
+async fn test_instance_info_reports_license(_: PgPoolOptions, options: PgConnectOptions) {
+    let pool = setup_pool(options).await;
+    init_settings(&pool).await;
+    let user = create_user(&pool).await;
+    let settings = Settings::get_current_settings();
+    let saved_license = get_cached_license().clone();
+
+    let reported = |tier: ClientLicenseTier, features: &[ClientLicenseFeature]| {
+        Some(ClientLicenseInfo {
+            tier: tier as i32,
+            features: features.iter().map(|feature| *feature as i32).collect(),
+        })
+    };
+    let cases = [
+        (None, None),
+        (
+            Some(business_license()),
+            reported(ClientLicenseTier::Business, &[]),
+        ),
+        (
+            Some(License {
+                features: vec![LicenseFeature::DevicePosture, LicenseFeature::Fido2],
+                ..business_license()
+            }),
+            reported(
+                ClientLicenseTier::Business,
+                &[
+                    ClientLicenseFeature::DevicePosture,
+                    ClientLicenseFeature::Fido2,
+                ],
+            ),
+        ),
+        (
+            Some(License {
+                tier: LicenseTier::Enterprise,
+                ..business_license()
+            }),
+            reported(
+                ClientLicenseTier::Enterprise,
+                &[
+                    ClientLicenseFeature::ServiceLocations,
+                    ClientLicenseFeature::DevicePosture,
+                    ClientLicenseFeature::AclAllowedIps,
+                    ClientLicenseFeature::ComponentHa,
+                    ClientLicenseFeature::GroupMtuOverride,
+                    ClientLicenseFeature::Fido2,
+                ],
+            ),
+        ),
+        (
+            Some(License {
+                tier: LicenseTier::Enterprise,
+                subscription: true,
+                valid_until: Some(OffsetDateTime::now_utc() - Duration::days(365)),
+                ..business_license()
+            }),
+            None,
+        ),
+    ];
+    for (license, expected) in cases {
+        set_cached_license(license);
+        let instance: ProtoInstanceInfo = InstanceInfo::build(&pool, &settings, &user, None, None)
+            .await
+            .expect("failed to build instance info")
+            .into();
+
+        #[allow(deprecated, reason = "clients before 2.3 read only this flag")]
+        let enterprise_enabled = instance.enterprise_enabled;
+        assert_eq!(enterprise_enabled, expected.is_some());
+        assert_eq!(instance.license_info, expected);
     }
 
     set_cached_license(saved_license);

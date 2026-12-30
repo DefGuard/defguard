@@ -18,6 +18,10 @@ pub mod tpm;
 mod utils;
 
 use defguard_common::db::models::vpn_client_session::VpnClientMfaMethod;
+use defguard_proto::client_types::{
+    LicenseFeature as ClientLicenseFeature, LicenseInfo as ClientLicenseInfo,
+    LicenseTier as ClientLicenseTier,
+};
 use license::{License, get_cached_license};
 use limits::get_counts;
 use strum::VariantArray;
@@ -34,14 +38,28 @@ pub(crate) fn license_grants_feature(license: &License, feature: LicenseFeature)
     license.tier.included_features().contains(&feature) || license.has_feature(feature)
 }
 
-/// The feature set `/enterprise_info` reports to the frontend. The frontend gates on membership
-/// alone, so the tier baseline must be folded in here. Does not check validity; gate on that first.
+/// The feature set reported to the web UI and to clients. Both gate on membership alone, so the
+/// tier baseline must be folded in here. Does not check validity, gate on that first.
 pub(crate) fn effective_features(license: &License) -> Vec<LicenseFeature> {
     LicenseFeature::VARIANTS
         .iter()
         .copied()
         .filter(|&f| license_grants_feature(license, f))
         .collect()
+}
+
+pub(crate) fn client_license_info() -> Option<ClientLicenseInfo> {
+    let counts = get_counts();
+    let license = get_cached_license();
+    let license = license.as_ref()?;
+    license.validate(&counts, LicenseTier::Business).ok()?;
+    Some(ClientLicenseInfo {
+        tier: ClientLicenseTier::from(license.tier) as i32,
+        features: effective_features(license)
+            .into_iter()
+            .map(|feature| ClientLicenseFeature::from(feature) as i32)
+            .collect(),
+    })
 }
 
 /// Helper function to gate features which require a base license (Team or Business tier)
