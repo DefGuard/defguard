@@ -81,11 +81,11 @@ test.describe('Settings', () => {
         .first();
       await expect(deviceManagement.locator('.toggle')).toHaveAttribute(
         'data-value',
-        'false',
+        'true',
       );
       await expect(wireguardConfig.locator('.toggle')).toHaveAttribute(
         'data-value',
-        'false',
+        'true',
       );
       await expect(forceAllTraffic.locator('.radio .inner')).toHaveAttribute(
         'data-active',
@@ -101,11 +101,11 @@ test.describe('Settings', () => {
       await page.reload();
       await expect(deviceManagement.locator('.toggle')).toHaveAttribute(
         'data-value',
-        'true',
+        'false',
       );
       await expect(wireguardConfig.locator('.toggle')).toHaveAttribute(
         'data-value',
-        'true',
+        'false',
       );
       await expect(forceAllTraffic.locator('.radio .inner')).toHaveAttribute(
         'data-active',
@@ -155,7 +155,7 @@ test.describe('Settings', () => {
       await expect(disableRow.locator('.chip')).toHaveText([disableGroup]);
     });
 
-    test('Device management for users blocks adding devices', async ({
+    test('Turning off device management for users blocks adding devices', async ({
       page,
       browser,
     }) => {
