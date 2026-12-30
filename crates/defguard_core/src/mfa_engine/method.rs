@@ -11,7 +11,7 @@ use thiserror::Error;
 use super::types::VerificationProof;
 use crate::{
     enterprise::fido2::{fido2_credential_ids, verify_vpn_fido2_step},
-    mail::templates::{TemplateError, mfa_code_mail},
+    mail::templates::{TemplateError, vpn_mfa_code_mail},
 };
 
 /// Outcome of proof verification.
@@ -123,13 +123,12 @@ pub async fn initiate(
         VpnClientMfaMethod::Email => {
             let code = ctx.user.generate_email_mfa_code()?;
             let mut transaction = pool.begin().await?;
-            mfa_code_mail(
+            vpn_mfa_code_mail(
                 &ctx.user.email,
                 &mut transaction,
                 &ctx.user.first_name,
                 &code,
-                None,
-                true,
+                &ctx.location.name,
             )
             .await?;
             Ok(None)

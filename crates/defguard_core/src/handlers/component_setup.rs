@@ -1054,14 +1054,13 @@ pub async fn setup_gateway_tls_stream(
     let log_buffer = Arc::new(Mutex::new(VecDeque::new()));
     let (progress_tx, mut progress_rx) = unbounded_channel::<AdoptionProgress>();
 
-    let pool_clone = pool.clone();
     let modified_by = session.user.fullname();
     let task_log_buffer = Arc::clone(&log_buffer);
     let adoption_span = tracing::info_span!("gateway_adoption");
     let task_handle = tokio::spawn(
         scope_setup_logs(task_log_buffer, async move {
             perform_gateway_adoption(
-                &pool_clone,
+                &pool,
                 network_id,
                 request.common_name,
                 request.ip_or_domain,

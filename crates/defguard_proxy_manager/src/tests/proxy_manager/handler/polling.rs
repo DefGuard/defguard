@@ -1,17 +1,26 @@
-use defguard_common::db::{
-    Id,
-    models::{
-        Device, DeviceState, DeviceVerificationStatus,
-        device_client_info::{DeviceClientInfo, OsType},
-        group::Group,
-        polling_token::PollingToken,
+use defguard_common::{
+    db::{
+        Id,
+        models::{
+            Device, DeviceState, DeviceVerificationStatus,
+            device_client_info::{DeviceClientInfo, OsType},
+            group::Group,
+            polling_token::PollingToken,
+        },
     },
+    testing::fixtures::create_user,
 };
 use defguard_core::{
     device_access::join_device_to_all_networks,
-    enterprise::db::models::{
-        enterprise_settings::ClientTrafficPolicy,
-        group_client_traffic_policy::GroupClientTrafficPolicy,
+    enterprise::{
+        db::models::{
+            enterprise_settings::ClientTrafficPolicy,
+            group_client_traffic_policy::GroupClientTrafficPolicy,
+        },
+        license::{
+            LicenseTier,
+            test_support::{clear_test_license, set_test_license},
+        },
     },
     grpc::utils::build_device_config_response,
 };
@@ -28,9 +37,8 @@ use sqlx::{
 };
 
 use super::support::{
-    assert_error_response, clear_test_license, complete_proxy_handshake, create_device_for_user,
-    create_network, create_network_device, create_polling_token, create_user,
-    create_user_with_device, make_client_device_info, set_test_license_business,
+    assert_error_response, complete_proxy_handshake, create_device_for_user, create_network,
+    create_network_device, create_polling_token, create_user_with_device, make_client_device_info,
 };
 use crate::tests::common::HandlerTestContext;
 
@@ -135,7 +143,7 @@ async fn test_client_traffic_policy_is_resolved_for_instance_info(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let _network = create_network(&context.pool).await;
     let (user, device) = create_user_with_device(&context.pool).await;
@@ -214,7 +222,7 @@ async fn test_polling_returns_updated_device_config(_: PgPoolOptions, options: P
     complete_proxy_handshake(&mut context).await;
 
     // Polling requires a Business (or Enterprise) license.
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let _network = create_network(&context.pool).await;
     let (mut user, device) = create_user_with_device(&context.pool).await;
@@ -304,7 +312,7 @@ async fn test_polling_returns_network_device_preshared_key(
 
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_network(&context.pool).await;
     let user = create_user(&context.pool).await;
@@ -343,7 +351,7 @@ async fn test_polling_returns_network_device_preshared_key(
 async fn test_polling_stores_reported_client_info(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let (_user, device) = create_user_with_device(&context.pool).await;
     let token = create_polling_token(&context.pool, device.id).await;
 
@@ -475,7 +483,7 @@ async fn test_polling_invalid_token_returns_error(_: PgPoolOptions, options: PgC
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     context.mock_proxy().send_request(CoreRequest {
         id: 12,
@@ -505,7 +513,7 @@ async fn test_polling_inactive_user_returns_error(_: PgPoolOptions, options: PgC
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     // Create an inactive user.
     let mut user = create_user(&context.pool).await;
@@ -545,7 +553,7 @@ async fn test_polling_reflects_network_changes(_: PgPoolOptions, options: PgConn
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let _network = create_network(&context.pool).await;
     let (user, device) = create_user_with_device(&context.pool).await;
@@ -617,7 +625,7 @@ async fn test_polling_reflects_network_changes(_: PgPoolOptions, options: PgConn
 async fn test_polling_reports_device_status(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let _network = create_network(&context.pool).await;
     let (_user, mut device) = create_user_with_device(&context.pool).await;
@@ -660,7 +668,7 @@ async fn test_polling_possession_stub_withholds_config_and_client_info(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     create_network(&context.pool).await;
     let (_, device) = create_user_with_device(&context.pool).await;
     let token = create_polling_token(&context.pool, device.id).await;

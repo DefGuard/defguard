@@ -1,14 +1,21 @@
 use std::mem::discriminant;
 
-use defguard_common::db::{
-    Id,
-    models::{
-        DeviceState,
-        device_verification::{
-            DEVICE_VERIFICATION_CODE_DIGITS, DEVICE_VERIFICATION_CODE_PERIOD, DeviceVerification,
-            DeviceVerificationOutcome,
+use defguard_common::{
+    db::{
+        Id,
+        models::{
+            DeviceState,
+            device_verification::{
+                DEVICE_VERIFICATION_CODE_DIGITS, DEVICE_VERIFICATION_CODE_PERIOD,
+                DeviceVerification, DeviceVerificationOutcome,
+            },
         },
     },
+    testing::fixtures::create_user,
+};
+use defguard_core::enterprise::license::{
+    LicenseTier,
+    test_support::{clear_test_license, set_test_license},
 };
 use defguard_proto::{
     client_common::{
@@ -24,8 +31,8 @@ use sqlx::{
 use tonic::Code;
 
 use super::support::{
-    assert_error_response_full, clear_test_license, complete_proxy_handshake, create_polling_token,
-    create_user, create_user_with_device, set_test_license_business, set_test_license_enterprise,
+    assert_error_response_full, complete_proxy_handshake, create_polling_token,
+    create_user_with_device,
 };
 use crate::tests::common::HandlerTestContext;
 
@@ -105,7 +112,7 @@ async fn test_verification_start_creates_and_joins_session(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
 
     let (_user, device) = create_user_with_device(&context.pool).await;
     let token = create_polling_token(&context.pool, device.id).await;
@@ -138,7 +145,7 @@ async fn test_verification_start_creates_and_joins_session(
 async fn test_verification_start_joins_admin_session(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
 
     let admin = create_user(&context.pool).await;
     let (_user, device) = create_user_with_device(&context.pool).await;
@@ -163,7 +170,7 @@ async fn test_verification_start_joins_admin_session(_: PgPoolOptions, options: 
 async fn test_verification_status_reports_decisions(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
 
     let (_user, mut device) = create_user_with_device(&context.pool).await;
     let token = create_polling_token(&context.pool, device.id).await;
@@ -232,7 +239,7 @@ async fn test_verification_status_reports_decisions(_: PgPoolOptions, options: P
 async fn test_verification_status_reports_expiry(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
 
     let (_user, device) = create_user_with_device(&context.pool).await;
     let token = create_polling_token(&context.pool, device.id).await;
@@ -264,7 +271,7 @@ async fn test_verification_rejects_other_devices_session(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
 
     let (_user, device) = create_user_with_device(&context.pool).await;
     let (_other_user, other_device) = create_user_with_device(&context.pool).await;
@@ -285,7 +292,7 @@ async fn test_verification_rejects_other_devices_session(
 async fn test_verification_rejects_invalid_callers(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_enterprise();
+    set_test_license(LicenseTier::Enterprise);
 
     assert_eq!(
         error_codes(&send_start(&mut context, "no-such-token").await),
@@ -305,7 +312,7 @@ async fn test_verification_rejects_invalid_callers(_: PgPoolOptions, options: Pg
         (Code::PermissionDenied, CoreErrorCode::UserInactive)
     );
 
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     assert_eq!(
         error_codes(&send_start(&mut context, &token).await),
         (Code::FailedPrecondition, CoreErrorCode::LicenseRequired),

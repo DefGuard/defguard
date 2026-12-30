@@ -10,10 +10,12 @@ services:
       DEFGUARD_DB_USER: defguard
       DEFGUARD_DB_PASSWORD: defguard
       DEFGUARD_DB_NAME: defguard
+      DEFGUARD_HTTP_PORT: ${E2E_CORE_PORT:-8000}
       RUST_BACKTRACE: 1
     ports:
-      # REST API
-      - "8000:8000"
+      # REST API. Core listens on the published port so it can reach its own URL
+      # (for example as an OpenID provider) from inside the container.
+      - "${E2E_CORE_PORT:-8000}:${E2E_CORE_PORT:-8000}"
     depends_on:
       - db
 
@@ -36,17 +38,13 @@ services:
     image: ghcr.io/defguard/defguard-proxy:${EDGE_IMAGE_TAG:-${IMAGE_TAG}}
     ports:
       # REST API
-      - "8080:8080"
-      # Default Edge GRPC port
-      - "50051:50051"
+      - "${E2E_EDGE_PORT:-8080}:8080"
     environment:
       DEFGUARD_PROXY_GRPC_PORT: 50051
       RUST_BACKTRACE: 1
 
   gateway:
     image: ghcr.io/defguard/gateway:${GATEWAY_IMAGE_TAG:-${IMAGE_TAG}}
-    ports:
-      - "50066:50066"
     environment:
       DEFGUARD_GATEWAY_GRPC_PORT: 50066
       RUST_BACKTRACE: 1
@@ -57,4 +55,4 @@ services:
     image: ghcr.io/axllent/mailpit:latest
     ports:
       # Web UI and REST API
-      - "8025:8025"
+      - "${E2E_MAILPIT_PORT:-8025}:8025"

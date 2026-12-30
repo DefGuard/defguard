@@ -4,19 +4,25 @@ use base64::{
     prelude::{BASE64_STANDARD, BASE64_URL_SAFE_NO_PAD},
 };
 use defguard_certs::CertificateAuthority;
-use defguard_common::db::{
-    Id,
-    models::{
-        User,
-        settings::{Settings, update_current_settings},
-        vpn_client_mfa_session::VpnClientMfaSession,
+use defguard_common::{
+    db::{
+        Id,
+        models::{
+            User,
+            settings::{Settings, update_current_settings},
+            vpn_client_mfa_session::VpnClientMfaSession,
+        },
     },
+    testing::fixtures::create_user,
 };
 use defguard_core::{
     db::models::enrollment::Token,
     enterprise::{
         handlers::openid_login::{MfaOidcState, build_state},
-        license::{License, LicenseTier, SupportType, set_cached_license},
+        license::{
+            License, LicenseTier, SupportType, set_cached_license,
+            test_support::{clear_test_license, set_test_license},
+        },
         limits::update_counts,
     },
     events::{ApiEvent, ApiEventType},
@@ -40,11 +46,10 @@ use tonic::Code;
 
 use super::support::{
     EmailVerified, assert_error_response, assert_error_response_details,
-    assert_error_response_full, assert_vpn_session_exists, clear_test_license,
-    complete_proxy_handshake, create_external_mfa_network, create_oidc_provider, create_user,
-    create_user_with_device, expect_bidi_mfa_success, link_user_oidc_identity, make_device_info,
-    make_oidc_code, make_oidc_code_with_email_verified, send_mfa_finish, send_mfa_start,
-    set_public_proxy_url, set_test_license_business,
+    assert_error_response_full, assert_vpn_session_exists, complete_proxy_handshake,
+    create_external_mfa_network, create_oidc_provider, create_user_with_device,
+    expect_bidi_mfa_success, link_user_oidc_identity, make_device_info, make_oidc_code,
+    make_oidc_code_with_email_verified, send_mfa_finish, send_mfa_start, set_public_proxy_url,
 };
 use crate::tests::common::{HandlerTestContext, MockOidcProvider, RECEIVE_TIMEOUT};
 
@@ -55,7 +60,7 @@ async fn test_auth_callback_creates_new_user_on_first_login(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     // Spin up a mock OIDC provider and register it in the DB.
     let mock = MockOidcProvider::start().await;
@@ -132,7 +137,7 @@ async fn test_auth_callback_sends_client_assertion_when_provider_has_private_key
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let mock = MockOidcProvider::start().await;
     let mut provider = create_oidc_provider(&context.pool, &mock).await;
@@ -216,7 +221,7 @@ async fn test_auth_info_enrollment_returns_authorize_url(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let mock = MockOidcProvider::start().await;
     let provider = create_oidc_provider(&context.pool, &mock).await;
@@ -284,7 +289,7 @@ async fn test_auth_info_enrollment_returns_authorize_url(
 async fn test_auth_info_mfa_returns_authorize_url(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let mock = MockOidcProvider::start().await;
     let _provider = create_oidc_provider(&context.pool, &mock).await;
@@ -380,7 +385,7 @@ async fn test_auth_info_mfa_enriches_legacy_raw_token_oidc_state_without_mutatin
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let mock = MockOidcProvider::start().await;
     let _provider = create_oidc_provider(&context.pool, &mock).await;
@@ -498,7 +503,7 @@ async fn test_auth_info_mfa_enriches_legacy_raw_token_oidc_state_without_mutatin
 async fn test_auth_info_mfa_accepts_composite_state(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let mock = MockOidcProvider::start().await;
     let _provider = create_oidc_provider(&context.pool, &mock).await;
@@ -575,7 +580,7 @@ async fn test_auth_info_mfa_rejects_invalid_composite_state_without_mutating_ses
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let mock = MockOidcProvider::start().await;
     let _provider = create_oidc_provider(&context.pool, &mock).await;
@@ -695,7 +700,7 @@ async fn test_auth_info_requires_license(_: PgPoolOptions, options: PgConnectOpt
 async fn test_auth_info_requires_oidc_provider(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     // No OIDC provider is inserted - but we still need a valid public proxy URL
     // so that edge_callback_url() does not fail before the provider lookup.
@@ -730,7 +735,7 @@ async fn test_auth_callback_missing_user_without_account_creation_returns_permis
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let mock = MockOidcProvider::start().await;
     let _provider = create_oidc_provider(&context.pool, &mock).await;
@@ -838,7 +843,7 @@ async fn test_auth_callback_invalid_provider_url_returns_invalid_argument(
 async fn test_mfa_oidc_full_flow(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     // External MFA network is required for OIDC MFA method.
     let network = create_external_mfa_network(&context.pool).await;
@@ -927,7 +932,7 @@ async fn test_mfa_oidc_unknown_identity_does_not_link_account(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_external_mfa_network(&context.pool).await;
     let (mut user, device) = create_user_with_device(&context.pool).await;
@@ -1007,7 +1012,7 @@ async fn test_mfa_oidc_foreign_identity_returns_account_mismatch(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_external_mfa_network(&context.pool).await;
     let (mut user, device) = create_user_with_device(&context.pool).await;
@@ -1081,7 +1086,7 @@ async fn test_mfa_oidc_foreign_identity_returns_account_mismatch(
 async fn test_mfa_oidc_rejects_stale_attempt_id(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_external_mfa_network(&context.pool).await;
     let (mut user, device) = create_user_with_device(&context.pool).await;
@@ -1162,7 +1167,7 @@ async fn test_mfa_oidc_stale_attempt_id_does_not_delete_session(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_external_mfa_network(&context.pool).await;
     let (mut user, device) = create_user_with_device(&context.pool).await;
@@ -1237,7 +1242,7 @@ async fn test_auth_callback_exchanges_code_for_enrollment_token(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     // Create a user whose email will be matched by the OIDC callback.
     let user = create_user(&context.pool).await;
@@ -1306,7 +1311,7 @@ async fn test_auth_callback_unverified_email_does_not_merge_into_existing_accoun
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     // Target account: pre-existing and never used OIDC, so `openid_sub` is NULL.
     let target = create_user(&context.pool).await;
@@ -1370,7 +1375,7 @@ async fn test_auth_callback_absent_email_verified_claim_still_links_account(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let user = create_user(&context.pool).await;
 
@@ -1430,7 +1435,7 @@ async fn test_auth_callback_unverified_email_does_not_create_account(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let mock = MockOidcProvider::start().await;
     let _provider = create_oidc_provider(&context.pool, &mock).await;

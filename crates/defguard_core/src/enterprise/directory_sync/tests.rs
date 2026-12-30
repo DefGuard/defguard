@@ -24,28 +24,15 @@ mod test {
                 openid_provider::{DirectorySyncTarget, OpenIdProvider, OpenIdProviderKind},
                 user_directory_identity::UserDirectoryIdentity,
             },
-            license::{License, LicenseTier, SupportType, set_cached_license},
+            license::{
+                License, LicenseTier, SupportType, set_cached_license,
+                test_support::set_test_license,
+            },
             limits::{get_counts, update_counts},
         },
         events::{DirectorySyncEvent, LdapSyncEventType},
         grpc::proto::enterprise::license::LicenseLimits,
     };
-
-    /// Install a Business-tier licence with no limits.
-    ///
-    /// Tests needing specific limits build their own licence instead.
-    fn set_business_license() {
-        set_cached_license(Some(License::new(
-            "test".to_owned(),
-            false,
-            None,
-            None,
-            None,
-            LicenseTier::Business,
-            SupportType::Basic,
-            Vec::new(),
-        )));
-    }
 
     async fn do_test_directory_sync(pool: &PgPool, gateway_tx: &UnboundedSender<GatewayCommand>) {
         let (ldap_tx, _ldap_rx) = mpsc::unbounded_channel::<LdapSyncEventType>();
@@ -89,7 +76,7 @@ mod test {
         // builds, so without a licence every entry point below returns `Ok(())` without doing
         // any work. Seed one here; a test wanting the unlicensed path calls
         // `set_cached_license(None)` afterwards.
-        set_business_license();
+        set_test_license(LicenseTier::Business);
 
         Settings::initialize_runtime_defaults(pool).await.unwrap();
         initialize_current_settings(pool).await.unwrap();
@@ -1342,7 +1329,7 @@ mod test {
         .await;
 
         // user already exists in Defguard, created some other way (e.g. manual invite)
-        let _user = User::new("alice", None, "Doe", "Alice", "alice@email.com", None)
+        let user = User::new("alice", None, "Doe", "Alice", "alice@email.com", None)
             .save(&pool)
             .await
             .unwrap();
@@ -1417,7 +1404,7 @@ mod test {
         assert_eq!(defguard_users.len(), 1);
         assert_eq!(defguard_users[0].username, "alice");
         assert_eq!(defguard_users[0].email, "alice@newteam.com");
-        assert_eq!(defguard_users[0].id, _user.id);
+        assert_eq!(defguard_users[0].id, user.id);
     }
 
     // Regression test: if a directory user's new email already belongs to a different Defguard

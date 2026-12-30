@@ -247,7 +247,7 @@ async fn test_network_update_carries_connection_monitoring() {
             )
         }));
         handler
-            .handle_event(GatewayCommand::NetworkModified(
+            .handle_event(&GatewayCommand::NetworkModified(
                 location.clone(),
                 Vec::new(),
                 None,

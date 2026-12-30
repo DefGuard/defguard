@@ -15,12 +15,7 @@ async fn test_device_created_for_network_produces_peer_create_update(
     )
     .await;
 
-    assert_send_ok!(
-        context
-            .events_tx()
-            .send(GatewayCommand::DeviceCreated(device_info)),
-        "failed to send created device event"
-    );
+    context.send_event(GatewayCommand::DeviceCreated(device_info));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_peer_update(
@@ -68,18 +63,8 @@ async fn test_blocked_device_events_produce_no_peer_update(
     .await;
     device_info.device.state = DeviceState::Blocked;
 
-    assert_send_ok!(
-        context
-            .events_tx()
-            .send(GatewayCommand::DeviceCreated(device_info.clone())),
-        "failed to send created device event"
-    );
-    assert_send_ok!(
-        context
-            .events_tx()
-            .send(GatewayCommand::DeviceModified(device_info)),
-        "failed to send modified device event"
-    );
+    context.send_event(GatewayCommand::DeviceCreated(device_info.clone()));
+    context.send_event(GatewayCommand::DeviceModified(device_info));
     context.mock_gateway_mut().expect_no_outbound().await;
 
     context.finish().await.expect_server_finished().await;
@@ -118,12 +103,7 @@ async fn test_device_modified_for_network_produces_peer_modify_update(
         .await
         .expect("failed to load modified device info");
 
-    assert_send_ok!(
-        context
-            .events_tx()
-            .send(GatewayCommand::DeviceModified(device_info)),
-        "failed to send modified device event"
-    );
+    context.send_event(GatewayCommand::DeviceModified(device_info));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_peer_update(
@@ -170,12 +150,7 @@ async fn test_device_deleted_for_network_produces_peer_delete_update(
     )
     .await;
 
-    assert_send_ok!(
-        context
-            .events_tx()
-            .send(GatewayCommand::DeviceDeleted(device_info)),
-        "failed to send deleted device event"
-    );
+    context.send_event(GatewayCommand::DeviceDeleted(device_info));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_peer_update(

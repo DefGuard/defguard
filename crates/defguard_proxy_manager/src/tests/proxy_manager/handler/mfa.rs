@@ -12,6 +12,10 @@ use defguard_common::{
     secret::SecretStringWrapper,
 };
 use defguard_core::{
+    enterprise::license::{
+        LicenseTier,
+        test_support::{clear_test_license, set_test_license},
+    },
     events::{BidiStreamEventType, DesktopClientMfaEvent},
     grpc::proxy::client_mfa::LEGACY_MOBILE_CLIENT_MESSAGE,
 };
@@ -31,13 +35,12 @@ use tonic::Code;
 
 use super::support::{
     assert_error_response, assert_error_response_details, assert_vpn_session_exists,
-    biometric_pub_key, clear_test_license, complete_proxy_handshake, configure_oidc_provider,
+    biometric_pub_key, complete_proxy_handshake, configure_oidc_provider,
     create_external_mfa_network, create_mfa_network, create_multi_step_mfa_network,
     create_multi_step_mfa_network_with_steps, create_network, create_user_with_device,
     expect_bidi_mfa_success, generate_totp_code, link_user_oidc_identity, make_device_info,
     register_biometric_key, send_mfa_finish, send_mfa_finish_raw, send_mfa_start,
-    send_token_validation, set_test_license_business, setup_user_email_mfa, setup_user_totp_mfa,
-    sign_challenge,
+    send_token_validation, setup_user_email_mfa, setup_user_totp_mfa, sign_challenge,
 };
 use crate::tests::common::{CORE_RESPONSE_TIMEOUT, HandlerTestContext, RECEIVE_TIMEOUT};
 
@@ -367,7 +370,7 @@ async fn test_mfa_start_returns_token_for_totp(_: PgPoolOptions, options: PgConn
 async fn test_mfa_flow_start_dispatches_response(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network =
         create_multi_step_mfa_network_with_steps(&context.pool, vec![vec![MfaMethod::Totp.into()]])
@@ -396,7 +399,7 @@ async fn test_mfa_flow_start_dispatches_response(_: PgPoolOptions, options: PgCo
 async fn test_mfa_flow_step_start_dispatches_response(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network =
         create_multi_step_mfa_network_with_steps(&context.pool, vec![vec![MfaMethod::Totp.into()]])
@@ -442,7 +445,7 @@ async fn test_mfa_flow_step_finish_dispatches_response(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_multi_step_mfa_network_with_steps(
         &context.pool,
@@ -493,7 +496,7 @@ async fn test_mfa_flow_step_finish_dispatches_response(
 async fn test_mfa_flow_remote_dispatches_response(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_multi_step_mfa_network_with_steps(
         &context.pool,
@@ -566,7 +569,7 @@ async fn test_mfa_flow_approve_dispatches_empty_response(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_multi_step_mfa_network_with_steps(
         &context.pool,
@@ -626,7 +629,7 @@ async fn test_legacy_mfa_finish_rejects_valid_multi_step_mobile_proof(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_multi_step_mfa_network_with_steps(
         &context.pool,
@@ -774,7 +777,7 @@ async fn test_legacy_mfa_finish_rejects_valid_proof_without_waiter_on_two_step_f
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_multi_step_mfa_network_with_steps(
         &context.pool,
@@ -843,7 +846,7 @@ async fn test_legacy_mfa_finish_rejects_previous_mobile_attempt_challenge(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_multi_step_mfa_network_with_steps(
         &context.pool,
@@ -976,7 +979,7 @@ async fn test_legacy_mfa_finish_hides_non_mobile_multi_step_session(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_multi_step_mfa_network_with_steps(
         &context.pool,
@@ -1040,7 +1043,7 @@ async fn test_legacy_mfa_finish_hides_bad_mobile_signature(
 ) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_multi_step_mfa_network_with_steps(
         &context.pool,
@@ -1393,7 +1396,7 @@ async fn test_mfa_oidc_start_requires_license(_: PgPoolOptions, options: PgConne
 
     // Licensed: OIDC survives the filter, so the request gets past the gate and fails further
     // in, on the provider that was never configured.
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     context.mock_proxy().send_request(request(2));
     let response = context.mock_proxy_mut().recv_outbound().await;
     let (code, message) = assert_error_response_details(&response);
@@ -1507,7 +1510,7 @@ async fn test_mfa_finish_replaces_existing_session_disconnects_old(
 async fn test_multi_step_mfa_full_flow(_: PgPoolOptions, options: PgConnectOptions) {
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
 
     let network = create_multi_step_mfa_network(&context.pool).await;
     let (mut user, device) = create_user_with_device(&context.pool).await;
@@ -1607,7 +1610,7 @@ async fn test_mfa_flow_oidc_awaits_external_completion(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
     configure_oidc_provider(&context.pool).await;
@@ -1890,7 +1893,7 @@ async fn test_new_protocol_mobile_approve_advances_non_final_step(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
@@ -1983,7 +1986,7 @@ async fn test_new_protocol_mobile_approve_non_final_device_name_reaches_success_
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 
@@ -2252,7 +2255,7 @@ async fn test_parked_mobile_approval_advances_non_final_step(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
     let network = create_multi_step_mfa_network_with_steps(
@@ -2357,7 +2360,7 @@ async fn test_parked_mobile_approval_advances_non_final_step(
 #[sqlx::test]
 #[allow(deprecated)]
 async fn test_multi_step_biometric_flow_completes(_: PgPoolOptions, options: PgConnectOptions) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mut context = HandlerTestContext::new(options).await;
     complete_proxy_handshake(&mut context).await;
 

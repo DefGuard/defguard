@@ -8,8 +8,7 @@ use defguard_common::{
     db::{
         Id, NoId,
         models::{
-            Device, DeviceType, User, WireguardNetwork,
-            device::WireguardNetworkDevice,
+            Device, DeviceType, WireguardNetwork,
             gateway::Gateway,
             vpn_client_session::{VpnClientSession, VpnClientSessionState},
             vpn_session_stats::VpnSessionStats,
@@ -136,24 +135,6 @@ pub(crate) async fn create_location_with_mfa_mode(
     .expect("failed to create WireGuard location")
 }
 
-pub(crate) async fn create_user(pool: &PgPool) -> User<Id> {
-    User::new(
-        "session-test",
-        Some("pass123"),
-        "Tester",
-        "Session",
-        "session-test@example.com",
-        None,
-    )
-    .save(pool)
-    .await
-    .expect("failed to create user")
-}
-
-pub(crate) async fn create_device(pool: &PgPool, user_id: Id) -> Device<Id> {
-    create_device_with_pubkey(pool, user_id, "device-pubkey-test").await
-}
-
 pub(crate) async fn create_device_with_pubkey(
     pool: &PgPool,
     user_id: Id,
@@ -170,18 +151,6 @@ pub(crate) async fn create_device_with_pubkey(
     .save(pool)
     .await
     .expect("failed to create device")
-}
-
-pub(crate) async fn attach_device_to_location(pool: &PgPool, location_id: Id, device_id: Id) {
-    let network_device = WireguardNetworkDevice::new(
-        location_id,
-        device_id,
-        [IpAddr::V4(Ipv4Addr::new(10, 0, 0, 10))],
-    );
-    network_device
-        .insert(pool)
-        .await
-        .expect("failed to attach device to location");
 }
 
 pub(crate) async fn enable_linux_posture_for_location(pool: &PgPool, location_id: Id) {

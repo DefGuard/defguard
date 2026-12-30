@@ -126,7 +126,7 @@ pub(crate) async fn set_external_url_settings(
         session.user.username
     );
     let before = Settings::get_current_settings();
-    let ssl_type = config.ssl_type.clone();
+    let ssl_type = config.ssl_type;
     let cert_info = apply_external_url_settings(&pool, &before.public_proxy_url, config).await?;
 
     match ssl_type {

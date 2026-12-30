@@ -10,6 +10,7 @@ use defguard_common::{
         setup_pool,
     },
     gateway_event::GatewayCommand,
+    testing::fixtures::{attach_device_to_location, create_device, create_user},
 };
 use defguard_session_manager::events::SessionManagerEventType;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -17,10 +18,9 @@ use tokio::time::{Duration, timeout};
 
 use crate::common::{
     SessionManagerHarness, assert_no_gateway_events, assert_no_session_manager_events,
-    attach_device_to_location, authorize_device_in_location, build_stats_update,
-    count_session_stats, count_stats_for_device_location, create_device, create_gateway,
-    create_location_with_mfa_mode, create_session, create_session_stats, create_user,
-    set_session_created_at, stale_session_timestamp,
+    authorize_device_in_location, build_stats_update, count_session_stats,
+    count_stats_for_device_location, create_gateway, create_location_with_mfa_mode, create_session,
+    create_session_stats, set_session_created_at, stale_session_timestamp,
 };
 
 const RECEIVE_TIMEOUT: Duration = Duration::from_secs(1);

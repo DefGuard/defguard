@@ -559,3 +559,12 @@ fn test_validate_network_size_ipv4_vs_ipv6() {
         "IPv6 /126 should fit 2 devices (no broadcast address)"
     );
 }
+
+#[test]
+fn test_min_mtu() {
+    let v4 = "10.0.0.1/24".parse().unwrap();
+    let v6 = "fc00::1/112".parse().unwrap();
+    assert_eq!(min_mtu(&[v4]), 576);
+    assert_eq!(min_mtu(&[v6]), 1280);
+    assert_eq!(min_mtu(&[v4, v6]), 1280);
+}

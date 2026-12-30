@@ -3,18 +3,20 @@ use std::{
     net::{IpAddr, Ipv4Addr},
 };
 
-use defguard_common::db::{
-    Id,
-    models::{
-        Device, DeviceType, Settings, User, WireguardNetwork,
-        biometric_auth::BiometricAuth,
-        device::WireguardNetworkDevice,
-        mfa_flow::{LocationMfaFlowAssignment, MfaFlow, MfaFlowStep},
-        settings::{initialize_current_settings, update_current_settings},
-        vpn_client_session::VpnClientMfaMethod,
-        wireguard::ServiceLocationMode,
+use defguard_common::{
+    db::{
+        Id,
+        models::{
+            Device, DeviceType, Settings, WireguardNetwork,
+            biometric_auth::BiometricAuth,
+            mfa_flow::{LocationMfaFlowAssignment, MfaFlow, MfaFlowStep},
+            settings::{initialize_current_settings, update_current_settings},
+            vpn_client_session::VpnClientMfaMethod,
+            wireguard::ServiceLocationMode,
+        },
+        setup_pool,
     },
-    setup_pool,
+    testing::fixtures::{attach_device_to_location, create_device, create_user},
 };
 use defguard_proto::{
     client_types::{
@@ -32,6 +34,7 @@ use tonic::Code;
 use super::{InstanceInfo, build_device_config_response, build_wire_steps};
 use crate::enterprise::license::{
     License, LicenseTier, SupportType, get_cached_license, set_cached_license,
+    test_support::set_test_license,
 };
 
 const DEFGUARD_URL: &str = "http://localhost:8000";
@@ -47,34 +50,6 @@ async fn init_settings(pool: &PgPool) {
     update_current_settings(pool, settings)
         .await
         .expect("failed to update settings");
-}
-
-async fn create_user(pool: &PgPool) -> User<Id> {
-    User::new(
-        "mfa-gate-test",
-        Some("pass123"),
-        "Tester",
-        "MfaGate",
-        "mfa-gate@example.com",
-        None,
-    )
-    .save(pool)
-    .await
-    .expect("failed to create user")
-}
-
-async fn create_device(pool: &PgPool, user_id: Id) -> Device<Id> {
-    Device::new(
-        "mfa-gate-device".to_owned(),
-        "mfa-gate-pubkey".to_owned(),
-        user_id,
-        DeviceType::User,
-        None,
-        true,
-    )
-    .save(pool)
-    .await
-    .expect("failed to create device")
 }
 
 async fn create_network_device(pool: &PgPool, user_id: Id, name: &str, pubkey: &str) -> Device<Id> {
@@ -190,17 +165,6 @@ async fn create_mfa_location_without_flow(
     .expect("failed to create location")
 }
 
-async fn attach_device(pool: &PgPool, location_id: Id, device_id: Id) {
-    WireguardNetworkDevice::new(
-        location_id,
-        device_id,
-        vec![IpAddr::V4(Ipv4Addr::new(10, 10, 0, 10))],
-    )
-    .insert(pool)
-    .await
-    .expect("failed to attach device");
-}
-
 fn device_info(version: &str) -> DeviceInfo {
     DeviceInfo {
         version: Some(version.to_owned()),
@@ -242,8 +206,8 @@ async fn test_polling_returns_only_attached_locations(_: PgPoolOptions, options:
         .expect("failed to build config without attachments");
     assert!(response.configs.is_empty());
 
-    attach_device(&pool, first.id, device.id).await;
-    attach_device(&pool, last.id, device.id).await;
+    attach_device_to_location(&pool, first.id, device.id).await;
+    attach_device_to_location(&pool, last.id, device.id).await;
     let response = build_device_config_response(&pool, device, None, None)
         .await
         .expect("failed to build config with attachments");
@@ -264,7 +228,7 @@ async fn test_multi_step_location_omitted_for_legacy_client(
     let pool = setup_pool(options).await;
     init_settings(&pool).await;
     let saved_license = get_cached_license().clone();
-    set_cached_license(Some(business_license()));
+    set_test_license(LicenseTier::Business);
     let user = create_user(&pool).await;
     let device = create_device(&pool, user.id).await;
 
@@ -292,8 +256,8 @@ async fn test_multi_step_location_omitted_for_legacy_client(
         ]],
     )
     .await;
-    attach_device(&pool, multi_step.id, device.id).await;
-    attach_device(&pool, internal.id, device.id).await;
+    attach_device_to_location(&pool, multi_step.id, device.id).await;
+    attach_device_to_location(&pool, internal.id, device.id).await;
 
     // Legacy client (2.1.0): the multi-step location is omitted, the internal one retained.
     let response =
@@ -364,8 +328,8 @@ async fn test_single_step_location_sent_on_free_tier(_: PgPoolOptions, options: 
         ],
     )
     .await;
-    attach_device(&pool, single_step.id, device.id).await;
-    attach_device(&pool, multi_step.id, device.id).await;
+    attach_device_to_location(&pool, single_step.id, device.id).await;
+    attach_device_to_location(&pool, multi_step.id, device.id).await;
 
     let response = build_device_config_response(&pool, device, None, Some(device_info("2.2.0")))
         .await
@@ -405,7 +369,7 @@ async fn test_network_device_rejected_on_mfa_locations(
     .await;
     let multi_step_device =
         create_network_device(&pool, user.id, "multi-step-device", "multi-step-pubkey").await;
-    attach_device(&pool, multi_step.id, multi_step_device.id).await;
+    attach_device_to_location(&pool, multi_step.id, multi_step_device.id).await;
 
     let error = build_device_config_response(&pool, multi_step_device, None, None)
         .await
@@ -433,7 +397,7 @@ async fn test_network_device_rejected_on_mfa_locations(
     .await;
     let internal_device =
         create_network_device(&pool, user.id, "internal-device", "internal-pubkey").await;
-    attach_device(&pool, internal.id, internal_device.id).await;
+    attach_device_to_location(&pool, internal.id, internal_device.id).await;
 
     let error = build_device_config_response(&pool, internal_device, None, None)
         .await
@@ -449,7 +413,7 @@ async fn test_network_device_rejected_on_mfa_locations(
     let disabled = create_disabled_location(&pool, "disabled-location", 3).await;
     let disabled_device =
         create_network_device(&pool, user.id, "disabled-device", "disabled-pubkey").await;
-    attach_device(&pool, disabled.id, disabled_device.id).await;
+    attach_device_to_location(&pool, disabled.id, disabled_device.id).await;
 
     let response = build_device_config_response(&pool, disabled_device, None, None)
         .await
@@ -475,7 +439,7 @@ async fn test_network_device_config_carries_static_preshared_key(
         .set_preshared_key(&pool, Some(&PRESHARED_KEY.into()))
         .await
         .expect("failed to set preshared key");
-    attach_device(&pool, psk_location.id, psk_device.id).await;
+    attach_device_to_location(&pool, psk_location.id, psk_device.id).await;
 
     let response = build_device_config_response(&pool, psk_device, None, None)
         .await
@@ -493,7 +457,7 @@ async fn test_network_device_config_carries_static_preshared_key(
 
     let plain_location = create_disabled_location(&pool, "plain-location", 2).await;
     let plain_device = create_network_device(&pool, user.id, "plain-device", "plain-pubkey").await;
-    attach_device(&pool, plain_location.id, plain_device.id).await;
+    attach_device_to_location(&pool, plain_location.id, plain_device.id).await;
 
     let response = build_device_config_response(&pool, plain_device, None, None)
         .await
@@ -504,7 +468,7 @@ async fn test_network_device_config_carries_static_preshared_key(
 
     let user_location = create_disabled_location(&pool, "user-location", 3).await;
     let user_device = create_device(&pool, user.id).await;
-    attach_device(&pool, user_location.id, user_device.id).await;
+    attach_device_to_location(&pool, user_location.id, user_device.id).await;
 
     let response = build_device_config_response(&pool, user_device, None, None)
         .await
@@ -521,7 +485,7 @@ async fn test_device_config_matrix(_: PgPoolOptions, options: PgConnectOptions) 
     let pool = setup_pool(options).await;
     init_settings(&pool).await;
     let saved_license = get_cached_license().clone();
-    set_cached_license(Some(business_license()));
+    set_test_license(LicenseTier::Business);
     let mut user = create_user(&pool).await;
     user.totp_enabled = true;
     user.save(&pool).await.expect("failed to configure TOTP");
@@ -558,10 +522,10 @@ async fn test_device_config_matrix(_: PgPoolOptions, options: PgConnectOptions) 
     )
     .await;
 
-    attach_device(&pool, disabled.id, device.id).await;
-    attach_device(&pool, internal.id, device.id).await;
-    attach_device(&pool, external.id, device.id).await;
-    attach_device(&pool, multi_step.id, device.id).await;
+    attach_device_to_location(&pool, disabled.id, device.id).await;
+    attach_device_to_location(&pool, internal.id, device.id).await;
+    attach_device_to_location(&pool, external.id, device.id).await;
+    attach_device_to_location(&pool, multi_step.id, device.id).await;
 
     // Legacy client (2.1.0): multi-step location omitted; others carry `location_mfa_mode`
     // and no `steps`.
@@ -712,12 +676,12 @@ async fn test_mfa_enabled_location_without_flow_is_rejected(
     let pool = setup_pool(options).await;
     init_settings(&pool).await;
     let saved_license = get_cached_license().clone();
-    set_cached_license(Some(business_license()));
+    set_test_license(LicenseTier::Business);
     let user = create_user(&pool).await;
     let device = create_device(&pool, user.id).await;
 
     let no_flow = create_mfa_location_without_flow(&pool, "no-flow-location", 1).await;
-    attach_device(&pool, no_flow.id, device.id).await;
+    attach_device_to_location(&pool, no_flow.id, device.id).await;
 
     // Capable client (2.2.0): the no-flow location must be rejected.
     let error = build_device_config_response(&pool, device, None, Some(device_info("2.2.0")))
@@ -781,7 +745,7 @@ async fn test_build_wire_steps_computes_configured_flags(
         .expect("failed to build instance info");
     // OIDC needs a Business license to stay in the wire steps.
     let saved_license = get_cached_license().clone();
-    set_cached_license(Some(business_license()));
+    set_test_license(LicenseTier::Business);
     let wire = build_wire_steps(&steps, &instance_info.configured_methods);
     set_cached_license(saved_license);
 

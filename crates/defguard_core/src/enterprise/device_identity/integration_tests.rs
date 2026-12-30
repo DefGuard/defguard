@@ -11,6 +11,7 @@ use defguard_proto::enterprise::attestation::{
     IdentityErrorCode, IdentityState, attestation_challenge_solution, attestation_identity,
 };
 use p256::ecdsa::SigningKey;
+use sha2::{Digest, Sha256};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -126,7 +127,7 @@ async fn test_unrecognized_ek_does_not_register_identity(
         result.attestation_status,
         i32::from(AttestationStatus::Unrecognized)
     );
-    assert!(result.identity_id.is_empty());
+    assert_eq!(result.identity_id, "");
     let saved = Device::find_by_id(&pool, device.id).await.unwrap().unwrap();
     assert_eq!(
         saved.attestation_status,
@@ -673,7 +674,6 @@ async fn test_only_first_parallel_identity_registration_succeeds(
         .await
         .unwrap()
         .unwrap();
-    use sha2::{Digest, Sha256};
     assert_eq!(
         winner.key_fingerprint,
         Sha256::digest(&saved.public_key_der).as_slice()

@@ -101,7 +101,7 @@ pub async fn build_device_config(
         mtu,
         mfa_enabled: network.mfa_enabled,
         location_mfa_mode,
-        service_location_mode: network.service_location_mode.clone(),
+        service_location_mode: network.service_location_mode,
         posture_check_required: has_postures,
         steps,
         preshared_key,

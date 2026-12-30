@@ -10,16 +10,12 @@ use defguard_proto::enterprise::posture::{
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use time::{Duration, OffsetDateTime};
 
-use crate::{
-    enterprise::{
-        db::models::device_posture::{
-            DevicePosture, DevicePostureLocation, DevicePostureOsRule, OsType,
-        },
-        license::{License, LicenseTier, SupportType, set_cached_license},
-        limits::{Counts, set_counts},
-        posture::evaluation::validate_posture,
+use crate::enterprise::{
+    db::models::device_posture::{
+        DevicePosture, DevicePostureLocation, DevicePostureOsRule, OsType,
     },
-    grpc::proto::enterprise::license::LicenseLimits,
+    license::{LicenseTier, set_cached_license, test_support::set_limited_test_license},
+    posture::evaluation::validate_posture,
 };
 
 // ---------------------------------------------------------------------------
@@ -27,27 +23,6 @@ use crate::{
 // ---------------------------------------------------------------------------
 
 const TEST_DEVICE_PUBKEY: &str = "testpubkey";
-
-fn set_enterprise_license() {
-    let limits = LicenseLimits {
-        users: 100,
-        devices: 100,
-        locations: 100,
-        network_devices: Some(100),
-    };
-    let license = License::new(
-        "test".to_owned(),
-        true,
-        Some(OffsetDateTime::now_utc() + Duration::days(1)),
-        Some(limits),
-        None,
-        LicenseTier::Enterprise,
-        SupportType::Basic,
-        Vec::new(),
-    );
-    set_cached_license(Some(license));
-    set_counts(Counts::new(1, 1, 1, 1));
-}
 
 async fn create_location(pool: &PgPool) -> Id {
     WireguardNetwork::new(
@@ -419,7 +394,7 @@ fn android_posture_data(patch_date: &str) -> DevicePostureData {
 #[sqlx::test]
 async fn pass_no_posture_assigned(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     let result = validate_posture(
@@ -438,7 +413,7 @@ async fn pass_no_posture_assigned(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn pass_all_checks_met(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_windows_os_version_policy(&pool, location_id, 10, Some(true)).await;
@@ -459,7 +434,7 @@ async fn pass_all_checks_met(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn pass_boundary_os_version_exact(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_windows_os_version_policy(&pool, location_id, 11, None).await;
@@ -481,7 +456,7 @@ async fn pass_boundary_os_version_exact(_: PgPoolOptions, options: PgConnectOpti
 #[sqlx::test]
 async fn pass_macos_version(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_macos_policy(&pool, location_id).await;
@@ -503,7 +478,7 @@ async fn pass_macos_version(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn fail_missing_posture_data(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_linux_policy(&pool, location_id, None, None, true).await;
@@ -523,7 +498,7 @@ async fn fail_missing_posture_data(_: PgPoolOptions, options: PgConnectOptions) 
 #[sqlx::test]
 async fn fail_os_version_too_old_regression(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     // Windows policy requiring 11 - device reports 10 (known, but too old).
@@ -591,7 +566,7 @@ async fn fail_os_version_too_old_regression(_: PgPoolOptions, options: PgConnect
 #[sqlx::test]
 async fn pass_known_client_version_meets_minimum(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_linux_policy(&pool, location_id, None, Some("2.1"), true).await;
@@ -615,7 +590,7 @@ async fn pass_mobile_client_version_uses_mobile_minimum(
     options: PgConnectOptions,
 ) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_desktop_mobile_client_version_policy(&pool, location_id).await;
@@ -639,7 +614,7 @@ async fn fail_desktop_client_version_uses_desktop_minimum(
     options: PgConnectOptions,
 ) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_desktop_mobile_client_version_policy(&pool, location_id).await;
@@ -661,7 +636,7 @@ async fn fail_desktop_client_version_uses_desktop_minimum(
 #[sqlx::test]
 async fn pass_antivirus_present(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_windows_policy(&pool, location_id, Some(true), None, None).await;
@@ -681,7 +656,7 @@ async fn pass_antivirus_present(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn pass_ad_domain_joined(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_windows_policy(&pool, location_id, None, Some(true), None).await;
@@ -701,7 +676,7 @@ async fn pass_ad_domain_joined(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn pass_security_update_within_max_age(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_windows_policy(&pool, location_id, None, None, Some(30)).await;
@@ -719,7 +694,7 @@ async fn pass_security_update_within_max_age(_: PgPoolOptions, options: PgConnec
 #[sqlx::test]
 async fn pass_kernel_version_meets_minimum(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     let policy = DevicePosture {
@@ -774,7 +749,7 @@ async fn pass_kernel_version_meets_minimum(_: PgPoolOptions, options: PgConnectO
 #[sqlx::test]
 async fn pass_device_integrity_ok(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     let policy = DevicePosture {
@@ -833,7 +808,7 @@ async fn pass_device_integrity_ok(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn fail_os_not_in_policy(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     // Policy only has a Windows rule; device reports Linux.
@@ -895,7 +870,7 @@ async fn fail_os_not_in_policy(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn fail_disk_encryption_required(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_linux_policy(&pool, location_id, Some(true), None, true).await;
@@ -920,7 +895,7 @@ async fn fail_disk_encryption_required(_: PgPoolOptions, options: PgConnectOptio
 #[sqlx::test]
 async fn fail_os_version_too_old(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_windows_os_version_policy(&pool, location_id, 11, None).await;
@@ -948,7 +923,7 @@ async fn fail_os_version_too_old(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn pass_os_version_same_major_lower_minor(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_windows_os_version_policy(&pool, location_id, 11, None).await;
@@ -973,7 +948,7 @@ async fn pass_os_version_same_major_lower_minor(_: PgPoolOptions, options: PgCon
 #[sqlx::test]
 async fn fail_client_version_too_old(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_linux_policy(&pool, location_id, None, Some("2.2"), true).await;
@@ -995,7 +970,7 @@ async fn fail_client_version_too_old(_: PgPoolOptions, options: PgConnectOptions
 #[sqlx::test]
 async fn pass_accept_prerelease(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_linux_policy(&pool, location_id, None, Some("2.1"), true).await;
@@ -1015,7 +990,7 @@ async fn pass_accept_prerelease(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn fail_prerelease_not_allowed(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_linux_policy(&pool, location_id, None, None, false).await;
@@ -1037,7 +1012,7 @@ async fn fail_prerelease_not_allowed(_: PgPoolOptions, options: PgConnectOptions
 #[sqlx::test]
 async fn fail_check_unavailable_detection_failed(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_linux_policy(&pool, location_id, Some(true), None, true).await;
@@ -1062,7 +1037,7 @@ async fn fail_check_unavailable_insufficient_permissions(
     options: PgConnectOptions,
 ) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_linux_policy(&pool, location_id, Some(true), None, true).await;
@@ -1086,7 +1061,7 @@ async fn fail_check_unavailable_insufficient_permissions(
 #[sqlx::test]
 async fn pass_check_not_applicable(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_linux_policy(&pool, location_id, Some(true), None, true).await;
@@ -1104,7 +1079,7 @@ async fn pass_check_not_applicable(_: PgPoolOptions, options: PgConnectOptions) 
 #[sqlx::test]
 async fn fail_multi_policy_and_logic(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     // Policy A: passes (no strict requirements).
@@ -1222,7 +1197,7 @@ async fn fail_enterprise_inactive(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn fail_antivirus_required(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_windows_policy(&pool, location_id, Some(true), None, None).await;
@@ -1244,7 +1219,7 @@ async fn fail_antivirus_required(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn fail_ad_domain_required(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_windows_policy(&pool, location_id, None, Some(true), None).await;
@@ -1266,7 +1241,7 @@ async fn fail_ad_domain_required(_: PgPoolOptions, options: PgConnectOptions) {
 #[sqlx::test]
 async fn fail_security_update_too_old(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_windows_policy(&pool, location_id, None, None, Some(30)).await;
@@ -1288,7 +1263,7 @@ async fn fail_security_update_too_old(_: PgPoolOptions, options: PgConnectOption
 #[sqlx::test]
 async fn fail_kernel_version_too_old(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     let policy = DevicePosture {
@@ -1346,7 +1321,7 @@ async fn fail_kernel_version_too_old(_: PgPoolOptions, options: PgConnectOptions
 #[sqlx::test]
 async fn fail_device_integrity_required(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     let policy = DevicePosture {
@@ -1409,7 +1384,7 @@ async fn fail_device_integrity_required(_: PgPoolOptions, options: PgConnectOpti
 #[sqlx::test]
 async fn fail_check_unavailable_unspecified(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_linux_policy(&pool, location_id, Some(true), None, true).await;
@@ -1431,7 +1406,7 @@ async fn fail_check_unavailable_unspecified(_: PgPoolOptions, options: PgConnect
 #[sqlx::test]
 async fn pass_android_security_patch_within_max_age(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_android_policy(&pool, location_id, Some(30)).await;
@@ -1452,7 +1427,7 @@ async fn pass_android_security_patch_within_max_age(_: PgPoolOptions, options: P
 #[sqlx::test]
 async fn fail_android_security_patch_too_old(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_android_policy(&pool, location_id, Some(30)).await;
@@ -1477,7 +1452,7 @@ async fn fail_android_security_patch_too_old(_: PgPoolOptions, options: PgConnec
 #[sqlx::test]
 async fn fail_android_security_patch_unparseable(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
 
     save_android_policy(&pool, location_id, Some(30)).await;
@@ -1501,7 +1476,7 @@ async fn test_posture_combines_identity_requirements_across_policies(
     options: PgConnectOptions,
 ) {
     let pool = setup_pool(options).await;
-    set_enterprise_license();
+    set_limited_test_license(LicenseTier::Enterprise);
     let location_id = create_location(&pool).await;
     let mut policy_ids = Vec::new();
 

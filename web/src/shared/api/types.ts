@@ -1755,13 +1755,7 @@ export interface ActivityLogStreamConfig {
 }
 
 export type ActivityLogSortKey =
-  | 'timestamp'
-  | 'username'
-  | 'location'
-  | 'ip'
-  | 'event'
-  | 'module'
-  | 'device';
+  'timestamp' | 'username' | 'location' | 'ip' | 'event' | 'module' | 'device';
 
 export type UserSortKey = 'username' | 'name' | 'email';
 
@@ -2052,10 +2046,7 @@ export interface ConnectionEventFilterOptions {
 }
 
 export type ConnectionEventSortKey =
-  | 'timestamp'
-  | 'upload_bytes'
-  | 'download_bytes'
-  | 'count';
+  'timestamp' | 'upload_bytes' | 'download_bytes' | 'count';
 
 export type ConnectionEventRequestParams = {
   from?: string;

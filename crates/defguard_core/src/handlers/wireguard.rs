@@ -12,10 +12,10 @@ use defguard_common::{
             Device, DeviceConfig, DeviceType, User, WireguardNetwork,
             device::{AddDevice, DeviceInfo, ModifyDevice, WireguardNetworkDevice},
             mfa_flow::{LocationMfaFlowAssignment, MfaFlow, MfaFlowAssignmentLicenseError},
-            wireguard::{GroupClientMtu, MappedDevice, ServiceLocationMode},
+            wireguard::{GroupClientMtu, MappedDevice, ServiceLocationMode, min_mtu},
         },
     },
-    utils::parse_network_address_list,
+    utils::{normalize_dns, parse_network_address_list},
 };
 use ipnetwork::IpNetwork;
 use serde_json::{Value, json};
@@ -109,8 +109,6 @@ pub struct WireguardNetworkData {
 }
 
 const MIN_PEER_DISCONNECT_THRESHOLD_WITH_MFA: i32 = 120;
-/// Smallest MTU WireGuard can carry a packet over.
-const MIN_MTU: i32 = 72;
 
 /// Build the structured `400` response for the `mfa_enabled` precondition: a location cannot be
 /// MFA-enabled while no MFA flow exists to assign to it.
@@ -180,6 +178,10 @@ impl WireguardNetworkData {
             .map_or(Vec::new(), |ips| parse_network_address_list(ips))
     }
 
+    pub(crate) fn parse_dns(&self) -> Result<Option<String>, WebError> {
+        normalize_dns(self.dns.as_deref()).map_err(WebError::BadRequest)
+    }
+
     pub(crate) fn validate_peer_disconnect_threshold(&self) -> Result<(), WebError> {
         if !self.mfa_enabled {
             return Ok(());
@@ -218,12 +220,6 @@ impl WireguardNetworkData {
         ))
     }
 
-    /// Rejects a client MTU below the WireGuard minimum; `None` means the client picks its own.
-    pub(crate) fn validate_client_mtu(&self) -> Result<(), WebError> {
-        self.client_mtu
-            .map_or(Ok(()), |mtu| validate_min_mtu("client_mtu", mtu))
-    }
-
     pub(crate) fn validate_connection_monitoring_license(&self) -> Result<(), WebError> {
         if self.connection_monitoring && !has_enterprise_access(None) {
             return Err(WebError::Forbidden(
@@ -237,7 +233,6 @@ impl WireguardNetworkData {
     pub(crate) fn validate_group_client_mtus(&self) -> Result<(), WebError> {
         let mut group_ids = HashSet::new();
         for item in self.group_client_mtus.iter().flatten() {
-            validate_min_mtu("group_client_mtus: client_mtu", item.client_mtu)?;
             if item.group_ids.is_empty() {
                 return Err(WebError::BadRequest(
                     "group_client_mtus: at least one group must be specified".into(),
@@ -265,14 +260,23 @@ impl WireguardNetworkData {
     }
 }
 
-fn validate_min_mtu(field: &str, mtu: i32) -> Result<(), WebError> {
-    if mtu < MIN_MTU {
-        Err(WebError::BadRequest(format!(
-            "{field} must be at least {MIN_MTU}"
-        )))
+fn validate_mtus<I>(
+    network: &WireguardNetwork<I>,
+    overrides: &[GroupClientMtu],
+) -> Result<(), WebError> {
+    let min = min_mtu(network.address());
+    let field = if network.mtu < min {
+        "mtu"
+    } else if network.client_mtu.is_some_and(|mtu| mtu < min) {
+        "client_mtu"
+    } else if overrides.iter().any(|item| item.client_mtu < min) {
+        "group_client_mtus: client_mtu"
     } else {
-        Ok(())
-    }
+        return Ok(());
+    };
+    Err(WebError::BadRequest(format!(
+        "{field} must be at least {min}"
+    )))
 }
 
 /// Unknown groups are rejected with `400`.
@@ -406,17 +410,17 @@ pub(crate) async fn create_network(
     data.validate_peer_disconnect_threshold()?;
     data.validate_service_location_mfa()?;
     data.validate_keepalive_interval()?;
-    data.validate_client_mtu()?;
     data.validate_allowed_groups()?;
     data.validate_group_client_mtus()?;
     data.validate_connection_monitoring_license()?;
+    let dns = data.parse_dns()?;
 
     let allowed_ips = data.parse_allowed_ips();
     let mut network = WireguardNetwork::new(
         data.name,
         data.port,
         data.endpoint,
-        data.dns,
+        dns,
         allowed_ips,
         data.allow_all_groups,
         data.acl_enabled,
@@ -432,6 +436,10 @@ pub(crate) async fn create_network(
     network.keepalive_interval = data.keepalive_interval;
     network.peer_disconnect_threshold = data.peer_disconnect_threshold;
     network.connection_monitoring = data.connection_monitoring;
+    validate_mtus(
+        &network,
+        data.group_client_mtus.as_deref().unwrap_or_default(),
+    )?;
 
     let mut transaction = appstate.pool.begin().await?;
     let network = network.save(&mut *transaction).await?;
@@ -584,9 +592,9 @@ pub(crate) async fn modify_network(
     data.validate_peer_disconnect_threshold()?;
     data.validate_service_location_mfa()?;
     data.validate_keepalive_interval()?;
-    data.validate_client_mtu()?;
     data.validate_allowed_groups()?;
     data.validate_group_client_mtus()?;
+    let dns = data.parse_dns()?;
 
     let network = find_network(network_id, &appstate.pool).await?;
     if !network.connection_monitoring {
@@ -603,7 +611,7 @@ pub(crate) async fn modify_network(
 
     network.endpoint = data.endpoint;
     network.port = data.port;
-    network.dns = data.dns;
+    network.dns = dns;
     network.keepalive_interval = data.keepalive_interval;
     network.mtu = data.mtu;
     network.fwmark = data.fwmark;
@@ -632,6 +640,13 @@ pub(crate) async fn modify_network(
             );
         }
     }
+    // Overrides are ignored without a license.
+    let overrides = if has_enterprise_access(Some(LicenseFeature::GroupMTUOverride)) {
+        network.fetch_group_client_mtus(&mut *transaction).await?
+    } else {
+        Vec::new()
+    };
+    validate_mtus(&network, &overrides)?;
 
     // Don't error out on no license - otherwise users won't be able to update other location fields.
     let postures_changed = if has_enterprise_access(Some(LicenseFeature::DevicePosture)) {
@@ -794,7 +809,6 @@ pub(crate) async fn delete_network(
         session.user.username,
     );
     let network = find_network(network_id, &appstate.pool).await?;
-    let network_name = network.name.clone();
     let mut transaction = appstate.pool.begin().await?;
     let network_devices = network
         .get_devices_by_type(&mut *transaction, DeviceType::Network)
@@ -802,9 +816,12 @@ pub(crate) async fn delete_network(
     for device in network_devices {
         device.delete(&mut *transaction).await?;
     }
-    network.clone().delete(&mut *transaction).await?;
+    network.delete(&mut *transaction).await?;
     transaction.commit().await?;
-    appstate.send_gateway_command(GatewayCommand::NetworkDeleted(network_id, network_name));
+    appstate.send_gateway_command(GatewayCommand::NetworkDeleted(
+        network_id,
+        network.name.clone(),
+    ));
     info!(
         "User {} deleted WireGuard network {network_id}",
         session.user.username,
@@ -1605,7 +1622,7 @@ pub(crate) async fn delete_device(
     let device_info = DeviceInfo::from_device(&mut *transaction, device.clone()).await?;
 
     // delete device before firewall config is generated
-    device.clone().delete(&mut *transaction).await?;
+    device.delete(&mut *transaction).await?;
 
     update_counts(&mut *transaction).await?;
 
@@ -1626,8 +1643,8 @@ pub(crate) async fn delete_device(
         }
     }
 
-    let device_id = device_info.device.id;
-    events.push(GatewayCommand::DeviceDeleted(device_info.clone()));
+    let first_network_id = device_info.network_info.first().map(|info| info.network_id);
+    events.push(GatewayCommand::DeviceDeleted(device_info));
 
     // send generated gateway commands
     appstate.send_multiple_gateway_commands(events);
@@ -1635,17 +1652,15 @@ pub(crate) async fn delete_device(
     // Emit event specific to the device type.
     match device.device_type {
         DeviceType::User => {
-            let owner = device_info.device.get_owner(&mut *transaction).await?;
+            let owner = device.get_owner(&mut *transaction).await?;
             appstate.emit_event(ApiEvent {
                 context,
                 event: Box::new(ApiEventType::UserDeviceRemoved { device, owner }),
             })?;
         }
         DeviceType::Network => {
-            if let Some(network_info) = device_info.network_info.first() {
-                let location =
-                    WireguardNetwork::find_by_id(&mut *transaction, network_info.network_id)
-                        .await?;
+            if let Some(network_id) = first_network_id {
+                let location = WireguardNetwork::find_by_id(&mut *transaction, network_id).await?;
                 if let Some(location) = location {
                     appstate.emit_event(ApiEvent {
                         context,
@@ -1654,7 +1669,7 @@ pub(crate) async fn delete_device(
                 } else {
                     error!(
                         "Network device {}({}) is assigned to non-existent location {}",
-                        device.name, device.id, network_info.network_id
+                        device.name, device.id, network_id
                     );
                 }
             } else {

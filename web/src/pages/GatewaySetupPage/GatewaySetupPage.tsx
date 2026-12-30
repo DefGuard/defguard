@@ -17,10 +17,25 @@ import { SetupGatewayComponentStep } from './steps/SetupGatewayComponentStep';
 import { GatewaySetupStep, type GatewaySetupStepValue } from './types';
 import { useGatewayWizardStore } from './useGatewayWizardStore';
 
+const WelcomePageContent = () => {
+  const setIsOnWelcomePage = useGatewayWizardStore((s) => s.setisOnWelcomePage);
+
+  return (
+    <>
+      <SizedBox height={ThemeSpacing.Xl2} />
+      <Divider />
+      <SizedBox height={ThemeSpacing.Xl2} />
+      <Button
+        text={m.gateway_setup_controls_configure()}
+        onClick={() => setIsOnWelcomePage(false)}
+      />
+    </>
+  );
+};
+
 export const GatewaySetupPage = () => {
   const activeStep = useGatewayWizardStore((s) => s.activeStep);
   const isOnWelcomePage = useGatewayWizardStore((s) => s.isOnWelcomePage);
-  const setIsOnWelcomePage = useGatewayWizardStore((s) => s.setisOnWelcomePage);
   const isMigrationWizard = useGatewayWizardStore((s) => s.isMigrationWizard);
   const navigate = useNavigate();
 
@@ -74,18 +89,6 @@ export const GatewaySetupPage = () => {
       confirmation: <SetupConfirmationStep />,
     }),
     [],
-  );
-
-  const WelcomePageContent = () => (
-    <>
-      <SizedBox height={ThemeSpacing.Xl2} />
-      <Divider />
-      <SizedBox height={ThemeSpacing.Xl2} />
-      <Button
-        text={m.gateway_setup_controls_configure()}
-        onClick={() => setIsOnWelcomePage(false)}
-      />
-    </>
   );
 
   return (

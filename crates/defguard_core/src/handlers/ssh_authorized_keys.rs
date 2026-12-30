@@ -224,7 +224,7 @@ pub async fn add_authentication_key(
         user.id,
         trimmed_key.to_owned(),
         Some(data.name.clone()),
-        data.key_type.clone(),
+        data.key_type,
         None,
     )
     .save(&appstate.pool)
@@ -316,7 +316,7 @@ pub async fn delete_authentication_key(
         if !session.is_admin && user.id != key.user_id {
             return Err(WebError::Forbidden(""));
         }
-        key.clone().delete(&appstate.pool).await?;
+        key.delete(&appstate.pool).await?;
         info!(
             "Removed key \"{:?}\"({}) of type {:?} for user {username}",
             key.name, key.id, key.key_type

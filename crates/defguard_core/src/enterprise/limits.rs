@@ -70,7 +70,7 @@ impl Counts {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn new(user: u32, user_device: u32, location: u32, network_device: u32) -> Self {
         Self {
             user,

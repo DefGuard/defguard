@@ -374,7 +374,7 @@ pub(crate) async fn delete_openid_client(
     );
     let status = match OAuth2Client::find_by_client_id(&appstate.pool, &client_id).await? {
         Some(client) => {
-            client.clone().delete(&appstate.pool).await?;
+            client.delete(&appstate.pool).await?;
             info!(
                 "User {} deleted OpenID client {client_id}",
                 session.user.username

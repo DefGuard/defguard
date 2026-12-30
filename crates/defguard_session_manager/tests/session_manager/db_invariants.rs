@@ -1,13 +1,14 @@
 use defguard_common::{
     datetime::now_utc,
     db::{Id, setup_pool},
+    testing::fixtures::{attach_device_to_location, create_device, create_user},
 };
 use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
     query, query_scalar,
 };
 
-use crate::common::{attach_device_to_location, create_device, create_location, create_user};
+use crate::common::create_location;
 
 const ACTIVE_SESSION_UNIQUE_INDEX: &str = "vpn_client_session_active_location_device_unique";
 

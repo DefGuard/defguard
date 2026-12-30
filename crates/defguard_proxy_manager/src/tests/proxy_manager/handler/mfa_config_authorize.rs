@@ -16,11 +16,17 @@ use defguard_common::{
             webauthn::{AuthenticatorInfo, AuthenticatorKind, RegistrationSource},
         },
     },
-    testing::smtp::configure_working_smtp,
+    testing::{fixtures::create_user, smtp::configure_working_smtp},
 };
 use defguard_core::{
     db::models::enrollment::{MfaConfigAuthState, Token},
-    enterprise::handlers::openid_login::{MfaOidcState, build_state},
+    enterprise::{
+        handlers::openid_login::{MfaOidcState, build_state},
+        license::{
+            LicenseTier,
+            test_support::{clear_test_license, set_test_license},
+        },
+    },
 };
 use defguard_proto::{
     client_types::{AuthFlowType, AuthInfoRequest, MfaConfigStartResponse, MfaMethod},
@@ -43,12 +49,11 @@ use webauthn_authenticator_rs::{WebauthnAuthenticator, softpasskey::SoftPasskey}
 use webauthn_rs::prelude::{Passkey, Uuid};
 
 use super::support::{
-    assert_error_response, assert_error_response_full, clear_test_license,
-    complete_proxy_handshake, create_oidc_provider, create_polling_token, create_user,
-    create_user_with_device, link_user_oidc_identity, make_device_info, make_oidc_code,
-    send_code_mfa_setup_start, send_mfa_config_authorize, send_mfa_config_authorize_fido2,
-    send_mfa_config_fido2_challenge, send_mfa_config_start, set_public_proxy_url,
-    set_test_license_business,
+    assert_error_response, assert_error_response_full, complete_proxy_handshake,
+    create_oidc_provider, create_polling_token, create_user_with_device, link_user_oidc_identity,
+    make_device_info, make_oidc_code, send_code_mfa_setup_start, send_mfa_config_authorize,
+    send_mfa_config_authorize_fido2, send_mfa_config_fido2_challenge, send_mfa_config_start,
+    set_public_proxy_url,
 };
 use crate::tests::common::{HandlerTestContext, MockOidcProvider};
 
@@ -457,7 +462,7 @@ async fn send_oidc_callback(
 
 /// Sets up a business license and a mock OpenID provider.
 async fn setup_oidc(context: &HandlerTestContext) -> MockOidcProvider {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let mock = MockOidcProvider::start().await;
     let _provider = create_oidc_provider(&context.pool, &mock).await;
     set_public_proxy_url(&context.pool, &mock.base_url).await;

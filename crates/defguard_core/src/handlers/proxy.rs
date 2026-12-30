@@ -226,7 +226,7 @@ pub(crate) async fn delete_proxy(
         );
     }
 
-    proxy.clone().delete(&appstate.pool).await?;
+    proxy.delete(&appstate.pool).await?;
 
     info!("User {} deleted proxy {proxy_id}", session.user.username);
 

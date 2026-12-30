@@ -3,15 +3,15 @@ use std::net::SocketAddr;
 use defguard_common::{
     datetime::now_utc,
     db::{models::vpn_client_session::VpnClientSession, setup_pool},
+    testing::fixtures::{attach_device_to_location, create_device, create_user},
 };
 use defguard_session_manager::events::SessionManagerEventType;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::time::{Duration, timeout};
 
 use crate::common::{
-    SessionManagerHarness, attach_device_to_location, build_stats_update, create_device,
-    create_gateway, create_location, create_session, create_session_stats, create_user,
-    stale_session_timestamp,
+    SessionManagerHarness, build_stats_update, create_gateway, create_location, create_session,
+    create_session_stats, stale_session_timestamp,
 };
 
 const RECEIVE_TIMEOUT: Duration = Duration::from_secs(1);

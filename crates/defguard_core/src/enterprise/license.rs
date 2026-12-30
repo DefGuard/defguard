@@ -745,5 +745,9 @@ pub async fn run_periodic_license_check(
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod test_support;
+
 #[cfg(test)]
 mod tests;

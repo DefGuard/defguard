@@ -7,6 +7,7 @@ import {
   dockerCheckTemplateExists,
   dockerCreateSnapshot,
   dockerUp,
+  dockerWaitForCore,
 } from './docker';
 import { loadEnv } from './loadEnv';
 
@@ -37,28 +38,6 @@ const setLicense = async () => {
 
   await ctx.dispose();
   console.log('License key set.');
-};
-
-export const waitForCore = async () => {
-  const { default: http } = await import('http');
-  const coreUrl = new URL(
-    testsConfig.CORE_BASE_URL.replace('/api/v1', '') + '/api/v1/health',
-  );
-  await new Promise<void>((resolve) => {
-    const check = () => {
-      const req = http.get(coreUrl.toString(), (res) => {
-        // Require exactly 200 — setup server may return other codes during transition.
-        if (res.statusCode === 200) {
-          resolve();
-        } else {
-          setTimeout(check, 2000);
-        }
-      });
-      req.on('error', () => setTimeout(check, 2000));
-      req.end();
-    };
-    check();
-  });
 };
 
 export const runWizard = async () => {
@@ -164,13 +143,13 @@ export default async function globalSetup() {
   }
 
   console.log('Waiting for Defguard Core to be ready...');
-  await waitForCore();
+  dockerWaitForCore();
   console.log('Core is ready. Running setup wizard...');
 
   await runWizard();
 
   console.log('Wizard complete. Waiting for main Core to be ready...');
-  await waitForCore();
+  dockerWaitForCore();
   console.log('Main Core is ready.');
 
   await setLicense();

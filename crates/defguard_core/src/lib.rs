@@ -36,11 +36,12 @@ use defguard_common::{
             initial_setup_wizard::{InitialSetupState, InitialSetupStep},
             oauth2client::OAuth2Client,
             settings::{initialize_current_settings, update_current_settings},
-            wireguard::ServiceLocationMode,
+            wireguard::{ServiceLocationMode, min_mtu},
             wizard::{ActiveWizard, Wizard},
         },
     },
     types::proxy::ProxyControlMessage,
+    utils::normalize_dns,
 };
 use defguard_proto::gateway::Configuration;
 use defguard_version::server::DefguardVersionLayer;
@@ -1224,6 +1225,13 @@ pub async fn init_vpn_location(
     pool: &PgPool,
     args: &InitVpnLocationArgs,
 ) -> Result<String, anyhow::Error> {
+    let dns = normalize_dns(args.dns.as_deref()).map_err(|err| anyhow!(err))?;
+    let mtu = i32::try_from(args.mtu)?;
+    let min_mtu = min_mtu(&[args.address]);
+    if mtu < min_mtu {
+        return Err(anyhow!("MTU must be at least {min_mtu}"));
+    }
+
     // The ID is predefined
     let network = if let Some(location_id) = args.id {
         let mut transaction = pool.begin().await?;
@@ -1235,7 +1243,7 @@ pub async fn init_vpn_location(
             let mut network = network.set_address([args.address])?;
             network.port = args.port;
             network.endpoint.clone_from(&args.endpoint);
-            network.dns.clone_from(&args.dns);
+            network.dns = dns;
             network.allowed_ips.clone_from(&args.allowed_ips);
             network.save(&mut *transaction).await?;
             let mut events = Vec::new();
@@ -1248,7 +1256,7 @@ pub async fn init_vpn_location(
                 args.name.clone(),
                 args.port,
                 args.endpoint.clone(),
-                args.dns.clone(),
+                dns,
                 args.allowed_ips.clone(),
                 true,
                 false,
@@ -1258,7 +1266,7 @@ pub async fn init_vpn_location(
                 ServiceLocationMode::Disabled,
             )
             .set_address([args.address])?;
-            network.mtu = args.mtu as i32;
+            network.mtu = mtu;
             network.fwmark = i64::from(args.fwmark);
             let network = network.save(&mut *transaction).await?;
             if network.id != location_id {
@@ -1289,7 +1297,7 @@ pub async fn init_vpn_location(
             args.name.clone(),
             args.port,
             args.endpoint.clone(),
-            args.dns.clone(),
+            dns,
             args.allowed_ips.clone(),
             true,
             false,
@@ -1299,7 +1307,7 @@ pub async fn init_vpn_location(
             ServiceLocationMode::Disabled,
         )
         .set_address([args.address])?;
-        location.mtu = args.mtu as i32;
+        location.mtu = mtu;
         location.fwmark = i64::from(args.fwmark);
         location.save(pool).await?
     };

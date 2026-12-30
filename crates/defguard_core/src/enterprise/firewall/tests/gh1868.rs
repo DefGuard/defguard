@@ -4,7 +4,10 @@ use defguard_common::{
     datetime::UNIX_EPOCH,
     db::{
         Id, NoId,
-        models::{Device, DeviceType, User, WireguardNetwork, device::WireguardNetworkDevice},
+        models::{
+            Device, DeviceState, DeviceType, DeviceVerificationStatus, User, WireguardNetwork,
+            device::WireguardNetworkDevice, device_identity::DeviceAttestationStatus,
+        },
         setup_pool,
     },
     gateway_types::{FirewallPolicy, IpVersion},
@@ -18,7 +21,8 @@ use sqlx::{
 
 use crate::enterprise::{
     db::models::acl::{AclRule, RuleState},
-    firewall::{tests::set_test_license_business, try_get_location_firewall_config},
+    firewall::try_get_location_firewall_config,
+    license::{LicenseTier, test_support::set_test_license},
 };
 
 async fn setup_user_and_device(
@@ -30,7 +34,7 @@ async fn setup_user_and_device(
     let user = user.save(pool).await.unwrap();
 
     let device = Device {
-        attestation_status: Default::default(),
+        attestation_status: DeviceAttestationStatus::default(),
         attested_at: None,
         id: NoId,
         name: format!("device-{}", user.id),
@@ -40,8 +44,8 @@ async fn setup_user_and_device(
         wireguard_pubkey: String::default(),
         created: UNIX_EPOCH,
         configured: true,
-        state: Default::default(),
-        verification: Default::default(),
+        state: DeviceState::default(),
+        verification: DeviceVerificationStatus::default(),
     };
     let device = device.save(pool).await.unwrap();
 
@@ -82,7 +86,7 @@ async fn test_gh1868_ipv6_rule_is_not_created_with_v4_only_destination(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
     let mut rng = rng();
 
@@ -143,7 +147,7 @@ async fn test_gh1868_ipv4_rule_is_not_created_with_v6_only_destination(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();
@@ -203,7 +207,7 @@ async fn test_gh1868_ipv4_and_ipv6_rules_are_created_with_any_destination(
     _: PgPoolOptions,
     options: PgConnectOptions,
 ) {
-    set_test_license_business();
+    set_test_license(LicenseTier::Business);
     let pool = setup_pool(options).await;
 
     let mut rng = rng();

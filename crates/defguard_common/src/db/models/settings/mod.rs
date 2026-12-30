@@ -5,7 +5,7 @@ use openidconnect::{JsonWebKeyId, core::CoreRsaPrivateSigningKey};
 use rsa::{
     PrivateKey,
     pkcs1::EncodeRsaPrivateKey,
-    pkcs8::{EncodePrivateKey, LineEnding},
+    pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{AssertSqlSafe, FromRow, PgExecutor, PgPool, Type, query, query_as};
@@ -19,8 +19,7 @@ use webauthn_rs::prelude::WebauthnBuilder;
 use self::smtp::{SmtpAuthentication, SmtpEncryption, SmtpSettings, SmtpSettingsPatch};
 use crate::{
     config::DefGuardConfig, db::Id, global_value, random::gen_alphanumeric, rsa_jwk_thumbprint,
-    rsa_key::rsa_private_key_from_pkcs8_der, secret::SecretStringWrapper, types::AuthFlowType,
-    utils::deserialize_optional_field,
+    secret::SecretStringWrapper, types::AuthFlowType, utils::deserialize_optional_field,
 };
 
 pub mod smtp;
@@ -517,15 +516,16 @@ impl Settings {
         Ok(key_der.as_bytes().to_vec())
     }
 
-    fn validate_openid_signing_key_der(key_der: &[u8]) -> Result<(), SettingsInitializationError> {
-        rsa_private_key_from_pkcs8_der(key_der)
-            .map(|_| ())
-            .map_err(|_| {
-                SettingsInitializationError::Invalid(
-                    "openid_signing_key_der",
-                    "invalid RSA private key",
-                )
-            })
+    /// Decodes a stored key as strictly as openidconnect does, so unusable keys are reported early.
+    fn decode_openid_signing_key_der(
+        key_der: &[u8],
+    ) -> Result<PrivateKey, SettingsInitializationError> {
+        PrivateKey::from_pkcs8_der(key_der).map_err(|_| {
+            SettingsInitializationError::Invalid(
+                "openid_signing_key_der",
+                "malformed RSA private key or unsupported unbalanced primes",
+            )
+        })
     }
 
     /// Serializes the deprecated config-provided OpenID RSA key as PKCS#8 DER for storage.
@@ -551,14 +551,8 @@ impl Settings {
     fn openid_key_from_der(
         key_der: &[u8],
     ) -> Result<CoreRsaPrivateSigningKey, SettingsInitializationError> {
-        let key = rsa_private_key_from_pkcs8_der(key_der).map_err(|_| {
-            SettingsInitializationError::Invalid(
-                "openid_signing_key_der",
-                "invalid RSA private key",
-            )
-        })?;
+        let key = Self::decode_openid_signing_key_der(key_der)?;
         let key_id = JsonWebKeyId::new(rsa_jwk_thumbprint(&key));
-        // openidconnect decodes the PEM again with its own rsa version; settings tests cover unbalanced keys.
         key.to_pkcs1_pem(LineEnding::default())
             .ok()
             .and_then(|pem| CoreRsaPrivateSigningKey::from_pem(pem.as_ref(), Some(key_id)).ok())
@@ -967,7 +961,7 @@ impl Settings {
             Some(key_der) => {
                 // Only OpenID depends on this key, so keep serving and leave the stored key
                 // untouched; replacing it would change the key ID and break relying parties.
-                if let Err(err) = Self::validate_openid_signing_key_der(key_der) {
+                if let Err(err) = Self::decode_openid_signing_key_der(key_der) {
                     error!(
                         "Stored OpenID signing key is invalid, OpenID provider will be unavailable \
                         until it is fixed: {err}"
@@ -1166,6 +1160,13 @@ impl Settings {
         if let Some(openid_signing_key) = &config.openid_signing_key {
             match Self::openid_signing_key_der_from_config(openid_signing_key) {
                 Ok(key_der) => {
+                    // Runs after the startup check of the stored key, so report problems here too.
+                    if let Err(err) = Self::decode_openid_signing_key_der(&key_der) {
+                        error!(
+                            "OpenID signing key provided in deprecated config is unusable, OpenID \
+                            provider will be unavailable until it is fixed: {err}"
+                        );
+                    }
                     self.openid_signing_key_der = Some(key_der);
                 }
                 Err(err) => {

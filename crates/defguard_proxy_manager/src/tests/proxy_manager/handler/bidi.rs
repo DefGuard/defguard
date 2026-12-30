@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use defguard_core::enterprise::license::test_support::clear_test_license;
 use defguard_proto::{
     client_types::{AuthFlowType, AuthInfoRequest},
     proxy::{CoreRequest, core_request},
@@ -8,7 +9,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::sync::Semaphore;
 use tonic::Code;
 
-use super::support::{assert_error_response, clear_test_license, complete_proxy_handshake};
+use super::support::{assert_error_response, complete_proxy_handshake};
 use crate::tests::common::HandlerTestContext;
 
 fn auth_info_request(id: u64) -> CoreRequest {
