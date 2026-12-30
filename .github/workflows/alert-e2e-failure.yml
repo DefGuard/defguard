@@ -59,6 +59,8 @@ jobs:
           else
             SHAS=$(git log -1 --format='%H' HEAD)
           fi
+          # A run can fail without new commits, for example on a flaky test.
+          SHAS=${SHAS:-$(git log -1 --format='%H')}
 
           USERNAMES=""
           for sha in $SHAS; do
@@ -75,7 +77,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - name: File alert issue
-        uses: DefGuard/ci-workflows/actions/alert-issue@v1.0.0
+        uses: DefGuard/ci-workflows/actions/alert-issue@v1.0.2
         with:
           source: ${{ inputs.source }}
           repo: ${{ github.repository }}

@@ -586,6 +586,16 @@ impl ManagerTestContext {
         self.control.has_event_sender(gateway_id)
     }
 
+    pub(crate) async fn wait_for_event_sender_dropped(&self, gateway_id: Id) {
+        timeout(TEST_TIMEOUT, async {
+            while self.has_event_sender(gateway_id) {
+                sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("timed out waiting for gateway manager to drop the event sender");
+    }
+
     pub(crate) fn set_disconnect_notification_delay(&self, delay: Duration) {
         self.control.set_disconnect_notification_delay(delay);
     }
