@@ -19,7 +19,7 @@ use defguard_proto::{
         EnrollmentStartRequest, ExistingDevice, LocationMfaMode, MfaMethod, NewDevice,
         RegisterMobileAuthRequest,
     },
-    proxy::{CoreErrorCode, CoreRequest, DeviceInfo, core_request, core_response},
+    proxy::{CoreErrorCode, CoreRequest, CoreResponse, DeviceInfo, core_request, core_response},
 };
 use ipnetwork::IpNetwork;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
@@ -27,15 +27,16 @@ use tokio::time::timeout;
 
 use super::support::{
     STRONG_PASSWORD, assert_device_config_response, assert_error_response,
-    assert_error_response_full, clear_test_license, complete_proxy_handshake, configure_ldap,
-    configure_smtp, create_acl_network, create_enrollment_token, create_mfa_network,
-    create_multi_step_mfa_network, create_multi_step_mfa_network_with_steps, create_network,
-    create_network_device, create_network_device_enrollment_token, create_polling_token,
-    create_user, create_user_with_device, generate_totp_code, insert_acl_rule_for_network,
-    make_device_info, send_activate_user, send_activate_user_without_password,
-    send_code_mfa_setup_finish, send_code_mfa_setup_start, send_mfa_config_authorize,
-    send_mfa_config_start, set_test_license_business, set_test_license_enterprise,
-    setup_user_totp_mfa, start_enrollment_session, totp_code_from_base32_secret,
+    assert_error_response_details, assert_error_response_full, clear_test_license,
+    complete_proxy_handshake, configure_ldap, configure_smtp, create_acl_network,
+    create_enrollment_token, create_mfa_network, create_multi_step_mfa_network,
+    create_multi_step_mfa_network_with_steps, create_network, create_network_device,
+    create_network_device_enrollment_token, create_polling_token, create_user,
+    create_user_with_device, generate_totp_code, insert_acl_rule_for_network, make_device_info,
+    send_activate_user, send_activate_user_without_password, send_code_mfa_setup_finish,
+    send_code_mfa_setup_start, send_mfa_config_authorize, send_mfa_config_start,
+    set_test_license_business, set_test_license_enterprise, setup_user_totp_mfa,
+    start_enrollment_session, totp_code_from_base32_secret,
 };
 use crate::tests::common::{HandlerTestContext, TEST_TIMEOUT};
 
@@ -107,6 +108,90 @@ async fn test_new_device_creates_device_and_returns_configs(
         devices.is_some(),
         "device should exist in DB after NewDevice"
     );
+
+    context.finish().await.expect_server_finished().await;
+}
+
+async fn send_new_device(
+    context: &mut HandlerTestContext,
+    token: &str,
+    name: &str,
+    pubkey: &str,
+) -> CoreResponse {
+    context.mock_proxy().send_request(CoreRequest {
+        id: 1,
+        device_info: Some(make_device_info()),
+        payload: Some(core_request::Payload::NewDevice(NewDevice {
+            name: name.to_owned(),
+            pubkey: pubkey.to_owned(),
+            token: Some(token.to_owned()),
+        })),
+    });
+    context.mock_proxy_mut().recv_outbound().await
+}
+
+#[sqlx::test]
+async fn test_token_adds_only_one_user_device(_: PgPoolOptions, options: PgConnectOptions) {
+    let mut context = HandlerTestContext::new(options).await;
+    complete_proxy_handshake(&mut context).await;
+    create_network(&context.pool).await;
+    let user = create_user(&context.pool).await;
+    let token = create_enrollment_token(&context.pool, user.id, Some(user.id)).await;
+    start_enrollment_session(&mut context, &token.id).await;
+
+    let first_pubkey = "AA0aJzRBTltodYKPnKm2w9Dd6vcEER4rOEVSX2x5hpM=";
+    let response = send_new_device(&mut context, &token.id, "first", first_pubkey).await;
+    assert_device_config_response(&response);
+
+    start_enrollment_session(&mut context, &token.id).await;
+    let second_pubkey = "BB1bKzSCUmupeZLQnLn3x0Ee7wfGF5sROR0WY3y6iqM=";
+    let response = send_new_device(&mut context, &token.id, "second", second_pubkey).await;
+    assert_eq!(
+        assert_error_response_details(&response),
+        (
+            tonic::Code::InvalidArgument,
+            "enrollment token has already been used, request a new one"
+        )
+    );
+    assert!(
+        Device::find_by_pubkey(&context.pool, second_pubkey)
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    let response = send_code_mfa_setup_start(&mut context, &token.id, MfaMethod::Totp).await;
+    assert!(matches!(
+        response.payload,
+        Some(core_response::Payload::CodeMfaSetupStartResponse(_))
+    ));
+    let response = send_activate_user(&mut context, &token.id, STRONG_PASSWORD, None).await;
+    assert!(matches!(
+        response.payload,
+        Some(core_response::Payload::Empty(()))
+    ));
+
+    context.finish().await.expect_server_finished().await;
+}
+
+#[sqlx::test]
+async fn test_failed_device_creation_does_not_use_up_token(
+    _: PgPoolOptions,
+    options: PgConnectOptions,
+) {
+    let mut context = HandlerTestContext::new(options).await;
+    complete_proxy_handshake(&mut context).await;
+    create_network(&context.pool).await;
+    let (user, device) = create_user_with_device(&context.pool).await;
+    let token = create_enrollment_token(&context.pool, user.id, Some(user.id)).await;
+    start_enrollment_session(&mut context, &token.id).await;
+
+    let pubkey = "BB1bKzSCUmupeZLQnLn3x0Ee7wfGF5sROR0WY3y6iqM=";
+    let response = send_new_device(&mut context, &token.id, &device.name, pubkey).await;
+    assert_eq!(assert_error_response(&response), tonic::Code::Internal);
+
+    let response = send_new_device(&mut context, &token.id, "other name", pubkey).await;
+    assert_device_config_response(&response);
 
     context.finish().await.expect_server_finished().await;
 }

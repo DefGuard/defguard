@@ -552,6 +552,23 @@ impl HandlerTestContext {
             .expect("expected proxy in database")
     }
 
+    /// The handler runs each request in its own task and looks up the session before it
+    /// parks the waiter, so one yield does not guarantee the waiter exists.
+    pub(crate) async fn wait_for_remote_mfa_waiter(&self) {
+        timeout(RECEIVE_TIMEOUT, async {
+            while self
+                .remote_mfa_responses
+                .read()
+                .expect("failed to lock remote MFA waiters")
+                .is_empty()
+            {
+                yield_now().await;
+            }
+        })
+        .await
+        .expect("timed out waiting for the handler to park the remote MFA waiter");
+    }
+
     pub(crate) async fn finish(mut self) -> MockProxyHarness {
         self.remote_mfa_responses
             .write()

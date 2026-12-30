@@ -1,5 +1,4 @@
 import { request } from '@playwright/test';
-import http from 'http';
 
 import { defaultUserAdmin, testsConfig } from '../config';
 import {
@@ -8,26 +7,9 @@ import {
   dockerCreateMigrationState,
   dockerCreateSnapshot,
   dockerUp,
+  dockerWaitForCore,
 } from './docker';
 import { loadEnv } from './loadEnv';
-
-const waitForCore = async () => {
-  const url = testsConfig.BASE_URL + '/api/v1/health';
-  await new Promise<void>((resolve) => {
-    const check = () => {
-      const req = http.get(url, (res) => {
-        if (res.statusCode === 200) {
-          resolve();
-        } else {
-          setTimeout(check, 2000);
-        }
-      });
-      req.on('error', () => setTimeout(check, 2000));
-      req.end();
-    };
-    check();
-  });
-};
 
 // POST to the initial setup admin endpoint to create the admin user.
 const createAdminUser = async () => {
@@ -61,7 +43,7 @@ export default async function globalSetupMigration() {
   }
 
   console.log('Waiting for Core (migration) to be ready...');
-  await waitForCore();
+  dockerWaitForCore();
   console.log('Core ready. Creating admin user...');
   await createAdminUser();
   console.log('Preparing migration state...');

@@ -17,7 +17,7 @@ use defguard_proto::{
     proxy::{AwaitRemoteMfaFinishRequest, CoreRequest, DeviceInfo, core_request, core_response},
 };
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
-use tokio::{task, time::timeout};
+use tokio::time::timeout;
 use tonic::Code;
 
 use super::support::{
@@ -298,7 +298,7 @@ async fn test_mfa_finish_succeeds_with_mobile_approve_signature(
             },
         )),
     });
-    task::yield_now().await;
+    context.wait_for_remote_mfa_waiter().await;
 
     let signature = sign_challenge(&signing_key, &challenge);
     context.mock_proxy().send_request(CoreRequest {
@@ -407,7 +407,7 @@ async fn test_legacy_mobile_approve_completes_with_fido2_on_location(
             },
         )),
     });
-    task::yield_now().await;
+    context.wait_for_remote_mfa_waiter().await;
 
     let signature = sign_challenge(&signing_key, &challenge);
     context.mock_proxy().send_request(CoreRequest {
@@ -789,8 +789,7 @@ async fn test_mfa_await_remote_does_not_receive_psk_after_email_finish(
         )),
     });
 
-    // Let the handler register the waiter.
-    task::yield_now().await;
+    context.wait_for_remote_mfa_waiter().await;
 
     // Finish without receiving so the response can be checked below.
     let code = user.generate_email_mfa_code().expect("generate email code");
