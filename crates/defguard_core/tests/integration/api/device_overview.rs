@@ -320,6 +320,16 @@ async fn test_devices_overview_filters_and_sorting(_: PgPoolOptions, options: Pg
     assert_eq!(body["pagination"]["total_items"], 2);
     assert_eq!(body["data"][0]["id"], b);
     assert_eq!(body["data"][1]["id"], d);
+
+    let mut owner = desktop.get_owner(pool).await.unwrap();
+    owner.is_active = false;
+    owner.save(pool).await.unwrap();
+    assert_eq!(overview_ids(&client, "").await, vec![a]);
+    assert!(overview_ids(&client, "search=albus").await.is_empty());
+
+    owner.is_active = true;
+    owner.save(pool).await.unwrap();
+    assert_eq!(overview_ids(&client, "").await, vec![a, b, d]);
 }
 
 #[sqlx::test]
@@ -623,39 +633,49 @@ async fn test_users_display(_: PgPoolOptions, options: PgConnectOptions) {
 }
 
 #[sqlx::test]
-async fn test_enable_device_of_disabled_user_skips_gateway(
-    _: PgPoolOptions,
-    options: PgConnectOptions,
-) {
+async fn test_enable_device_of_disabled_user_fails(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
     let (mut client, client_state) = make_test_client(pool).await;
     let pool = &client_state.pool;
     let mut gateway_rx = client_state.gateway_rx;
 
-    let mut device = make_device(pool, "blocked", client_state.test_user.id).await;
-    device.state = DeviceState::Blocked;
-    device.save(pool).await.unwrap();
-    let mut owner = device.get_owner(pool).await.unwrap();
+    let admin = User::find_by_username(pool, "admin")
+        .await
+        .unwrap()
+        .unwrap();
+    let mut active_owner_device = make_device(pool, "active-owner", admin.id).await;
+    active_owner_device.state = DeviceState::Blocked;
+    active_owner_device.save(pool).await.unwrap();
+    let mut disabled_owner_device =
+        make_device(pool, "disabled-owner", client_state.test_user.id).await;
+    disabled_owner_device.state = DeviceState::Blocked;
+    disabled_owner_device.save(pool).await.unwrap();
+    let mut owner = disabled_owner_device.get_owner(pool).await.unwrap();
     owner.is_active = false;
     owner.save(pool).await.unwrap();
 
     client.login_user("admin", "pass123").await;
+    client.drain_all_events();
     let response = client
         .post("/api/v1/device/bulk/enable")
-        .json(&json!({"devices": [device.id]}))
+        .json(&json!({"devices": [active_owner_device.id, disabled_owner_device.id]}))
         .send()
         .await;
-    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
 
-    let device = Device::find_by_id(pool, device.id).await.unwrap().unwrap();
-    assert_eq!(device.state, DeviceState::Enabled);
-    assert!(
-        client
-            .drain_all_events()
-            .iter()
-            .any(|(event, ..)| matches!(event, ApiEventType::UserDeviceEnabled { .. }))
-    );
+    for id in [active_owner_device.id, disabled_owner_device.id] {
+        let device = Device::find_by_id(pool, id).await.unwrap().unwrap();
+        assert_eq!(device.state, DeviceState::Blocked);
+    }
+    assert!(client.drain_all_events().is_empty());
     while let Ok(command) = gateway_rx.try_recv() {
         assert!(!matches!(command, GatewayCommand::DeviceCreated(_)));
     }
+
+    let response = client
+        .post("/api/v1/device/bulk/enable")
+        .json(&json!({"devices": [active_owner_device.id]}))
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::OK);
 }
