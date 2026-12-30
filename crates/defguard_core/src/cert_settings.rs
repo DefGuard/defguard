@@ -85,7 +85,7 @@ fn extract_hostname(url: &str, label: &str) -> Result<String, CertSettingsError>
 }
 
 /// SSL configuration type for Defguard's internal (core) web server.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum InternalSslType {
@@ -115,7 +115,7 @@ pub struct CertInfoResponse {
 }
 
 /// SSL configuration type for the external (proxy) web server.
-#[derive(Default, Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Default, Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ExternalSslType {

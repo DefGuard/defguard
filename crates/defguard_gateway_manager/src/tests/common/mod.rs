@@ -638,7 +638,7 @@ pub(crate) struct HandlerTestContext {
     pub(crate) gateway: Gateway<Id>,
     pub(crate) peer_stats_rx: UnboundedReceiver<PeerStatsUpdate>,
     pub(crate) connection_events_rx: UnboundedReceiver<GatewayConnectionEvent>,
-    events_tx: Option<UnboundedSender<GatewayCommand>>,
+    events_tx: Option<UnboundedSender<Arc<GatewayCommand>>>,
     pub(crate) mock_gateway: Option<MockGatewayHarness>,
     handler_task: Option<JoinHandle<anyhow::Result<()>>>,
 }
@@ -683,10 +683,12 @@ impl HandlerTestContext {
         }
     }
 
-    pub(crate) fn events_tx(&self) -> &UnboundedSender<GatewayCommand> {
+    pub(crate) fn send_event(&self, event: GatewayCommand) {
         self.events_tx
             .as_ref()
             .expect("events sender already taken from context")
+            .send(Arc::new(event))
+            .expect("gateway handler event receiver dropped");
     }
 
     pub(crate) fn take_connection_events_rx(

@@ -762,8 +762,6 @@ where
             SessionInfo::from_request_parts(parts, state).await?
         };
 
-        // Store session info into request extensions so future extractors can use it
-        parts.extensions.insert(session.clone());
         Ok(Self::new(
             session.user.id,
             session.user.username,

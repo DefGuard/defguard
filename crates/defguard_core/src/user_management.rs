@@ -48,10 +48,10 @@ impl UserManager {
     /// Deletes the user and cleans up his devices from gateways
     pub async fn delete_user_and_cleanup_devices(
         &mut self,
-        user: User<Id>,
+        user: &User<Id>,
         conn: &mut PgConnection,
     ) -> Result<(), UserManagementError> {
-        let username = user.username.clone();
+        let username = &user.username;
         debug!("Deleting user {username}, removing his devices from gateways and updating ldap...",);
         let devices = user.devices(&mut *conn).await?;
 

@@ -20,7 +20,7 @@ use crate::{
     secret::SecretStringWrapper,
 };
 
-#[derive(Clone, Debug, Default, PartialEq, Type)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Type)]
 #[sqlx(type_name = "vpn_client_session_state", rename_all = "lowercase")]
 pub enum VpnClientSessionState {
     #[default]

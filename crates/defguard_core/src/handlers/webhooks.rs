@@ -200,7 +200,7 @@ pub async fn delete_webhook(
     debug!("User {} deleting webhook {id}", session.user.username);
     let status = match WebHook::find_by_id(&appstate.pool, id).await? {
         Some(webhook) => {
-            webhook.clone().delete(&appstate.pool).await?;
+            webhook.delete(&appstate.pool).await?;
             info!("User {} deleted webhook {id}", session.user.username);
             appstate.emit_event(ApiEvent {
                 context,

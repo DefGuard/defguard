@@ -7,13 +7,10 @@ async fn test_matching_location_network_deleted_event_produces_delete_update(
 
     let _ = context.complete_config_handshake().await;
 
-    assert_send_ok!(
-        context.events_tx().send(GatewayCommand::NetworkDeleted(
-            context.network.id,
-            context.network.name.clone(),
-        )),
-        "failed to send gateway event"
-    );
+    context.send_event(GatewayCommand::NetworkDeleted(
+        context.network.id,
+        context.network.name.clone(),
+    ));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_network_delete_update(outbound, &context.network.name);
@@ -42,14 +39,11 @@ async fn test_matching_location_network_modified_event_produces_modify_update(
     modified_network.mtu = 1380;
     modified_network.fwmark = 42;
 
-    assert_send_ok!(
-        context.events_tx().send(GatewayCommand::NetworkModified(
-            modified_network,
-            Vec::new(),
-            None,
-        )),
-        "failed to send modified gateway event"
-    );
+    context.send_event(GatewayCommand::NetworkModified(
+        modified_network,
+        Vec::new(),
+        None,
+    ));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_network_modify_update(
@@ -86,12 +80,7 @@ async fn test_matching_location_network_created_event_produces_create_update(
     created_network.mtu = 1410;
     created_network.fwmark = 17;
 
-    assert_send_ok!(
-        context
-            .events_tx()
-            .send(GatewayCommand::NetworkCreated(created_network)),
-        "failed to send created gateway event"
-    );
+    context.send_event(GatewayCommand::NetworkCreated(created_network));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_network_create_update(
@@ -134,14 +123,8 @@ async fn test_only_matching_handler_receives_network_modified_update(
 
     // Every handler receives all events.
     let event = GatewayCommand::NetworkModified(modified_network, Vec::new(), None);
-    assert_send_ok!(
-        unrelated_context.events_tx().send(event.clone()),
-        "failed to send modified gateway event"
-    );
-    assert_send_ok!(
-        matching_context.events_tx().send(event),
-        "failed to send modified gateway event"
-    );
+    unrelated_context.send_event(event.clone());
+    matching_context.send_event(event);
 
     let outbound = matching_context.mock_gateway_mut().recv_outbound().await;
     assert_network_modify_update(
@@ -183,12 +166,7 @@ async fn test_different_location_network_created_event_is_ignored(
     assert_ne!(other_network.id, context.network.id);
 
     let _ = context.complete_config_handshake().await;
-    assert_send_ok!(
-        context
-            .events_tx()
-            .send(GatewayCommand::NetworkCreated(other_network)),
-        "failed to send unrelated created gateway event"
-    );
+    context.send_event(GatewayCommand::NetworkCreated(other_network));
 
     context.mock_gateway_mut().expect_no_outbound().await;
 
@@ -205,23 +183,17 @@ async fn test_different_location_network_deleted_event_is_ignored(
     assert_ne!(other_network.id, context.network.id);
 
     let _ = context.complete_config_handshake().await;
-    assert_send_ok!(
-        context.events_tx().send(GatewayCommand::NetworkDeleted(
-            other_network.id,
-            other_network.name.clone(),
-        )),
-        "failed to send unrelated gateway event"
-    );
+    context.send_event(GatewayCommand::NetworkDeleted(
+        other_network.id,
+        other_network.name.clone(),
+    ));
 
     context.mock_gateway_mut().expect_no_outbound().await;
 
-    assert_send_ok!(
-        context.events_tx().send(GatewayCommand::NetworkDeleted(
-            context.network.id,
-            context.network.name.clone(),
-        )),
-        "failed to send owned gateway event"
-    );
+    context.send_event(GatewayCommand::NetworkDeleted(
+        context.network.id,
+        context.network.name.clone(),
+    ));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_network_delete_update(outbound, &context.network.name);

@@ -190,7 +190,7 @@ pub async fn delete_api_token(
         if !session.is_admin && user.id != token.user_id {
             return Err(WebError::Forbidden(""));
         }
-        token.clone().delete(&appstate.pool).await?;
+        token.delete(&appstate.pool).await?;
         if let Some(owner) = User::find_by_id(&appstate.pool, token.user_id).await? {
             appstate.emit_event(ApiEvent {
                 context,

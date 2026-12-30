@@ -276,7 +276,7 @@ fn expand(ast: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                 sqlx::query_as!(Self, #all_query_limited, limit, offset).fetch_all(executor).await
             }
 
-            pub async fn delete<'e, E>(self, executor: E) -> sqlx::Result<()>
+            pub async fn delete<'e, E>(&self, executor: E) -> sqlx::Result<()>
             where
                 E: sqlx::PgExecutor<'e>
             {

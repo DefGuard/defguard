@@ -582,7 +582,7 @@ async fn test_empty_strings(_: PgPoolOptions, options: PgConnectOptions) {
         &rule,
         response_rule.id,
         response_rule.parent_id,
-        response_rule.state.clone(),
+        response_rule.state,
         response_rule.modified_at,
         response_rule.modified_by.clone(),
     );

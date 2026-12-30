@@ -31,17 +31,6 @@ use sqlx::postgres::PgConnectOptions;
 
 use crate::tests::common::HandlerTestContext;
 
-macro_rules! assert_send_ok {
-    ($result:expr, $message:literal) => {
-        match $result {
-            Ok(value) => value,
-            Err(_) => panic!($message),
-        }
-    };
-}
-
-pub(crate) use assert_send_ok;
-
 pub(crate) fn panic_unexpected(message: &str) -> ! {
     panic!("{message}")
 }
@@ -281,10 +270,7 @@ pub(crate) async fn assert_device_event_is_ignored_before_config_handshake(
         create_device_info_for_current_network(&context, device_name, device_pubkey, device_ip)
             .await;
 
-    assert_send_ok!(
-        context.events_tx().send(build_event(device_info)),
-        "failed to send ignored device event"
-    );
+    context.send_event(build_event(device_info));
 
     context.mock_gateway_mut().expect_no_outbound().await;
 
@@ -312,10 +298,7 @@ pub(crate) async fn assert_device_event_for_different_network_is_ignored(
     )
     .await;
 
-    assert_send_ok!(
-        context.events_tx().send(build_event(device_info)),
-        "failed to send ignored device event"
-    );
+    context.send_event(build_event(device_info));
 
     context.mock_gateway_mut().expect_no_outbound().await;
 
@@ -332,10 +315,7 @@ pub(crate) async fn assert_firewall_event_for_different_network_is_ignored(
 
     let _ = context.complete_config_handshake().await;
 
-    assert_send_ok!(
-        context.events_tx().send(build_event(other_network.id)),
-        "failed to send ignored firewall event"
-    );
+    context.send_event(build_event(other_network.id));
 
     context.mock_gateway_mut().expect_no_outbound().await;
 

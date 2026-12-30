@@ -291,10 +291,6 @@ impl SessionManager {
         session.mark_disconnected(disconnect_timestamp);
         session.save(&mut *transaction).await?;
 
-        // fetch related objects necessary for event context
-        let user = User::find_by_id(&mut *transaction, session.user_id)
-            .await?
-            .ok_or(SessionManagerError::UserDoesNotExistError(session.user_id))?;
         let device = Device::find_by_id(&mut *transaction, session.device_id)
             .await?
             .ok_or(SessionManagerError::DeviceDoesNotExistError(
@@ -307,14 +303,17 @@ impl SessionManager {
         }
 
         // emit event
-        let context = SessionManagerEventContext {
-            timestamp: disconnect_timestamp,
-            location: location.clone(),
-            user,
-            device,
-            public_ip: None,
-        };
         if is_connected {
+            let user = User::find_by_id(&mut *transaction, session.user_id)
+                .await?
+                .ok_or(SessionManagerError::UserDoesNotExistError(session.user_id))?;
+            let context = SessionManagerEventContext {
+                timestamp: disconnect_timestamp,
+                location: location.clone(),
+                user,
+                device,
+                public_ip: None,
+            };
             let event = SessionManagerEvent::disconnected_for_session(context, is_mfa_session);
             self.session_manager_event_tx.send(event)?;
         }

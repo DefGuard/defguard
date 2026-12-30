@@ -809,7 +809,6 @@ pub(crate) async fn delete_network(
         session.user.username,
     );
     let network = find_network(network_id, &appstate.pool).await?;
-    let network_name = network.name.clone();
     let mut transaction = appstate.pool.begin().await?;
     let network_devices = network
         .get_devices_by_type(&mut *transaction, DeviceType::Network)
@@ -817,9 +816,12 @@ pub(crate) async fn delete_network(
     for device in network_devices {
         device.delete(&mut *transaction).await?;
     }
-    network.clone().delete(&mut *transaction).await?;
+    network.delete(&mut *transaction).await?;
     transaction.commit().await?;
-    appstate.send_gateway_command(GatewayCommand::NetworkDeleted(network_id, network_name));
+    appstate.send_gateway_command(GatewayCommand::NetworkDeleted(
+        network_id,
+        network.name.clone(),
+    ));
     info!(
         "User {} deleted WireGuard network {network_id}",
         session.user.username,
@@ -1620,7 +1622,7 @@ pub(crate) async fn delete_device(
     let device_info = DeviceInfo::from_device(&mut *transaction, device.clone()).await?;
 
     // delete device before firewall config is generated
-    device.clone().delete(&mut *transaction).await?;
+    device.delete(&mut *transaction).await?;
 
     update_counts(&mut *transaction).await?;
 
@@ -1641,8 +1643,8 @@ pub(crate) async fn delete_device(
         }
     }
 
-    let device_id = device_info.device.id;
-    events.push(GatewayCommand::DeviceDeleted(device_info.clone()));
+    let first_network_id = device_info.network_info.first().map(|info| info.network_id);
+    events.push(GatewayCommand::DeviceDeleted(device_info));
 
     // send generated gateway commands
     appstate.send_multiple_gateway_commands(events);
@@ -1650,17 +1652,15 @@ pub(crate) async fn delete_device(
     // Emit event specific to the device type.
     match device.device_type {
         DeviceType::User => {
-            let owner = device_info.device.get_owner(&mut *transaction).await?;
+            let owner = device.get_owner(&mut *transaction).await?;
             appstate.emit_event(ApiEvent {
                 context,
                 event: Box::new(ApiEventType::UserDeviceRemoved { device, owner }),
             })?;
         }
         DeviceType::Network => {
-            if let Some(network_info) = device_info.network_info.first() {
-                let location =
-                    WireguardNetwork::find_by_id(&mut *transaction, network_info.network_id)
-                        .await?;
+            if let Some(network_id) = first_network_id {
+                let location = WireguardNetwork::find_by_id(&mut *transaction, network_id).await?;
                 if let Some(location) = location {
                     appstate.emit_event(ApiEvent {
                         context,
@@ -1669,7 +1669,7 @@ pub(crate) async fn delete_device(
                 } else {
                     error!(
                         "Network device {}({}) is assigned to non-existent location {}",
-                        device.name, device.id, network_info.network_id
+                        device.name, device.id, network_id
                     );
                 }
             } else {

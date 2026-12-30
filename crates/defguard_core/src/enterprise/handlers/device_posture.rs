@@ -1098,9 +1098,9 @@ pub async fn delete_device_posture(
     let location_ids = DevicePostureLocation::find_by_posture(&appstate.pool, id).await?;
 
     let mut tx = appstate.pool.begin().await?;
-    device_posture.clone().delete(&mut *tx).await?;
+    device_posture.delete(&mut *tx).await?;
     let gateway_commands =
-        build_location_peer_refresh_commands(&mut tx, location_ids.clone()).await?;
+        build_location_peer_refresh_commands(&mut tx, location_ids.iter().copied()).await?;
     tx.commit().await?;
 
     appstate.send_multiple_gateway_commands(gateway_commands);

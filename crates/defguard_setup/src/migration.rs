@@ -87,7 +87,7 @@ pub fn build_migration_webapp(
         pool.clone(),
         webhook_tx,
         webhook_rx,
-        gateway_tx.clone(),
+        gateway_tx,
         web_reload_tx,
         key,
         event_tx,

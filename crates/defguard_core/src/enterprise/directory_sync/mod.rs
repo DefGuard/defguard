@@ -1079,18 +1079,19 @@ async fn sync_all_users_state(
                         "Deleting admin {} because they are not present in the directory",
                         user.email
                     );
-                    dirsync_events.push(DirectorySyncEventType::UserDeleted { user: user.clone() });
-                    if ldap_sync_allowed_for_user(&user, &mut *transaction).await? {
-                        deleted_users.push(user.clone().as_noid());
-                    }
+                    let sync_ldap = ldap_sync_allowed_for_user(&user, &mut *transaction).await?;
                     usermgr
-                        .delete_user_and_cleanup_devices(user, &mut transaction)
+                        .delete_user_and_cleanup_devices(&user, &mut transaction)
                         .await
                         .map_err(|err| {
                             DirectorySyncError::UserUpdateError(format!(
                                 "Failed to delete admin during directory synchronization: {err}"
                             ))
                         })?;
+                    if sync_ldap {
+                        deleted_users.push(user.clone());
+                    }
+                    dirsync_events.push(DirectorySyncEventType::UserDeleted { user });
                     admin_count -= 1;
                 }
             }
@@ -1130,18 +1131,19 @@ async fn sync_all_users_state(
                         "Deleting user {} because they are not present in the directory",
                         user.email
                     );
-                    dirsync_events.push(DirectorySyncEventType::UserDeleted { user: user.clone() });
-                    if ldap_sync_allowed_for_user(&user, &mut *transaction).await? {
-                        deleted_users.push(user.clone().as_noid());
-                    }
+                    let sync_ldap = ldap_sync_allowed_for_user(&user, &mut *transaction).await?;
                     usermgr
-                        .delete_user_and_cleanup_devices(user, &mut transaction)
+                        .delete_user_and_cleanup_devices(&user, &mut transaction)
                         .await
                         .map_err(|err| {
                             DirectorySyncError::UserUpdateError(format!(
                                 "Failed to delete user during directory synchronization: {err}"
                             ))
                         })?;
+                    if sync_ldap {
+                        deleted_users.push(user.clone());
+                    }
+                    dirsync_events.push(DirectorySyncEventType::UserDeleted { user });
                 }
             }
         }

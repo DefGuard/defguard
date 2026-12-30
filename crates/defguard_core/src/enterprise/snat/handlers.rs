@@ -298,7 +298,7 @@ pub async fn delete_snat_binding(
     let snat_binding = UserSnatBinding::find_binding(&appstate.pool, location_id, user_id).await?;
 
     // delete binding
-    snat_binding.clone().delete(&appstate.pool).await?;
+    snat_binding.delete(&appstate.pool).await?;
 
     // emit event
     appstate.emit_event(ApiEvent {

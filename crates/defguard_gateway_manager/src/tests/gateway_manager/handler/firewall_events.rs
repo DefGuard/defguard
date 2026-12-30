@@ -8,15 +8,10 @@ async fn test_matching_location_firewall_config_changed_event_produces_update(
 
     let _ = context.complete_config_handshake().await;
 
-    assert_send_ok!(
-        context
-            .events_tx()
-            .send(GatewayCommand::FirewallConfigChanged(
-                context.network.id,
-                expected_firewall_config.clone(),
-            )),
-        "failed to send firewall config changed event"
-    );
+    context.send_event(GatewayCommand::FirewallConfigChanged(
+        context.network.id,
+        expected_firewall_config.clone(),
+    ));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_firewall_modify_update(outbound, &expected_firewall_config);
@@ -34,12 +29,7 @@ async fn test_matching_location_firewall_disabled_event_produces_disable_update(
 
     let _ = context.complete_config_handshake().await;
 
-    assert_send_ok!(
-        context
-            .events_tx()
-            .send(GatewayCommand::FirewallDisabled(context.network.id)),
-        "failed to send firewall disabled event"
-    );
+    context.send_event(GatewayCommand::FirewallDisabled(context.network.id));
 
     let outbound = context.mock_gateway_mut().recv_outbound().await;
     assert_firewall_disable_update(&outbound);

@@ -642,7 +642,7 @@ async fn test_sync_ldap_authority_pulls_from_ldap(_: PgPoolOptions, options: PgC
         .await
         .unwrap();
     // Remove from Defguard so the user exists only in LDAP and falls in the sync group's scope.
-    user.clone().delete(&pool).await.unwrap();
+    user.delete(&pool).await.unwrap();
 
     // A full sync with LDAP authority must create the LDAP-only user in Defguard and add them to
     // the synced group.
@@ -1019,7 +1019,7 @@ async fn test_sync_ldap_authority_is_idempotent(_: PgPoolOptions, options: PgCon
         .await
         .unwrap();
     // Remove from Defguard so the user exists only in LDAP, within the synced group's scope.
-    user.clone().delete(&pool).await.unwrap();
+    user.delete(&pool).await.unwrap();
 
     // First sync pulls the LDAP-only user into Defguard.
     sync_ldap(&mut ldap_conn, &pool, true, &wg_tx).await;
@@ -1167,7 +1167,7 @@ async fn test_sync_keeps_enrollment_pending_ldap_user_in_scope(
         .add_user_to_group(&user, "secure_enroll_grp")
         .await
         .unwrap();
-    user.clone().delete(&pool).await.unwrap();
+    user.delete(&pool).await.unwrap();
 
     // First sync: pull the LDAP-only user into Defguard. Secure enrollment + invite are on and an
     // active admin exists, so the user is marked enrollment-pending.
@@ -1352,7 +1352,7 @@ async fn test_sync_pulls_user_when_sync_group_nested_below_search_base(
         .add_user_to_group(&user, "nested_sync_grp")
         .await
         .unwrap();
-    user.clone().delete(&pool).await.unwrap();
+    user.delete(&pool).await.unwrap();
 
     // Broaden the group search base to its parent (the domain root in this fixture). The sync
     // group now lives below the base rather than directly under it.
@@ -1453,8 +1453,8 @@ async fn test_sync_resolves_sync_groups_in_separate_subtrees_from_shared_root(
         .unwrap();
 
     // Remove the Defguard copies so both users exist only in LDAP and must be pulled by sync.
-    user_a.clone().delete(&pool).await.unwrap();
-    user_b.clone().delete(&pool).await.unwrap();
+    user_a.delete(&pool).await.unwrap();
+    user_b.delete(&pool).await.unwrap();
 
     // Search both groups from the shared root, with both as sync groups.
     ldap_conn.config.ldap_group_search_base = root_base;
@@ -1570,8 +1570,8 @@ async fn test_sync_resolves_duplicate_named_groups_in_different_subtrees(
         .await
         .unwrap();
 
-    user_a.clone().delete(&pool).await.unwrap();
-    user_b.clone().delete(&pool).await.unwrap();
+    user_a.delete(&pool).await.unwrap();
+    user_b.delete(&pool).await.unwrap();
 
     // Search from the shared root: "dup_grp" resolves to both DNs and both members are pulled.
     ldap_conn.config.ldap_group_search_base = root_base;
@@ -1699,7 +1699,7 @@ async fn test_sync_skips_referral_pdus_without_aborting(
         .add_user_to_group(&user, "referral_grp")
         .await
         .unwrap();
-    user.clone().delete(&pool).await.unwrap();
+    user.delete(&pool).await.unwrap();
 
     // Place a referral inside the user search base so list_users' subtree scan for the sync
     // group's members crosses it and the server returns a SearchResultReference PDU.

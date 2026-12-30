@@ -228,7 +228,7 @@ pub async fn delete_activity_log_stream(
     let session_username = &session.user.username;
     debug!("User {session_username} deleting Activity Log Stream ({id})");
     if let Some(stream) = ActivityLogStream::find_by_id(&appstate.pool, id).await? {
-        stream.clone().delete(&appstate.pool).await?;
+        stream.delete(&appstate.pool).await?;
         appstate.emit_event(ApiEvent {
             context,
             event: Box::new(ApiEventType::ActivityLogStreamRemoved { stream }),

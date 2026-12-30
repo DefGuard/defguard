@@ -4,7 +4,8 @@ use defguard_common::{
     db::{
         Id,
         models::{
-            DeviceNetworkInfo, DeviceState, WireguardNetwork, wireguard::DEFAULT_WIREGUARD_MTU,
+            Device, DeviceNetworkInfo, DeviceState, WireguardNetwork,
+            wireguard::DEFAULT_WIREGUARD_MTU,
         },
     },
     gateway_event::GatewayCommand,
@@ -122,8 +123,7 @@ impl<'a> GatewayUpdatesHandler<'a> {
 
     fn send_runtime_device_update(
         &self,
-        peer_label: &str,
-        peer_pubkey: String,
+        device: &Device<Id>,
         network_info: &DeviceNetworkInfo,
         update_type: UpdateType,
     ) -> Result<(), Status> {
@@ -134,8 +134,8 @@ impl<'a> GatewayUpdatesHandler<'a> {
             .collect();
 
         let Some(peer) = self.runtime_peer_update(
-            peer_label,
-            peer_pubkey,
+            &device.name,
+            device.wireguard_pubkey.clone(),
             allowed_ips,
             network_info.is_authorized,
             network_info.preshared_key.clone(),
@@ -158,12 +158,12 @@ impl<'a> GatewayUpdatesHandler<'a> {
     /// Process incoming Gateway event
     ///
     /// Every handler receives all events, so it must skip those for other networks.
-    pub(crate) async fn handle_event(&mut self, update: GatewayCommand) -> Result<(), Status> {
+    pub(crate) async fn handle_event(&mut self, update: &GatewayCommand) -> Result<(), Status> {
         debug!("Received WireGuard update: {update:?}");
         match update {
             GatewayCommand::NetworkCreated(network) => {
                 if network.id == self.network.id {
-                    self.send_network_update(&network, Vec::new(), None, UpdateType::Create)
+                    self.send_network_update(network, Vec::new(), None, UpdateType::Create)
                 } else {
                     Ok(())
                 }
@@ -171,13 +171,13 @@ impl<'a> GatewayUpdatesHandler<'a> {
             GatewayCommand::NetworkModified(network, peers, maybe_firewall_config) => {
                 if network.id == self.network.id {
                     let result = self.send_network_update(
-                        &network,
-                        peers,
-                        maybe_firewall_config,
+                        network,
+                        peers.clone(),
+                        maybe_firewall_config.clone(),
                         UpdateType::Modify,
                     );
                     // update stored network data
-                    self.network = network;
+                    self.network = network.clone();
                     self.refresh_session_authorization_required().await;
                     result
                 } else {
@@ -185,8 +185,8 @@ impl<'a> GatewayUpdatesHandler<'a> {
                 }
             }
             GatewayCommand::NetworkDeleted(network_id, network_name) => {
-                if network_id == self.network.id {
-                    self.send_network_delete(&network_name)
+                if *network_id == self.network.id {
+                    self.send_network_delete(network_name)
                 } else {
                     Ok(())
                 }
@@ -208,8 +208,7 @@ impl<'a> GatewayUpdatesHandler<'a> {
                     .find(|info| info.network_id == self.network.id)
                 {
                     Some(network_info) => self.send_runtime_device_update(
-                        &device.device.name,
-                        device.device.wireguard_pubkey,
+                        &device.device,
                         network_info,
                         UpdateType::Create,
                     ),
@@ -233,8 +232,7 @@ impl<'a> GatewayUpdatesHandler<'a> {
                     .find(|info| info.network_id == self.network.id)
                 {
                     Some(network_info) => self.send_runtime_device_update(
-                        &device.device.name,
-                        device.device.wireguard_pubkey,
+                        &device.device,
                         network_info,
                         UpdateType::Modify,
                     ),
@@ -253,29 +251,29 @@ impl<'a> GatewayUpdatesHandler<'a> {
                 }
             }
             GatewayCommand::FirewallConfigChanged(location_id, firewall_config) => {
-                if location_id == self.network.id {
-                    self.send_firewall_update(firewall_config)
+                if *location_id == self.network.id {
+                    self.send_firewall_update(firewall_config.clone())
                 } else {
                     Ok(())
                 }
             }
             GatewayCommand::FirewallDisabled(location_id) => {
-                if location_id == self.network.id {
+                if *location_id == self.network.id {
                     self.send_firewall_disable()
                 } else {
                     Ok(())
                 }
             }
             GatewayCommand::VpnSessionDeauthorized(location_id, device) => {
-                if location_id == self.network.id {
+                if *location_id == self.network.id {
                     self.send_peer_delete(&device.wireguard_pubkey)
                 } else {
                     Ok(())
                 }
             }
             GatewayCommand::VpnSessionAuthorized(location_id, device, network_info) => {
-                if location_id == self.network.id {
-                    if network_info.network_id != location_id {
+                if *location_id == self.network.id {
+                    if network_info.network_id != *location_id {
                         error!(
                             "Received VPN authorization success event for location {location_id} \
                             with invalid runtime network info: {network_info:?}"
@@ -283,12 +281,7 @@ impl<'a> GatewayUpdatesHandler<'a> {
                         return Ok(());
                     }
 
-                    self.send_runtime_device_update(
-                        &device.name,
-                        device.wireguard_pubkey,
-                        &network_info,
-                        UpdateType::Create,
-                    )
+                    self.send_runtime_device_update(device, network_info, UpdateType::Create)
                 } else {
                     Ok(())
                 }

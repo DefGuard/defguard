@@ -91,7 +91,7 @@ impl OAuth2Token {
     }
 
     /// Delete token from the database.
-    pub async fn delete(self, pool: &PgPool) -> sqlx::Result<()> {
+    pub async fn delete(&self, pool: &PgPool) -> sqlx::Result<()> {
         query!(
             "DELETE FROM oauth2token WHERE access_token = $1 AND refresh_token = $2",
             self.access_token,

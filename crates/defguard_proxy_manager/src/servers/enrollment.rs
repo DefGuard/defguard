@@ -1098,10 +1098,7 @@ impl EnrollmentServer {
                     || ClientFeature::PostureChecks.is_supported_by_device(req_device_info.as_ref())
             })
             .filter(|config| {
-                !should_omit_location_for_device(
-                    config.location_mfa_mode.clone(),
-                    req_device_info.as_ref(),
-                )
+                !should_omit_location_for_device(config.location_mfa_mode, req_device_info.as_ref())
             })
             .collect::<Vec<DeviceConfig>>();
 
