@@ -1,0 +1,4 @@
+# BEGIN commit-signature-policy (keep this block last)
+/.github/workflows/verify-commit-signatures.yml @Defguard/security
+CODEOWNERS @Defguard/security
+# END commit-signature-policy
