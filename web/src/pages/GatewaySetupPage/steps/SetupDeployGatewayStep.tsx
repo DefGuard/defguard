@@ -33,6 +33,7 @@ type TabItem = 'docker' | 'compose' | 'package' | 'virtualImage' | 'other';
 export const SetupDeployGatewayStep = () => {
   const [confirmed, setConfirmed] = useState(false);
   const [activeTab, setActiveTab] = useState<TabItem>('docker');
+  const isMigrationWizard = useGatewayWizardStore((s) => s.isMigrationWizard);
 
   const tabsConfig = useMemo(
     (): TabsItem[] => [
@@ -84,15 +85,17 @@ export const SetupDeployGatewayStep = () => {
       />
       <SizedBox height={10} />
       <Controls>
-        <Button
-          variant={'outlined'}
-          text={m.controls_back()}
-          onClick={() => {
-            useGatewayWizardStore.setState({
-              isOnWelcomePage: true,
-            });
-          }}
-        />
+        {!isMigrationWizard && (
+          <Button
+            variant={'outlined'}
+            text={m.controls_back()}
+            onClick={() => {
+              useGatewayWizardStore.setState({
+                isOnWelcomePage: true,
+              });
+            }}
+          />
+        )}
         <div className="right">
           <TooltipProvider disabled={confirmed}>
             <TooltipTrigger>
