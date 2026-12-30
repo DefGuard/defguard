@@ -51,6 +51,7 @@ import { openModal } from '../../shared/hooks/modalControls/modalsSubjects';
 import { ModalName } from '../../shared/hooks/modalControls/modalTypes';
 import { useApp } from '../../shared/hooks/useApp';
 import { useAuth } from '../../shared/hooks/useAuth';
+import { useDeviceStateActions } from '../../shared/hooks/useDeviceStateActions';
 import {
   getEnterpriseSettingsQueryOptions,
   getGroupsInfoQueryOptions,
@@ -351,7 +352,7 @@ export const UsersTable = () => {
                             active: false,
                             username: rowData.username,
                           }),
-                        invalidateKeys: [['user'], ['enterprise_info']],
+                        invalidateKeys: [['user'], ['enterprise_info'], ['device']],
                         submitProps: {
                           text: m.users_row_menu_disable(),
                           variant: 'critical',
@@ -370,7 +371,7 @@ export const UsersTable = () => {
                             active: true,
                             username: rowData.username,
                           }),
-                        invalidateKeys: [['user'], ['enterprise_info']],
+                        invalidateKeys: [['user'], ['enterprise_info'], ['device']],
                         submitProps: {
                           text: m.users_row_menu_enable(),
                         },
@@ -632,6 +633,8 @@ export const UsersTable = () => {
     [],
   );
 
+  const { getStateMenuItems } = useDeviceStateActions();
+
   const makeDeviceRowMenu = useCallback(
     (
       device: Device,
@@ -666,6 +669,8 @@ export const UsersTable = () => {
         });
       }
 
+      items.push(...getStateMenuItems({ devices: [device], testIdPrefix: 'device' }));
+
       items.push({
         text: m.controls_delete(),
         onClick: () => {
@@ -685,7 +690,7 @@ export const UsersTable = () => {
 
       return [{ items }];
     },
-    [],
+    [getStateMenuItems],
   );
 
   const renderExpanded = useCallback(
@@ -872,7 +877,7 @@ export const UsersTable = () => {
         count: selectedUsers.length,
       }),
       actionPromise: () => api.user.bulkDisable(selectedUsers),
-      invalidateKeys: [['user']],
+      invalidateKeys: [['user'], ['device']],
       submitProps: {
         text: m.users_bulk_disable(),
         variant: 'critical',
@@ -899,7 +904,7 @@ export const UsersTable = () => {
         count: selectedUsers.length,
       }),
       actionPromise: () => api.user.bulkEnable(selectedUsers),
-      invalidateKeys: [['user']],
+      invalidateKeys: [['user'], ['device']],
       submitProps: {
         text: m.users_bulk_enable(),
       },

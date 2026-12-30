@@ -14,7 +14,7 @@ use defguard_common::db::{
     },
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection, Postgres, QueryBuilder, query};
+use sqlx::{FromRow, PgConnection, Postgres, QueryBuilder, query, query_scalar};
 use time::PrimitiveDateTime;
 
 use super::{EnterpriseTier, device_verification::broadcast_verification_resolved};
@@ -118,7 +118,7 @@ const DEVICE_OVERVIEW_FROM: &str = "FROM device d \
     JOIN \"user\" u ON u.id = d.user_id ";
 
 /// Network devices are managed per location and stay out of the overview.
-const DEVICE_OVERVIEW_WHERE: &str = "WHERE d.device_type = 'user' ";
+const DEVICE_OVERVIEW_WHERE: &str = "WHERE d.device_type = 'user' AND u.is_active ";
 
 #[derive(Debug, FromRow, Serialize)]
 pub(crate) struct DeviceOverviewRow {
@@ -329,6 +329,16 @@ async fn find_devices(
     Ok(devices)
 }
 
+async fn any_owner_disabled(conn: &mut PgConnection, devices: &[Device<Id>]) -> sqlx::Result<bool> {
+    let owner_ids: Vec<Id> = devices.iter().map(|device| device.user_id).collect();
+    query_scalar!(
+        "SELECT EXISTS(SELECT 1 FROM \"user\" WHERE id = ANY($1) AND NOT is_active) \"exists!\"",
+        &owner_ids
+    )
+    .fetch_one(conn)
+    .await
+}
+
 #[derive(Clone, Copy)]
 enum BulkDeviceAction {
     Verify,
@@ -432,6 +442,11 @@ async fn bulk_modify_devices(
     action: BulkDeviceAction,
 ) -> Result<BulkModification, WebError> {
     let devices = find_devices(&mut *conn, ids).await?;
+    if matches!(action, BulkDeviceAction::Enable)
+        && any_owner_disabled(&mut *conn, &devices).await?
+    {
+        return Err(WebError::Forbidden("Cannot enable device of disabled user"));
+    }
     let mut modified = Vec::new();
     let mut events = Vec::new();
     let mut resolved_verifications = Vec::new();

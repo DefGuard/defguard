@@ -364,6 +364,7 @@ export interface Device {
   name: string;
   wireguard_pubkey: string;
   created: string;
+  state: DeviceStateValue;
   networks: DeviceNetworkInfo[];
 }
 
