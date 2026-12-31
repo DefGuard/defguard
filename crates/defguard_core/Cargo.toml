@@ -19,7 +19,7 @@ defguard_web_ui.workspace = true
 model_derive.workspace = true
 
 # mail (moved in-crate from the former defguard_mail crate)
-css-inline = { version = "0.28", default-features = false }
+css-inline = { version = "1.0", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png"] } # match with qrcode
 lettre.workspace = true
 mrml = "7.0"
