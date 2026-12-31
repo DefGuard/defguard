@@ -49,7 +49,7 @@ axum-extra = { version = "0.12", features = [
     "typed-header",
     "query",
 ] }
-base32 = "0.5"
+base32 = "1.0"
 base64 = "0.23"
 bytes = { version = "1.12", features = ["serde"] }
 # only for openidconnect types
@@ -118,7 +118,7 @@ ssh-key = "0.7"
 struct-patch = { version = "0.14", default-features = false, features = ["nesting"] }
 strum = { version = "0.28", features = ["derive"] }
 strum_macros = "0.28"
-tera = "1.20"
+tera = "2.0"
 thiserror = "2.0"
 # match axum-extra -> cookies
 time = { version = "0.3.53", default-features = false, features = [
