@@ -52,7 +52,7 @@ services:
       - NET_ADMIN
 
   mailpit:
-    image: ghcr.io/axllent/mailpit:latest
+    image: ghcr.io/axllent/mailpit:latest@sha256:6193f8a6c9c055a0534a217790bfd6249f03d8ae08c3a12b92f6816c66459b88
     ports:
       # Web UI and REST API
       - "${E2E_MAILPIT_PORT:-8025}:8025"
