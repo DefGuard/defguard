@@ -290,6 +290,63 @@ async fn test_config_import_missing_interface(_: PgPoolOptions, options: PgConne
 }
 
 #[sqlx::test]
+async fn test_config_import_repeated_keys(_: PgPoolOptions, options: PgConnectOptions) {
+    let pool = setup_pool(options).await;
+
+    let wg_config = "
+        [Interface]
+        PrivateKey = GAA2X3DW0WakGVx+DsGjhDpTgg50s1MlmrLf24Psrlg=
+        Address = 10.0.0.1/24
+        Address = fc00::1/112
+        ListenPort = 55055
+        DNS = 10.0.0.2
+        DNS = fc00::2
+        FwMark = 0xca6c
+
+        [Peer]
+        PublicKey = 2LYRr2HgSSpGCdXKDDAlcFe0Uuc6RR8TFgSquNc9VAE=
+        AllowedIPs = 10.0.0.10/32
+        AllowedIPs = fc00::10/128
+    ";
+    let (client, _) = make_test_client(pool).await;
+
+    let auth = Auth::new("admin", "pass123");
+    let response = &client.post("/api/v1/auth").json(&auth).send().await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // import network
+    let response = client
+        .post("/api/v1/network/import")
+        .json(&json!({
+            "name": "network",
+            "endpoint": "192.168.1.1",
+            "config": wg_config,
+            "allow_all_groups": false,
+            "allowed_groups": ["admin"]}))
+        .send()
+        .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let response: ImportedNetworkData = response.json().await;
+    assert_eq!(
+        response.network.address(),
+        [
+            "10.0.0.1/24".parse().unwrap(),
+            "fc00::1/112".parse().unwrap()
+        ]
+    );
+    assert_eq!(response.network.dns, Some("10.0.0.2,fc00::2".to_string()));
+    assert_eq!(response.network.fwmark, 51820);
+    assert_eq!(response.devices.len(), 1);
+    assert_eq!(
+        response.devices[0].wireguard_ips,
+        [
+            "10.0.0.10".parse::<IpAddr>().unwrap(),
+            "fc00::10".parse::<IpAddr>().unwrap()
+        ]
+    );
+}
+
+#[sqlx::test]
 async fn test_config_import_invalid_key(_: PgPoolOptions, options: PgConnectOptions) {
     let pool = setup_pool(options).await;
 
