@@ -72,6 +72,28 @@ fn parse_mtu(
         .ok_or_else(|| WireguardConfigParseError::InvalidMTU(value.to_owned()))
 }
 
+/// Parse `FwMark` the same way as `wg` does: "off", a decimal, or a hexadecimal prefixed with "0x".
+fn parse_fwmark(value: Option<&str>) -> Result<i64, WireguardConfigParseError> {
+    let Some(value) = value else {
+        return Ok(0);
+    };
+    if value.eq_ignore_ascii_case("off") {
+        return Ok(0);
+    }
+    match value.strip_prefix("0x") {
+        Some(hex) => u32::from_str_radix(hex, 16),
+        None => value.parse(),
+    }
+    .map(i64::from)
+    .map_err(|_| WireguardConfigParseError::InvalidFwMark(value.to_owned()))
+}
+
+/// Get a comma-separated list from a key which may be specified multiple times.
+fn get_list(section: &ini::Properties, key: &str) -> Option<String> {
+    let values = section.get_all(key).collect::<Vec<_>>();
+    (!values.is_empty()).then(|| values.join(","))
+}
+
 pub(crate) fn parse_wireguard_config(
     config: &str,
 ) -> Result<(WireguardNetwork, Vec<ImportedDevice>), WireguardConfigParseError> {
@@ -89,8 +111,7 @@ pub(crate) fn parse_wireguard_config(
         .map_err(|_| WireguardConfigParseError::InvalidKey(prvkey.to_owned()))?;
     let pubkey =
         BASE64_STANDARD.encode(PublicKey::from(&StaticSecret::from(prvkey_bytes)).to_bytes());
-    let address = interface_section
-        .get("Address")
+    let address = get_list(interface_section, "Address")
         .ok_or(WireguardConfigParseError::KeyNotFound("Address"))?;
     let port = interface_section
         .get("ListenPort")
@@ -98,15 +119,9 @@ pub(crate) fn parse_wireguard_config(
     let port = port
         .parse()
         .map_err(|_| WireguardConfigParseError::InvalidPort(port.to_owned()))?;
-    let dns = normalize_dns(interface_section.get("DNS"))
+    let dns = normalize_dns(get_list(interface_section, "DNS").as_deref())
         .map_err(WireguardConfigParseError::InvalidDns)?;
-    // TODO: FwMark should also accept hex values.
-    let fwmark = match interface_section.get("FwMark") {
-        Some(value) => value
-            .parse::<i64>()
-            .map_err(|_| WireguardConfigParseError::InvalidFwMark(value.to_owned()))?,
-        None => 0,
-    };
+    let fwmark = parse_fwmark(interface_section.get("FwMark"))?;
     let mut addresses = Vec::<IpNetwork>::new();
     for addr in address.split(',') {
         match addr.trim().parse() {
@@ -147,8 +162,7 @@ pub(crate) fn parse_wireguard_config(
 
     let mut devices = Vec::new();
     for peer in peer_sections {
-        let allowed_ips = peer
-            .get("AllowedIPs")
+        let allowed_ips = get_list(peer, "AllowedIPs")
             .ok_or(WireguardConfigParseError::KeyNotFound("AllowedIPs"))?;
 
         let mut peer_addresses: Vec<IpAddr> = Vec::new();
@@ -363,6 +377,125 @@ mod test {
             parse_wireguard_config(config),
             Err(WireguardConfigParseError::InvalidDns(_))
         ));
+    }
+
+    #[test]
+    fn test_parse_config_repeated_keys() {
+        let config = "
+            [Interface]
+            PrivateKey = GAA2X3DW0WakGVx+DsGjhDpTgg50s1MlmrLf24Psrlg=
+            Address = 10.0.0.1/24
+            Address = fc00::1/112
+            ListenPort = 55055
+            DNS = 10.0.0.2
+            DNS = fc00::2, corp.local
+
+            [Peer]
+            PublicKey = 2LYRr2HgSSpGCdXKDDAlcFe0Uuc6RR8TFgSquNc9VAE=
+            AllowedIPs = 10.0.0.10/32
+            AllowedIPs = fc00::10/128
+        ";
+        let (network, devices) = parse_wireguard_config(config).unwrap();
+        assert_eq!(
+            network.address(),
+            [
+                "10.0.0.1/24".parse().unwrap(),
+                "fc00::1/112".parse().unwrap()
+            ]
+        );
+        assert_eq!(
+            network.allowed_ips,
+            vec![
+                "10.0.0.0/24".parse().unwrap(),
+                "fc00::/112".parse().unwrap(),
+            ]
+        );
+        assert_eq!(network.dns, Some("10.0.0.2,fc00::2,corp.local".to_owned()));
+        assert_eq!(devices.len(), 1);
+        assert_eq!(
+            devices[0].wireguard_ips,
+            vec![
+                "10.0.0.10".parse::<IpAddr>().unwrap(),
+                "fc00::10".parse::<IpAddr>().unwrap()
+            ]
+        );
+    }
+
+    #[test]
+    fn test_parse_config_repeated_allowed_ips_are_validated() {
+        // The second line holds the gateway address.
+        let config = "
+            [Interface]
+            PrivateKey = GAA2X3DW0WakGVx+DsGjhDpTgg50s1MlmrLf24Psrlg=
+            Address = 10.0.0.1/24
+            ListenPort = 55055
+
+            [Peer]
+            PublicKey = 2LYRr2HgSSpGCdXKDDAlcFe0Uuc6RR8TFgSquNc9VAE=
+            AllowedIPs = 10.0.0.10/32
+            AllowedIPs = 10.0.0.1/32
+        ";
+        assert!(matches!(
+            parse_wireguard_config(config),
+            Err(WireguardConfigParseError::InvalidPeerIp(_))
+        ));
+    }
+
+    #[test]
+    fn test_parse_config_missing_keys() {
+        let interface = "
+            [Interface]
+            PrivateKey = GAA2X3DW0WakGVx+DsGjhDpTgg50s1MlmrLf24Psrlg=
+            ListenPort = 55055
+        ";
+        assert!(matches!(
+            parse_wireguard_config(interface),
+            Err(WireguardConfigParseError::KeyNotFound("Address"))
+        ));
+
+        let config = format!(
+            "{interface}
+            Address = 10.0.0.1/24
+
+            [Peer]
+            PublicKey = 2LYRr2HgSSpGCdXKDDAlcFe0Uuc6RR8TFgSquNc9VAE=
+        "
+        );
+        assert!(matches!(
+            parse_wireguard_config(&config),
+            Err(WireguardConfigParseError::KeyNotFound("AllowedIPs"))
+        ));
+    }
+
+    #[test]
+    fn test_parse_config_fwmark() {
+        let parse = |fwmark: &str| {
+            parse_wireguard_config(&format!(
+                "
+                [Interface]
+                PrivateKey = GAA2X3DW0WakGVx+DsGjhDpTgg50s1MlmrLf24Psrlg=
+                Address = 10.0.0.1/24
+                ListenPort = 55055
+                {fwmark}
+            "
+            ))
+            .map(|(network, _)| network.fwmark)
+        };
+
+        assert_eq!(parse("").unwrap(), 0);
+        assert_eq!(parse("FwMark = off").unwrap(), 0);
+        assert_eq!(parse("FwMark = 51820").unwrap(), 51820);
+        assert_eq!(parse("FwMark = 0xca6c").unwrap(), 51820);
+        assert_eq!(parse("FwMark = 0xffffffff").unwrap(), 0xffff_ffff);
+        for invalid in ["ca6c", "0x", "0xzz", "0x100000000"] {
+            assert!(
+                matches!(
+                    parse(&format!("FwMark = {invalid}")),
+                    Err(WireguardConfigParseError::InvalidFwMark(_))
+                ),
+                "{invalid}"
+            );
+        }
     }
 
     #[test]
