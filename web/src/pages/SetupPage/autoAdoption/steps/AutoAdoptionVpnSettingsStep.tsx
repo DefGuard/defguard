@@ -1,13 +1,16 @@
 import { useMutation } from '@tanstack/react-query';
+import type { AxiosError } from 'axios';
 import z from 'zod';
 import { useShallow } from 'zustand/react/shallow';
 import { m } from '../../../../paraglide/messages';
 import api from '../../../../shared/api/api';
+import type { ApiError } from '../../../../shared/api/types';
 import { Controls } from '../../../../shared/components/Controls/Controls';
 import { WizardCard } from '../../../../shared/components/wizard/WizardCard/WizardCard';
 import { Button } from '../../../../shared/defguard-ui/components/Button/Button';
 import { Divider } from '../../../../shared/defguard-ui/components/Divider/Divider';
 import { SizedBox } from '../../../../shared/defguard-ui/components/SizedBox/SizedBox';
+import { Snackbar } from '../../../../shared/defguard-ui/providers/snackbar/snackbar';
 import { ThemeSpacing } from '../../../../shared/defguard-ui/types';
 import { useAppForm } from '../../../../shared/form';
 import { formChangeLogic } from '../../../../shared/formLogic';
@@ -93,6 +96,12 @@ export const AutoAdoptionVpnSettingsStep = () => {
     mutationFn: api.initial_setup.setAutoAdoptionVpnSettings,
     onSuccess: () => {
       setActiveStep(AutoAdoptionSetupStep.MfaSetup);
+    },
+    onError: (error: AxiosError<ApiError>) => {
+      Snackbar.error(
+        error.response?.data?.msg ?? m.initial_setup_general_config_error_save_failed(),
+      );
+      console.error(error);
     },
   });
   const defaultValues = useAutoAdoptionSetupWizardStore(
