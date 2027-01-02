@@ -15,7 +15,7 @@ jobs:
       - codebuild-defguard-core-runner-${{ github.run_id }}-${{ github.run_attempt }}
       - instance-size:small
 
-    container: public.ecr.aws/docker/library/debian:trixie-slim
+    container: public.ecr.aws/docker/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 
     strategy:
       fail-fast: false
